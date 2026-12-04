@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vault Capture
 // @namespace    vault-studio.capture
-// @version      1.2.0
+// @version      1.3.0
 // @description  Opt-in workflow sensor for the Vault Studio CI Engine. Records WHICH pages and known controls you use (route patterns, timestamps, dwell) and sends them to YOUR OWN Vault Studio on this machine. Never page content, search terms, ids or keystrokes.
 // @match        *://*/*
 // @grant        GM_setValue
@@ -29,7 +29,13 @@
  *     government and health sites) are denied below before anything runs.
  *   - Events go ONLY to the Vault Studio that served this script (on this
  *     machine, see INGEST_URL), with this install's own capture secret. That
- *     secret can only add capture events; it cannot read anything.
+ *     secret can only add capture events and read your recording rules (a
+ *     read-only policy: sites to skip). It cannot read anything else.
+ *   - Your rules (Vault Studio > CI Engine > What gets recorded) are fetched
+ *     from the same address at most every 5 minutes and cached here. If they
+ *     cannot be fetched, only the built-in list applies (the server still
+ *     enforces your rules on arrival). "Never record this site" in the dot
+ *     menu is a local list in this script's storage; make it permanent in Studio.
  *   - Offline, events wait in this script's own storage (at most MAX_QUEUE)
  *     and are sent on a later page. "Purge queued events" deletes them.
  *
@@ -67,6 +73,75 @@
 
   function gmGet(k, d) { try { return GM_getValue(k, d); } catch (e) { return d; } }
   function gmSet(k, v) { try { GM_setValue(k, v); } catch (e) { /* storage unavailable */ } }
+
+  // ---------------------------------------------------------------------
+  // Your recording rules. Policy shape (read-only, from /api/capture/policy):
+  //   { enabled, siteMode: "all"|"only", allowHosts[], deny[], desktopApps,
+  //     denyApps[], skipAppKinds[] }. Matching is by host substring, like the
+  //   server. "blocked" = record nothing on this page; the dot turns grey.
+  // ---------------------------------------------------------------------
+  var POLICY_URL = INGEST_URL.replace(/\/events(\?.*)?$/, "/policy");
+  var POLICY_TTL_MS = 5 * 60 * 1000;
+  var blocked = false;
+  var blockedWhy = "";
+
+  function hostList(v) {
+    var out = [];
+    if (Array.isArray(v)) for (var i = 0; i < v.length && i < 500; i++) if (typeof v[i] === "string" && v[i]) out.push(v[i].toLowerCase());
+    return out;
+  }
+  function hasAny(list, host) { return list.some(function (s) { return host.indexOf(s) !== -1; }); }
+  function localDeny() { return hostList(gmGet("vs_local_deny", [])); }
+  function cachedPolicy() { var c = gmGet("vs_policy", null); return c && typeof c === "object" && c.policy && typeof c.policy === "object" ? c.policy : null; }
+  // Why a host is not recorded under the current rules ("" = recorded).
+  function evaluateHost(host, p) {
+    if (hasAny(DENY_HOSTS, host)) return "builtin";
+    if (hasAny(localDeny(), host)) return "local";
+    if (!p || typeof p !== "object") return "";
+    if (p.enabled === false) return "off";
+    if (hasAny(hostList(p.deny), host)) return "rule";
+    if (p.siteMode === "only" && !hasAny(hostList(p.allowHosts), host)) return "rule";
+    return "";
+  }
+  function evaluate(p) { return evaluateHost(HOST, p); }
+  function applyRules(p) {
+    var why = evaluate(p);
+    var was = blocked;
+    blocked = why !== "";
+    blockedWhy = why;
+    if (blocked) { pending = []; if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; } }
+    if (was !== blocked) paintDot();
+  }
+  function fetchPolicy(force) {
+    var cached = gmGet("vs_policy", null);
+    applyRules(cachedPolicy());
+    // At most one request per TTL across every page, failed or not: the
+    // attempt time is stored before asking, so a down Studio is not retried
+    // on every navigation (only the built-in list and local list apply).
+    var tried = gmGet("vs_policy_try", 0);
+    var lastTry = Math.max(typeof tried === "number" ? tried : 0, cached && typeof cached.at === "number" ? cached.at : 0);
+    if (!force && Date.now() - lastTry < POLICY_TTL_MS && Date.now() >= lastTry) return;
+    gmSet("vs_policy_try", Date.now());
+    try {
+      GM_xmlhttpRequest({
+        method: "GET",
+        url: POLICY_URL,
+        headers: { Authorization: "Bearer " + CAPTURE_SECRET },
+        timeout: 8000,
+        onload: function (r) {
+          if (r.status < 200 || r.status >= 300) return; // keep the old cache; server still enforces
+          var p = null;
+          try { p = JSON.parse(r.responseText); } catch (e) { return; }
+          if (!p || typeof p !== "object" || Array.isArray(p)) return;
+          gmSet("vs_policy", { at: Date.now(), policy: p });
+          applyRules(p);
+          send(); // drop anything the new rules refuse before it can leave
+        },
+        onerror: function () {},
+        ontimeout: function () {},
+      });
+    } catch (e) { /* fall back to the built-in list */ }
+  }
 
   // ---------------------------------------------------------------------
   // Route pattern, reduced BEFORE anything leaves the page. The server
@@ -135,7 +210,7 @@
   var sending = false;
 
   function record(action, extra, route) {
-    if (consent() !== true || paused()) return;
+    if (consent() !== true || paused() || blocked) return;
     var e = { ts: Date.now(), tool: HOST, route: route || routePattern(location.href), action: action, session: sessionId() };
     if (extra) for (var k in extra) e[k] = extra[k];
     pending.push(e);
@@ -155,7 +230,13 @@
 
   function send() {
     if (sending || consent() !== true) return;
-    var q = queue();
+    // Rules first: queued events from a host that is now refused (policy,
+    // local list, built-in) are deleted, never sent; capture off sends nothing.
+    var pol = cachedPolicy();
+    if (pol && pol.enabled === false) return;
+    var all = queue();
+    var q = all.filter(function (ev) { return ev && typeof ev.tool === "string" && evaluateHost(ev.tool.toLowerCase(), pol) === ""; });
+    if (q.length !== all.length) gmSet("vs_queue", q);
     if (!q.length) return;
     var batch = q.slice(0, BATCH);
     sending = true;
@@ -257,6 +338,11 @@
   }
 
   function start() {
+    // Apply the cached rules (and your local list) BEFORE the first event.
+    applyRules(cachedPolicy());
+    fetchPolicy(false);
+    // Re-check on a long-lived page (single-page apps stay open for days).
+    setInterval(function () { fetchPolicy(false); }, POLICY_TTL_MS);
     document.addEventListener("click", function (ev) {
       var target = ev.composedPath ? ev.composedPath()[0] : ev.target;
       if (!target || target.nodeType !== 1) return;
@@ -347,10 +433,16 @@
     wrap.addEventListener("keydown", function (e) { if (e.isTrusted && e.key === "Escape") { wrap.remove(); } });
   }
 
+  function dotColor() { return blocked || paused() ? "#6b7280" : "#16a34a"; }
+  function paintDot() {
+    var d = document.getElementById("vs-cap-dot");
+    if (d) d.style.background = dotColor();
+  }
+
   function buildDot() {
     if (document.getElementById("vs-cap-dot")) return;
     var dot = el("button", { type: "button", id: "vs-cap-dot", "aria-label": "Vault Capture options", title: "Vault Capture",
-      style: "position:fixed;bottom:14px;right:14px;width:14px;height:14px;padding:0;border-radius:50%;border:2px solid #fff;background:" + (paused() ? "#6b7280" : "#16a34a") + ";box-shadow:0 0 4px rgba(0,0,0,.5);cursor:pointer;z-index:2147483646" });
+      style: "position:fixed;bottom:14px;right:14px;width:14px;height:14px;padding:0;border-radius:50%;border:2px solid #fff;background:" + dotColor() + ";box-shadow:0 0 4px rgba(0,0,0,.5);cursor:pointer;z-index:2147483646" });
     document.documentElement.appendChild(dot);
     dot.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -359,14 +451,19 @@
       if (open) { open.remove(); return; }
       var menu = el("div", { id: "vs-cap-menu", role: "menu",
         style: "position:fixed;bottom:36px;right:14px;background:#111827;color:#f9fafb;border:1px solid #374151;border-radius:8px;font:13px/1.5 system-ui,sans-serif;z-index:2147483647;min-width:220px;overflow:hidden" });
-      var head = el("div", { style: "padding:8px 12px;color:#d1d5db;border-bottom:1px solid #374151" }, "Vault Capture · " + queue().length + " waiting" + (gmGet("vs_rejected", false) ? " · re-install needed" : ""));
+      var headText = blocked
+        ? "Not recorded on this site (your rules)"
+        : "Vault Capture · " + queue().length + " waiting" + (gmGet("vs_rejected", false) ? " · re-install needed" : "");
+      var head = el("div", { style: "padding:8px 12px;color:#d1d5db;border-bottom:1px solid #374151" }, headText);
       menu.appendChild(head);
-      [
+      var items = [
         ["pause", paused() ? "Resume capture" : "Pause capture"],
         ["sync", "Send now"],
         ["purge", "Purge queued events"],
-        ["off", "Turn capture off"],
-      ].forEach(function (it) {
+      ];
+      if (blockedWhy !== "local") items.push(["never", "Never record this site"]);
+      items.push(["off", "Turn capture off"]);
+      items.forEach(function (it) {
         var b = el("button", { type: "button", role: "menuitem", "data-a": it[0], style: "display:block;width:100%;text-align:left;padding:8px 12px;background:none;border:0;color:inherit;cursor:pointer;font:inherit" }, it[1]);
         menu.appendChild(b);
       });
@@ -375,7 +472,15 @@
         if (!e2.isTrusted) return;
         var a = e2.target && e2.target.getAttribute && e2.target.getAttribute("data-a");
         menu.remove();
-        if (a === "pause") { gmSet("vs_paused", !paused()); dot.style.background = paused() ? "#6b7280" : "#16a34a"; }
+        if (a === "pause") { gmSet("vs_paused", !paused()); paintDot(); }
+        else if (a === "never") {
+          var list = localDeny();
+          if (list.indexOf(HOST) === -1) list.push(HOST);
+          gmSet("vs_local_deny", list);
+          applyRules(cachedPolicy());
+          gmSet("vs_queue", queue().filter(function (ev) { return !(ev && ev.tool === HOST); }));
+          try { alert("Vault Capture will not record " + HOST + " any more in this browser.\n\nTo make it permanent for every sensor, add it under Never record in Vault Studio > CI Engine > What gets recorded."); } catch (e3) { /* no dialogs */ }
+        }
         else if (a === "sync") flush();
         else if (a === "purge") { pending = []; gmSet("vs_queue", []); }
         else if (a === "off") { gmSet("vs_consent", false); gmSet("vs_queue", []); pending = []; dot.remove(); }

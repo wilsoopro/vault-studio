@@ -584,13 +584,31 @@ export type BrainConfig = z.infer<typeof BrainConfigSchema>;
  *  - `hourlyRate`: optional; when set, the ROI note puts a money figure on
  *    the measured time saved. Unset = hours only.
  */
+export const DENY_CATEGORY_IDS = ["social", "shopping", "personal-mail", "streaming", "messaging", "dating-adult", "jobs"] as const;
+export const APP_BUCKET_NAMES = ["spreadsheet", "documents", "slides", "mail", "notes", "chat", "meeting", "editor", "terminal", "files", "pdf", "browser", "other"] as const;
+const CaptureHostListSchema = z.array(z.string().trim().toLowerCase().min(2).max(100).regex(/^[a-z0-9.:-]+$/, "a host or part of one (letters, digits, . : -)")).max(100);
 export const CaptureConfigSchema = z.object({
   enabled: z.boolean().default(false),
   retentionDays: z.number().int().min(1).max(365).default(30),
-  denyHosts: z.array(z.string().trim().toLowerCase().min(2).max(100).regex(/^[a-z0-9.:-]+$/, "a host or part of one (letters, digits, . : -)")).max(100).default([]),
+  denyHosts: CaptureHostListSchema.default([]),
+  siteMode: z.enum(["all", "only"]).default("all"),
+  allowHosts: CaptureHostListSchema.default([]),
+  denyCategories: z.array(z.enum(DENY_CATEGORY_IDS)).max(DENY_CATEGORY_IDS.length).default([]),
+  desktopApps: z.boolean().default(true),
+  appDetail: z.enum(["kind", "program"]).default("kind"),
+  skipAppKinds: z.array(z.enum(APP_BUCKET_NAMES)).max(APP_BUCKET_NAMES.length).default([]),
+  denyApps: z.array(z.string().trim().toLowerCase().min(1).max(40).regex(/^[a-z0-9._-]+$/, "a program name or part of one (letters, digits, . _ -)")).max(100).default([]),
   hourlyRate: z.preprocess((v) => (v === null || v === "" ? undefined : v), z.number().min(0).max(100_000).optional()),
 });
 export type CaptureConfig = z.infer<typeof CaptureConfigSchema>;
+export type CaptureRules = Pick<CaptureConfig, "enabled" | "siteMode" | "allowHosts" | "denyHosts" | "denyCategories" | "desktopApps" | "appDetail" | "skipAppKinds" | "denyApps">;
+export interface CaptureRulesResponse extends CaptureRules {
+  builtInDenyHosts: string[];
+  categories: { id: typeof DENY_CATEGORY_IDS[number]; label: string; hosts: string[] }[];
+  appKinds: string[];
+  seen: { tool: string; count: number }[];
+  refusedEvents: number;
+}
 
 /**
  * Overhaul W3-H: how long chat sessions are kept. `sessionsDays` 0 (the
@@ -1132,7 +1150,7 @@ export const ConfigSchema = z.object({
   /** Wave 2 (#5): Vault Brain roots; see BrainConfigSchema. Empty by default. */
   brain: BrainConfigSchema.default({ roots: [] }),
   /** Wave 3 (#10a): workflow capture; see CaptureConfigSchema. Off by default. */
-  capture: CaptureConfigSchema.default({ enabled: false, retentionDays: 30, denyHosts: [] }),
+  capture: CaptureConfigSchema.default({}),
   /** Overhaul W3-H: session retention; see RetentionConfigSchema. Keep forever by default. */
   retention: RetentionConfigSchema.default({ sessionsDays: 0 }),
   /** Optional built-in apps (Money); see AppsConfigSchema. All excluded by default. */

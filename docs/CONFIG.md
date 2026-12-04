@@ -33,6 +33,13 @@ invalid value fails fast with a message.
 | `capture.enabled` | boolean | `false` | Accept events from the Vault Capture sensor (see [CI Engine](#ci-engine-userscripts-and-insights-wave-3)). Off = the ingest answers `403`. |
 | `capture.retentionDays` | number | `30` | Stored capture events older than this (1–365) are deleted. |
 | `capture.denyHosts` | string[] | `[]` | Extra host substrings whose events are dropped on arrival, on top of the built-in list. |
+| `capture.siteMode` | `"all"` \| `"only"` | `"all"` | `all` records every site except the blocked ones; `only` records just the sites matching `capture.allowHosts`. |
+| `capture.allowHosts` | string[] | `[]` | Host substrings to record when `siteMode` is `only` (same format as `denyHosts`). Ignored in `all` mode. |
+| `capture.denyCategories` | string[] | `[]` | Quick-block presets to skip: `social`, `shopping`, `personal-mail`, `streaming`, `messaging`, `dating-adult`, `jobs`. Unknown ids are refused. |
+| `capture.desktopApps` | boolean | `true` | `false` drops every desktop-app event (`app:*`) as denied. |
+| `capture.appDetail` | `"kind"` \| `"program"` | `"kind"` | `kind` stores `app:other` for a program outside the known buckets; `program` stores `app:<program name>` (letters, digits, `.`, `_`, `-`, up to 40 characters). Never a window title or file name. |
+| `capture.skipAppKinds` | string[] | `[]` | App kinds to drop as denied (for example `chat`, `mail`); limited to the known bucket names. |
+| `capture.denyApps` | string[] | `[]` | Program names or substrings (1-40 characters of `a-z 0-9 . _ -`) whose events are dropped. A single character matches only the exact name. |
 | `capture.hourlyRate` | number | *(unset)* | Optional; when set, the before/after note puts a money figure on the time saved. |
 | `jarvis.desktopAgentPort` | number | `8765` | Loopback port of the optional JARVIS desktop agent on the Studio host (launch and PowerShell intents). |
 | `jarvis.aiAssist` | boolean | `true` | Let JARVIS ask your default model what you meant when no phrase matches (see [JARVIS understanding](#jarvis-understanding)). `false` = phrase matching only. |
@@ -605,7 +612,7 @@ names. The server rebuilds every event from those fields and re-strips it:
   `github.io`); a generic subdomain (`app.`, `docs.`, `wiki.`, …) is kept.
 
 Banking, payment, password-manager, sign-in, government and health hosts are
-denied by the sensor and again by the server (plus `capture.denyHosts`), on
+denied by the sensor and again by the server (plus the rules in [What gets recorded](#what-gets-recorded)), on
 the full host before it is reduced. The sensor applies the route and control
 rules itself before anything leaves the page; the site reduction and the
 allowlist are server-side. Consent in the sensor is given only by a real
@@ -617,8 +624,9 @@ in the same browser (it carries an HttpOnly `vs_capture_install` cookie with
 the install id, never the secret) gives that install a new secret instead of
 adding one, so re-installs never push another browser out. The server keeps
 only a salted HMAC (`<home>/capture/installs.json`, 0600), at most 20
-installs. A secret can only `POST /api/capture/events` (`Authorization:
-Bearer <secret>`); the UI token is refused there. The header is checked
+installs. A secret can only `POST /api/capture/events` and read `GET
+/api/capture/policy` (`Authorization: Bearer <secret>`); the UI token is
+refused there. The header is checked
 before the body is read, failed attempts are limited globally (120 a minute),
 requests to 60 a minute per install and 256 KB each; no CORS header is ever
 sent (the sensor uses `GM_xmlhttpRequest`, which needs none). The sensor
@@ -633,7 +641,89 @@ connect to `127.0.0.1` / `localhost`.
 
 Routes (UI token): `GET /api/capture/status`, `POST /api/capture/installs`
 (→ `{ id, secret }`, shown once), `DELETE /api/capture/installs/:id`,
-`POST /api/capture/installs/revoke`, `DELETE /api/capture/events`.
+`POST /api/capture/installs/revoke`, `DELETE /api/capture/events`, plus the
+rules routes under [What gets recorded](#what-gets-recorded).
+
+### What gets recorded
+
+The **What gets recorded** card in the CI Engine view edits the `capture.*`
+rules above and saves them with the rest of the config. The server is the
+authority: it applies the rules to every event on ingest and on import, and
+the sensors only read them as a courtesy so they can stay quiet earlier.
+
+**The built-in list is always on.** Banking, payment, password-manager,
+sign-in, government and health hosts, lock screens and password-manager
+programs are never recorded. No setting turns this off, and `denyHosts` and
+the other rules only add to it.
+
+Sites are checked in this order, on the full host before it is reduced:
+
+1. the built-in list;
+2. `capture.denyHosts` (substring match);
+3. the hosts of each `capture.denyCategories` preset;
+4. when `siteMode` is `only`, a host matching none of `allowHosts` is denied.
+
+A denied event is dropped and never stored. `localhost` and `127.0.0.1`
+follow the same rules as any other host.
+
+Desktop apps are dropped when `desktopApps` is `false`, when the program name
+matches a `denyApps` entry, or when its kind is in `skipAppKinds`. Entries of
+two or more characters match substrings; a single character matches only the
+exact program name. Otherwise `appDetail` decides whether the event is
+`app:<kind>` or, for a program outside
+the known buckets, `app:<program name>` (for example `app:sap` or
+`app:custom-tool`; the character set above applies). Window titles, file names,
+screen contents and keystrokes are never read or stored.
+
+Changing a rule affects new events only. To also remove what is already
+stored, use **Also delete what was already recorded** in the card after
+saving (it shows the exact count, `refusedEvents`), or `POST
+/api/capture/rules/apply` below: it re-checks each stored event against the
+current rules and deletes the ones they would refuse. Limits: events stored
+as `app:<kind>` cannot be turned back into a program name, so blocking a
+program after kind-only capture will not remove them (block the kind
+instead); and a stored site may already be reduced to its registrable domain,
+so a rule naming a specific tenant subdomain may not match it. In `only`
+mode this works the other way: an `allowHosts` entry naming a subdomain can
+match the full host on arrival but not the reduced stored domain, so applying
+the rules can delete earlier events from a site you allowed. Allow the
+registrable domain (for example `example.com`) to avoid this.
+
+Example (record only two work sites, skip chat and mail apps):
+
+```json
+{
+  "capture": {
+    "enabled": true,
+    "siteMode": "only",
+    "allowHosts": ["intranet.example.com", "crm.example.com"],
+    "desktopApps": true,
+    "appDetail": "program",
+    "skipAppKinds": ["chat", "mail"],
+    "denyApps": ["sap"]
+  }
+}
+```
+
+**Policy for the sensors.** `GET /api/capture/policy` returns `{ enabled,
+siteMode, allowHosts, deny, desktopApps, denyApps, skipAppKinds }`, where
+`deny` is `denyHosts` plus the hosts of the chosen categories. It is
+authenticated only by the capture secret (`Authorization: Bearer <secret>`),
+takes no body, and sends no CORS header (in desktop mode the same Origin
+exception as the ingest applies). The UI token is refused. The browser sensor
+(1.3.0 and later) and the desktop sensor fetch it at most every 5 minutes. If
+it cannot be fetched they keep the last rules fetched successfully, or the
+built-in list if there are none, and the server still enforces everything. The sensor menu's **Never record this site** adds the
+host to a local list in the sensor for immediate effect; make it permanent by
+adding it to **Never record** in Studio. The capture secret cannot change
+rules: it can add events and read this policy, nothing more.
+
+Routes (UI token): `GET /api/capture/rules` returns the current rules,
+`builtInDenyHosts`, `categories` (`id`, `label`, `hosts`), `appKinds` and
+`refusedEvents` (how many stored events the rules refuse now) and `seen`
+(stored sites and apps with event counts, top 200). `POST
+/api/capture/rules/apply` deletes stored events the current rules refuse and
+returns `{ removed }`.
 
 ### Candidates
 
@@ -669,9 +759,10 @@ secret and the loopback ingest address filled in. It needs Python 3 and
 nothing else. Run it with `python vault-desktop-sensor.py`; `--once` sends one
 reading and exits; `--autostart on|off` adds or removes a logon task.
 
-What it sends: the name of the program in front, and for how long. The server
-keeps only a coarse bucket (`app:spreadsheet`, `app:mail`, `app:chat`,
-`app:editor`, …), never a window title, file name or keystroke; lock screens,
+What it sends: the name of the program in front, and for how long. By default
+the server keeps a coarse bucket (`app:spreadsheet`, `app:mail`, `app:chat`,
+`app:editor`, …); when you choose program names it can instead store unknown
+program names. It never stores a window title, file name or keystroke; lock screens,
 sign-in windows and password managers are dropped, as is anything matching
 `capture.denyHosts`. Switching between desktop apps alone is never reported as
 a candidate; app time only counts where it joins up with a site you use.

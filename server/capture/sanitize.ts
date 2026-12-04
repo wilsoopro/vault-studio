@@ -39,13 +39,14 @@
  * Desktop apps (sanitizeAppEvent): the desktop sensor reports which KIND of
  * program has focus, as "app:<program name>". The server keeps far less than
  * it is sent: the program name is mapped to a coarse bucket from a fixed
- * list ("app:spreadsheet", "app:mail", ...; anything unknown is "app:other"),
+ * list ("app:spreadsheet", "app:mail", ...); unknown programs become
+ * "app:other" by default or their program name when explicitly configured,
  * the route is always "/", and a window title, a file name or a control is
  * never stored, whatever the sender put in the event. Only focus (pageview)
  * and time in the app (page_hide) are kept. Lock screens, sign-in prompts
  * and password managers are dropped.
  */
-import { CaptureActionSchema, type CaptureEvent } from "../../shared/types.js";
+import { APP_BUCKET_NAMES, CaptureActionSchema, type CaptureConfig, type CaptureEvent, type CaptureRules, type DENY_CATEGORY_IDS } from "../../shared/types.js";
 import { TWO_LABEL_SUFFIXES, sharedPlatformOf } from "../public-suffixes.js";
 
 /**
@@ -73,6 +74,25 @@ export const BUILT_IN_DENY_HOSTS: readonly string[] = [
   "health",
   "medicare",
 ];
+
+export const DENY_CATEGORIES: Record<typeof DENY_CATEGORY_IDS[number], { label: string; hosts: string[] }> = {
+  social: { label: "Social media", hosts: ["facebook", "instagram", "tiktok", "x.com", "twitter", "reddit", "snapchat", "linkedin"] },
+  shopping: { label: "Shopping", hosts: ["amazon.", "ebay", "etsy", "aliexpress", "temu"] },
+  "personal-mail": { label: "Personal mail", hosts: ["mail.google", "outlook.live", "mail.yahoo", "proton"] },
+  streaming: { label: "Streaming", hosts: ["youtube", "netflix", "twitch", "spotify", "disneyplus", "primevideo"] },
+  messaging: { label: "Messaging", hosts: ["whatsapp", "messenger", "telegram", "discord", "signal"] },
+  "dating-adult": { label: "Dating and adult sites", hosts: ["tinder", "bumble", "hinge.co", "match.com", "okcupid", "pornhub", "xvideos", "onlyfans"] },
+  jobs: { label: "Job searches", hosts: ["seek", "indeed", "glassdoor"] },
+};
+
+export function captureRules(cfg: CaptureConfig): CaptureRules {
+  const { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps } = cfg;
+  return { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps };
+}
+
+export function categoryHosts(rules: CaptureRules): string[] {
+  return rules.denyCategories.flatMap((id) => DENY_CATEGORIES[id].hosts);
+}
 
 /** The longest dwell the server records (30 minutes); a longer value is clamped. */
 export const DWELL_CAP_MS = 30 * 60 * 1000;
@@ -283,27 +303,38 @@ const APP_BUCKETS: Readonly<Record<string, string>> = {
 const DENY_APPS: readonly string[] = ["lockapp", "logonui", "consent", "credential", "keepass", "1password", "bitwarden", "lastpass", "dashlane", "keychain", "loginwindow"];
 
 /** The bucket names the server can store, for the miner and the UI. */
-export const APP_BUCKET_NAMES: readonly string[] = [...new Set(Object.values(APP_BUCKETS)), "other"];
+export { APP_BUCKET_NAMES };
 
 /**
  * "app:<program>" -> the stored bucket id ("app:spreadsheet"), "denied" for a
  * program that is never recorded, or null when it is not an app id at all.
  * An already-stored bucket id maps to itself, so an export re-imports cleanly.
  */
-export function appBucket(raw: unknown, extraDeny: readonly string[] = []): string | "denied" | null {
+export function appBucket(raw: unknown, extraDeny: readonly string[] = [], detail: CaptureRules["appDetail"] = "kind", denyApps: readonly string[] = []): string | "denied" | null {
   if (typeof raw !== "string") return null;
   const m = /^app:([a-z0-9][a-z0-9._-]{0,39})$/.exec(raw.trim().toLowerCase());
   if (!m) return null;
   const name = m[1]!.replace(/\.exe$/, "");
   if ([...DENY_APPS, ...extraDeny].some((s) => s.length > 0 && name.includes(s.toLowerCase()))) return "denied";
-  if (APP_BUCKET_NAMES.includes(name)) return APP_PREFIX + name;
-  return APP_PREFIX + (APP_BUCKETS[name] ?? "other");
+  if (denyApps.some((s) => s.length === 1 ? name === s.toLowerCase() : s.length > 1 && name.includes(s.toLowerCase()))) return "denied";
+  if ((APP_BUCKET_NAMES as readonly string[]).includes(name)) return APP_PREFIX + name;
+  return APP_PREFIX + (Object.hasOwn(APP_BUCKETS, name) ? APP_BUCKETS[name] : (detail === "program" ? name : "other"));
 }
 
 export interface SanitizeOptions {
   now: number;
   retentionDays: number;
   denyHosts: readonly string[];
+  rules?: CaptureRules;
+}
+
+export function isToolRefused(tool: string, rules: CaptureRules): boolean {
+  if (isAppTool(tool)) {
+    const bucket = appBucket(tool, rules.denyHosts, "kind", rules.denyApps);
+    return !rules.desktopApps || bucket === "denied" || bucket === null || rules.skipAppKinds.some((kind) => bucket === APP_PREFIX + kind);
+  }
+  if (isDeniedTool(tool, [...rules.denyHosts, ...categoryHosts(rules)])) return true;
+  return rules.siteMode === "only" && !rules.allowHosts.some((host) => tool.toLowerCase().includes(host));
 }
 
 export type DropReason = "invalid" | "denied" | "stale";
@@ -314,12 +345,12 @@ export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: Cap
   const r = raw as Record<string, unknown>;
   const ts = typeof r["ts"] === "number" && Number.isFinite(r["ts"]) ? Math.round(r["ts"]) : NaN;
   // A desktop-app event takes its own, stricter path: bucket + focus + dwell only.
-  const app = appBucket(r["tool"], opts.denyHosts);
+  const app = appBucket(r["tool"], opts.denyHosts, opts.rules?.appDetail, opts.rules?.denyApps);
   if (app !== null) {
     const act = r["action"];
     if (!Number.isFinite(ts) || (act !== "pageview" && act !== "page_hide")) return { drop: "invalid" };
     if (ts < opts.now - opts.retentionDays * 86_400_000 || ts > opts.now + FUTURE_SLACK_MS) return { drop: "stale" };
-    if (app === "denied") return { drop: "denied" };
+    if (app === "denied" || (opts.rules && isToolRefused(String(r["tool"]).trim().toLowerCase(), opts.rules))) return { drop: "denied" };
     const d = r["dwellMs"];
     const appDwell = act === "page_hide" && typeof d === "number" && Number.isFinite(d) && d >= 0 ? Math.min(Math.round(d), DWELL_CAP_MS) : null;
     const appSession = typeof r["session"] === "string" && /^s_[a-z0-9]{1,24}$/.test(r["session"]) ? r["session"] : "s_unknown";
@@ -332,7 +363,7 @@ export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: Cap
   // Outside the retention window (or implausibly in the future): never stored.
   if (ts < opts.now - opts.retentionDays * 86_400_000 || ts > opts.now + FUTURE_SLACK_MS) return { drop: "stale" };
   // The deny list sees the FULL host, before any reduction.
-  if (isDeniedTool(host, opts.denyHosts)) return { drop: "denied" };
+  if (isDeniedTool(host, opts.denyHosts) || (opts.rules && isToolRefused(host, opts.rules))) return { drop: "denied" };
   const tool = siteKey(host);
   // Review M3: a control id survives only from the fixed vocabulary.
   const control = isAllowedControl(r["control"]) ? r["control"] : null;

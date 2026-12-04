@@ -5522,3 +5522,17 @@ kbd {
 .vs-cie-early { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .vs-cie-early li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; }
 .vs-cie-early-title { flex: 1 1 240px; }
+.vs-cr-group { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.vs-cr-group legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.vs-cr-editor { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.vs-cr-label { font-size: 13px; }
+.vs-cr-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.vs-cr-chips .vs-chip { display: inline-flex; align-items: center; gap: 6px; }
+.vs-cr-x { background: none; border: 0; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+.vs-cr-add { display: flex; gap: 8px; }
+.vs-cr-add .vs-input { flex: 1; min-width: 0; }
+.vs-cr-cat { align-items: flex-start; }
+.vs-cr-kinds { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.vs-cr-seen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+.vs-cr-seen li { display: flex; align-items: center; gap: 12px; }
+.vs-cr-seen-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

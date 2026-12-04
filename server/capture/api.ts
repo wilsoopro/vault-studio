@@ -32,7 +32,7 @@
  *                                         first under EXPORT_MAX_BYTES (7 MB) so it always imports
  *                                         back; truncated:true when older events were left out
  *
- * Every route except the ingest is on the token-gated /api router. Nothing
+ * Every route except the ingest and read-only sensor policy is on the token-gated /api router. Nothing
  * here starts or accepts a build: a candidate can only become a backlog item,
  * and the backlog is drained only by the self-build job a human enables.
  */
@@ -42,10 +42,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type Express, type Request, type RequestHandler, type Response, type Router } from "express";
 import { z } from "zod/v3";
-import { BACKLOG_PRIORITY_MAX, BACKLOG_PRIORITY_MIN, CAPTURE_EXPORT_SCHEMA, CAPTURE_EXPORT_VERSION, type BacklogItem, type CaptureCandidate, type CaptureEvent, type CaptureExport, type CaptureImportResult, type CaptureStatus, type CaptureVerification, type Config } from "../../shared/types.js";
+import { BACKLOG_PRIORITY_MAX, BACKLOG_PRIORITY_MIN, CAPTURE_EXPORT_SCHEMA, CAPTURE_EXPORT_VERSION, type BacklogItem, type CaptureCandidate, type CaptureEvent, type CaptureExport, type CaptureImportResult, type CaptureRules, type CaptureRulesResponse, type CaptureStatus, type CaptureVerification, type Config } from "../../shared/types.js";
 import { RateLimiter } from "../automations/webhook.js";
 import type { BacklogStore } from "../backlog/store.js";
-import { BUILT_IN_DENY_HOSTS, sanitizeEvent, type DropReason } from "./sanitize.js";
+import { APP_BUCKET_NAMES, BUILT_IN_DENY_HOSTS, DENY_CATEGORIES, captureRules, categoryHosts, isToolRefused, sanitizeEvent, type DropReason } from "./sanitize.js";
 import { CaptureInstalls } from "./secrets.js";
 import { CaptureEventStore, MAX_STORED_EVENTS } from "./store.js";
 import { mineCandidates, mineEarlySignals, verifyCandidate } from "./miner.js";
@@ -321,11 +321,17 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       }
       // Off until the user opts in (Settings / CI Engine). Checked after auth
       // so an unauthenticated caller learns nothing about the setting.
-      if (!cfg().enabled) return void res.status(403).json({ error: "capture is off; turn it on in the CI Engine view" });
+      if (!cfg().enabled && req.path !== "/api/capture/policy") return void res.status(403).json({ error: "capture is off; turn it on in the CI Engine view" });
       // Per-install rate limit, after auth so a stranger cannot spend an install's budget.
       if (!perInstall.tryAcquire(install, INGEST_RATE_PER_MIN, now())) return void res.status(429).json({ error: "rate limit exceeded" });
       next();
     };
+
+    app.get("/api/capture/policy", authenticate, (_req, res) => {
+      const rules = captureRules(cfg());
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ enabled: rules.enabled, siteMode: rules.siteMode, allowHosts: rules.allowHosts, deny: [...rules.denyHosts, ...categoryHosts(rules)], desktopApps: rules.desktopApps, denyApps: rules.denyApps, skipAppKinds: rules.skipAppKinds });
+    });
 
     app.post("/api/capture/events", authenticate, parse, (req: Request, res: Response) => {
       const body = req.body as { events?: unknown } | undefined;
@@ -336,7 +342,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       const accepted = [];
       for (const raw of body.events) {
         // The server's own privacy pass: route re-stripped, deny list, allow-listed fields only.
-        const r = sanitizeEvent(raw, { now: t, retentionDays: cfg().retentionDays, denyHosts: cfg().denyHosts });
+        const r = sanitizeEvent(raw, { now: t, retentionDays: cfg().retentionDays, denyHosts: cfg().denyHosts, rules: captureRules(cfg()) });
         if ("event" in r) accepted.push(r.event);
         else dropped[r.drop]++;
       }
@@ -360,6 +366,40 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
   });
 
   function registerApiRoutes(api: Router): void {
+    api.get("/capture/rules", (_req, res) => {
+      maybePrune();
+      const rules = captureRules(cfg());
+      const { events } = snapshot();
+      const counts = new Map<string, number>();
+      let refusedEvents = 0;
+      for (const event of events) {
+        counts.set(event.tool, (counts.get(event.tool) ?? 0) + 1);
+        if (isToolRefused(event.tool, rules)) refusedEvents++;
+      }
+      const result: CaptureRulesResponse = {
+        ...rules,
+        builtInDenyHosts: [...BUILT_IN_DENY_HOSTS],
+        categories: Object.entries(DENY_CATEGORIES).map(([id, category]) => ({ id: id as CaptureRules["denyCategories"][number], ...category })),
+        appKinds: [...APP_BUCKET_NAMES],
+        seen: [...counts].map(([tool, count]) => ({ tool, count })).sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool)).slice(0, 200),
+        refusedEvents,
+      };
+      res.json(result);
+    });
+
+    api.post("/capture/rules/apply", (_req, res) => {
+      const rules = captureRules(cfg());
+      try {
+        const removed = store.removeWhere((event) => isToolRefused(event.tool, rules));
+        // Removal shrinks the file, changing the snapshot's mtime/size key even on coarse clocks.
+        if (removed > 0) cached = undefined;
+        res.json({ removed });
+      } catch (err) {
+        log(`[capture] could not apply recording rules: ${(err as Error).message}`);
+        fail(res, 500, "could not delete stored events");
+      }
+    });
+
     api.get("/capture/status", (_req, res) => {
       maybePrune();
       const { events } = snapshot();
@@ -426,7 +466,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
           dropped.invalid++;
           continue;
         }
-        const r = sanitizeEvent(raw, { now: t, retentionDays: cfg().retentionDays, denyHosts: cfg().denyHosts });
+        const r = sanitizeEvent(raw, { now: t, retentionDays: cfg().retentionDays, denyHosts: cfg().denyHosts, rules: captureRules(cfg()) });
         if (!("event" in r)) {
           dropped[r.drop]++;
           continue;

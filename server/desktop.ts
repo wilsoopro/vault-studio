@@ -117,24 +117,22 @@ export function desktopCliBaseEnv(env: NodeJS.ProcessEnv, allowCliPath: boolean)
   return out;
 }
 
-/** The capture sensor's ingest: the one route a browser extension (not a Studio page) calls. */
-const SENSOR_INGEST = { method: "POST", path: "/api/capture/events" } as const;
+/** The capture sensor endpoints authenticate with their own secret, never the UI token. */
+const SENSOR_ROUTES = [{ method: "POST", path: "/api/capture/events" }, { method: "GET", path: "/api/capture/policy" }] as const;
 
 /**
  * Exact loopback Host/Origin gate (DNS-rebinding and cross-site defence).
  *
- * One exception to the Origin rule: the capture sensor's ingest. A userscript
- * manager sends it from the extension, so its Origin is the extension's (or
- * absent), never Studio's. That route is authenticated by the sensor's own
- * bearer secret before any body is read and returns nothing readable, exactly
- * as in the plain server, where it sits outside the Origin check too. The
- * Host rule still applies, so a rebound DNS name cannot reach it.
+ * Two exceptions to the Origin rule: capture ingest and the read-only policy.
+ * Userscript managers call them from an extension Origin, not Studio's. Both
+ * require the sensor's own bearer secret and grant no CORS access. The Host
+ * rule still applies, so a rebound DNS name cannot reach them.
  */
 export function desktopRequestAllowed(host: string | undefined, origin: string | undefined, port: number, method?: string, urlPath?: string): boolean {
   const expected = `${LOOPBACK}:${port}`;
   if (host !== expected) return false;
   if (origin === undefined || origin === `http://${expected}`) return true;
-  return method === SENSOR_INGEST.method && urlPath === SENSOR_INGEST.path;
+  return SENSOR_ROUTES.some((route) => method === route.method && urlPath === route.path);
 }
 
 /** Build the config: persisted user choices survive, boundary settings are forced every launch. */

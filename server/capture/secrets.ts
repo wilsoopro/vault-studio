@@ -4,7 +4,8 @@
  * The capture ingest cannot use the UI token: the sensor runs inside
  * Tampermonkey on other sites, and the UI token there would be a full-control
  * credential for the whole app. So every sensor install gets its OWN random
- * secret that can do exactly one thing: POST events to /api/capture/events.
+ * secret that can POST events to /api/capture/events and GET the read-only
+ * recording policy from /api/capture/policy. It cannot manage recording rules.
  *
  * Security decisions:
  *  - The secret is generated with 32 random bytes and returned exactly once

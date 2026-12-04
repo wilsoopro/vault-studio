@@ -44,14 +44,19 @@ describe("desktop pure rules", () => {
     for (const h of ["localhost:5000", "evil.example:5000", "127.0.0.1:5001", "127.0.0.1", undefined]) expect(desktopRequestAllowed(h, undefined, 5000)).toBe(false);
     for (const o of ["http://evil.example", "http://localhost:5000", "null", "http://127.0.0.1:1", "https://127.0.0.1:5000"]) expect(desktopRequestAllowed("127.0.0.1:5000", o, 5000)).toBe(false);
   });
-  it("lets a userscript manager reach the sensor ingest, and only that route, with the Host rule intact", () => {
+  it("lets a userscript manager reach only the sensor ingest and read-only policy, with the Host rule intact", () => {
     const ext = "chrome-extension://abcdefghijklmnop";
     expect(desktopRequestAllowed("127.0.0.1:5000", ext, 5000, "POST", "/api/capture/events")).toBe(true);
     expect(desktopRequestAllowed("127.0.0.1:5000", "https://app.example.com", 5000, "POST", "/api/capture/events")).toBe(true);
-    for (const [m, p] of [["GET", "/api/capture/events"], ["DELETE", "/api/capture/events"], ["POST", "/api/capture/events/"], ["POST", "/api/capture/import"], ["POST", "/api/capture/installs"], ["POST", "/api/config/home"], ["POST", "/API/CAPTURE/EVENTS"]] as const) {
+    expect(desktopRequestAllowed("127.0.0.1:5000", ext, 5000, "GET", "/api/capture/policy")).toBe(true);
+    expect(desktopRequestAllowed("127.0.0.1:5000", "https://app.example.com", 5000, "GET", "/api/capture/policy")).toBe(true);
+    for (const [m, p] of [["POST", "/api/capture/policy"], ["GET", "/api/capture/policy/"], ["GET", "/api/capture/rules"], ["POST", "/api/capture/rules/apply"], ["GET", "/api/capture/events"], ["DELETE", "/api/capture/events"], ["POST", "/api/capture/events/"], ["POST", "/api/capture/import"], ["POST", "/api/capture/installs"], ["POST", "/api/config/home"], ["POST", "/API/CAPTURE/EVENTS"]] as const) {
       expect(desktopRequestAllowed("127.0.0.1:5000", ext, 5000, m, p), `${m} ${p}`).toBe(false);
     }
-    for (const h of ["evil.example:5000", "localhost:5000", "127.0.0.1:5001", undefined]) expect(desktopRequestAllowed(h, ext, 5000, "POST", "/api/capture/events")).toBe(false);
+    for (const h of ["evil.example:5000", "localhost:5000", "127.0.0.1:5001", undefined]) {
+      expect(desktopRequestAllowed(h, ext, 5000, "POST", "/api/capture/events")).toBe(false);
+      expect(desktopRequestAllowed(h, ext, 5000, "GET", "/api/capture/policy")).toBe(false);
+    }
   });
   it("forces boundary settings even if config.json tries to widen them", () => {
     const ws = path.join(os.tmpdir(), "x", "workspace");
@@ -200,6 +205,11 @@ describe("desktop server boot", () => {
     });
     expect(ingest.body).not.toContain("Desktop accepts only");
     expect([401, 403]).toContain(ingest.status);
+    const policy = await get(h.port, "/api/capture/policy", { Origin: "chrome-extension://abcdefghijklmnop", Authorization: "Bearer wrong" });
+    expect(policy.status).toBe(401);
+    expect(JSON.parse(policy.body)).toEqual({ error: "invalid capture secret" });
+    expect(policy.headers["access-control-allow-origin"]).toBeUndefined();
+    expect((await get(h.port, "/api/capture/policy/", { Origin: "chrome-extension://abcdefghijklmnop" })).status).toBe(403);
     // unauthenticated API refused by existing auth
     expect([401, 403]).toContain((await get(h.port, "/api/config")).status);
     // bad nonce refused; good nonce signs in once

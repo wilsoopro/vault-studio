@@ -160,6 +160,27 @@ export interface CliToolPublic {
   agentName?: string;
 }
 
+/** What the recorder may record (the flat capture rule fields in the config). */
+export interface CaptureRulesFields {
+  denyHosts: string[];
+  siteMode?: "all" | "only";
+  allowHosts?: string[];
+  denyCategories?: string[];
+  desktopApps?: boolean;
+  appDetail?: "kind" | "program";
+  skipAppKinds?: string[];
+  denyApps?: string[];
+}
+/** GET /api/capture/rules: the current rules plus what the editor needs to offer. */
+export interface CaptureRulesInfo extends Required<CaptureRulesFields> {
+  builtInDenyHosts: string[];
+  categories: { id: string; label: string; hosts: string[] }[];
+  appKinds: string[];
+  seen: { tool: string; count: number }[];
+  /** Stored events the CURRENT rules refuse (exact). */
+  refusedEvents?: number;
+}
+
 export interface PublicConfig {
   providers: Record<string, ProviderPublic>;
   defaultProvider: string;
@@ -189,7 +210,7 @@ export interface PublicConfig {
   /** Wave 2 (#5): Vault Brain roots. */
   brain?: { roots: string[] };
   /** Wave 3 (#10a): capture settings (off by default). */
-  capture?: { enabled: boolean; retentionDays: number; denyHosts: string[]; hourlyRate?: number };
+  capture?: CaptureRulesFields & { enabled: boolean; retentionDays: number; hourlyRate?: number };
   /** Wave 3 (#11): which assistant histories Insights reads. */
   insights?: { sources: string[] };
   /** Wave 4 (#6): the repos the Command Centre's sync card reads. */
@@ -660,6 +681,9 @@ export const api = {
     const current = (await req<PublicConfig>("/api/config")).capture;
     return req<{ ok: boolean; config: PublicConfig }>("/api/config/home", { method: "POST", body: JSON.stringify({ capture: { ...(current ?? {}), ...patch } }) });
   },
+  captureRules: () => req<CaptureRulesInfo>("/api/capture/rules"),
+  /** Delete stored events the current rules refuse. */
+  applyCaptureRules: () => req<{ removed: number }>("/api/capture/rules/apply", { method: "POST", body: "{}" }),
   revokeCaptureInstalls: () => req<{ revoked: number }>("/api/capture/installs/revoke", { method: "POST", body: "{}" }),
   /** Review m6: revoke one sensor install. */
   revokeCaptureInstall: (id: string) => req<{ ok: boolean }>(`/api/capture/installs/${encodeURIComponent(id)}`, { method: "DELETE" }),

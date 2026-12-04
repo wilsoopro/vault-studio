@@ -25,6 +25,7 @@
  * CI dashboard's ci_events envelope) and Export (every stored event).
  * All captured text (sites, routes) is rendered as text, never HTML.
  */
+import { CaptureRules } from "../components/CaptureRules";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { BuildProject, CaptureCandidate, CaptureStatus } from "@shared/types";
 import { api } from "../api/client";
@@ -368,8 +369,8 @@ export function CiEngine() {
             <ul className="vs-cie-privacy">
               <li>Recorded: the site, a route pattern such as <span className="mono">/orders/{"{id}"}</span>, clicks on known buttons, and time on page.</li>
               <li>Never recorded: page text, form values, keystrokes, search terms, ids, emails or names. The server strips them again on arrival.</li>
-              <li>Banking, password, sign-in, government and health sites are skipped. Events are deleted after {status.retentionDays} days.</li>
-              <li>Optional desktop sensor: which kind of program has focus (spreadsheet, mail) and for how long. Never window titles, file names or keys.</li>
+              <li>Banking, password, sign-in, government and health sites are always skipped; you can block more in "What gets recorded" below. Events are deleted after {status.retentionDays} days.</li>
+              <li>Optional desktop sensor: which kind of program has focus (spreadsheet, mail) and for how long. You can choose to store program names too. Never window titles, file names or keys.</li>
             </ul>
             {desktopHelp && (
               <p className="vs-cie-roi" data-testid="capture-desktop-help" role="status">
@@ -397,6 +398,8 @@ export function CiEngine() {
           </div>
         </section>
       )}
+
+      {status && <CaptureRules onChanged={() => void load()} />}
 
       {status && (
         <div className="vs-brain-stats" data-testid="capture-stats">

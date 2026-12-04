@@ -215,6 +215,36 @@ export class CaptureEventStore {
     return removed;
   }
 
+  removeWhere(pred: (e: CaptureEvent) => boolean): number {
+    let removed = 0;
+    let kept = 0;
+    // Count first so a no-op does not rewrite the file or alter its cache key.
+    this.eachLine((line) => {
+      const event = parseLine(line);
+      if (event && pred(event)) removed++;
+      else if (event) kept++;
+    });
+    if (removed === 0) return 0;
+    this.ensureDir();
+    const tmp = `${this.file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+    try {
+      const out = fs.openSync(tmp, "w", 0o600);
+      try {
+        this.eachLine((line) => {
+          const event = parseLine(line);
+          if (event && !pred(event)) fs.writeSync(out, JSON.stringify(event) + "\n");
+        });
+      } finally {
+        fs.closeSync(out);
+      }
+      fs.renameSync(tmp, this.file);
+      this.lines = kept;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+    return removed;
+  }
+
   /** Delete every stored event ("Purge my data"). */
   clear(): void {
     fs.rmSync(this.file, { force: true });

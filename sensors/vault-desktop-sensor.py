@@ -2,8 +2,8 @@
 """Vault Studio desktop sensor: the desktop half of the CI Engine recorder.
 
 The browser sensor (the Vault Capture userscript) only sees web pages. This
-small script adds the one thing it cannot: WHICH KIND of desktop program has
-focus, and for how long. That is what lets the CI Engine spot "copying
+small script adds the one thing it cannot: which desktop program has focus,
+and for how long. That is what lets the CI Engine spot "copying
 between a web page and a spreadsheet" style loops.
 
 PRIVACY CONTRACT (enforced here AND again by the server on arrival)
@@ -12,12 +12,16 @@ PRIVACY CONTRACT (enforced here AND again by the server on arrival)
     spent on blur, and a random session id.
   - NEVER read or sent: window titles, file names, keystrokes, the
     clipboard, screenshots, page or document content.
-  - The server keeps even less: it maps the program name to a coarse bucket
-    ("spreadsheet", "mail", "other") and stores only that.
+  - The server normally maps the program name to a coarse bucket
+    ("spreadsheet", "mail", "other"). If you choose program names, it can
+    instead store the name of an unrecognised program.
   - Lock screens, sign-in prompts and password managers are skipped.
   - Events go ONLY to the Vault Studio on this computer (a loopback address
     is enforced below), with this install's own capture secret. That secret
-    can only add capture events; it cannot read anything.
+    can only add capture events and read your recording rules (a read-only
+    policy: which apps to skip). It cannot read anything else.
+  - Your rules from Vault Studio (CI Engine > What gets recorded) are fetched
+    every few minutes from the same loopback address, without any proxy.
   - Nothing is recorded while you are away from the keyboard.
 
 Get it from Vault Studio > CI Engine > "Download desktop sensor" (the server
@@ -51,6 +55,7 @@ CAPTURE_SECRET = "__VS_CAPTURE_SECRET__"
 
 POLL_SECONDS = 1.5          # how often the focused window is checked
 IDLE_SECONDS = 120          # no keyboard or mouse for this long = away
+POLICY_SECONDS = 300       # how often the recording rules are fetched
 SYNC_SECONDS = 30           # how often queued events are sent
 SESSION_GAP_SECONDS = 30 * 60
 MIN_DWELL_MS = 1500         # a shorter focus is a flick past, not a visit
@@ -74,6 +79,80 @@ def loopback(url: str) -> bool:
     except ValueError:
         return False
     return u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: the secret must not leave this computer."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        return None
+
+
+def local_opener() -> urllib.request.OpenerDirector:
+    """No proxy, no redirects: this only ever talks to this computer."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
+def policy_url(ingest: str) -> str:
+    """The read-only policy address that sits next to the ingest address."""
+    if ingest.endswith("/events"):
+        return ingest[: -len("/events")] + "/policy"
+    return ingest.rstrip("/") + "/policy"
+
+
+def clean_names(value: object) -> tuple:
+    """Lower-case program-name substrings from a policy list; anything odd is ignored."""
+    out = []
+    if isinstance(value, list):
+        for item in value[:200]:
+            if isinstance(item, str):
+                n = "".join(ch for ch in item.lower() if ch.isalnum() or ch in "._-")[:40]
+                if n:
+                    out.append(n)
+    return tuple(out)
+
+
+class Policy:
+    """The recording rules this sensor honours. Defaults match today's behaviour (everything not built-in denied)."""
+
+    def __init__(self) -> None:
+        self.desktop_apps = True
+        self.enabled = True
+        self.deny_apps: tuple = ()
+
+    def apply(self, data: object) -> bool:
+        """Adopt a policy document; returns True when something changed."""
+        if not isinstance(data, dict):
+            return False
+        before = (self.desktop_apps, self.enabled, self.deny_apps)
+        self.desktop_apps = data.get("desktopApps") is not False
+        self.enabled = data.get("enabled") is not False
+        self.deny_apps = clean_names(data.get("denyApps"))
+        return before != (self.desktop_apps, self.enabled, self.deny_apps)
+
+    def refuses(self, program: str) -> bool:
+        if not self.enabled or not self.desktop_apps:
+            return True
+        return any(program == d if len(d) == 1 else d in program for d in self.deny_apps)
+
+    def describe(self) -> str:
+        if not self.enabled:
+            return "capture is off"
+        if not self.desktop_apps:
+            return "desktop apps are not recorded"
+        return "skipping programs: " + (", ".join(self.deny_apps) if self.deny_apps else "none of your own")
+
+
+def fetch_policy(url: str, secret: str) -> object | None:
+    """GET the policy from this computer only (no proxy). None when it cannot be read; the server still enforces."""
+    if not loopback(url):
+        return None
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + secret}, method="GET")
+    try:
+        with local_opener().open(req, timeout=8) as res:
+            return json.loads(res.read(200000).decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
 
 
 def new_session() -> str:
@@ -126,9 +205,10 @@ class Windows:
 
 
 class Sender:
-    def __init__(self, url: str, secret: str) -> None:
+    def __init__(self, url: str, secret: str, policy: "Policy | None" = None) -> None:
         self.url = url
         self.secret = secret
+        self.policy = policy
         self.queue: list[dict] = []
         self.rejected = False
 
@@ -137,8 +217,20 @@ class Sender:
         if len(self.queue) > MAX_QUEUE:
             del self.queue[: len(self.queue) - MAX_QUEUE]
 
+    def purge_refused(self) -> None:
+        """Delete queued events your rules refuse (a rule may have changed since they were queued)."""
+        if self.policy is None:
+            return
+        pol = self.policy
+        self.queue = [e for e in self.queue if not pol.refuses(str(e.get("tool", "app:")).split(":", 1)[-1])]
+
     def flush(self) -> str:
         """Send what is queued. Returns a short status word."""
+        if self.policy is not None:
+            if not self.policy.enabled or not self.policy.desktop_apps:
+                self.queue.clear()  # recording is off: nothing is kept, nothing is sent
+                return "off"
+            self.purge_refused()
         status = "idle"
         while self.queue:
             batch = self.queue[:BATCH]
@@ -149,9 +241,7 @@ class Sender:
                 method="POST",
             )
             try:
-                # No proxy: this only ever talks to this computer.
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                with opener.open(req, timeout=8) as res:
+                with local_opener().open(req, timeout=8) as res:
                     res.read()
                 del self.queue[: len(batch)]
                 status = "sent"
@@ -179,7 +269,9 @@ def run(once: bool) -> int:
         say("The desktop sensor supports Windows only for now. The browser sensor works everywhere.")
         return 2
     win = Windows()
-    sender = Sender(INGEST_URL, CAPTURE_SECRET)
+    policy = Policy()
+    sender = Sender(INGEST_URL, CAPTURE_SECRET, policy)
+    policy_at = 0.0
     session = new_session()
     last_activity = time.time()
     current: str | None = None
@@ -193,7 +285,7 @@ def run(once: bool) -> int:
         if current is None:
             return
         dwell = int((now - since) * 1000)
-        if dwell >= MIN_DWELL_MS:
+        if dwell >= MIN_DWELL_MS and not policy.refuses(current):
             sender.add({"ts": int(since * 1000), "tool": "app:" + current, "route": "/", "action": "pageview", "session": session})
             sender.add({"ts": int(now * 1000), "tool": "app:" + current, "route": "/", "action": "page_hide", "dwellMs": min(dwell, MAX_DWELL_MS), "session": session})
         current = None
@@ -201,10 +293,21 @@ def run(once: bool) -> int:
     try:
         while True:
             now = time.time()
+            if now - policy_at >= POLICY_SECONDS:
+                policy_at = now
+                doc = fetch_policy(policy_url(INGEST_URL), CAPTURE_SECRET)
+                if doc is not None and policy.apply(doc):
+                    say("Recording rules changed: " + policy.describe() + ".")
+                    if current is not None and policy.refuses(current):
+                        current = None  # no visit is recorded for a program that is now refused
+                    sender.purge_refused()
             away = win.idle_seconds() >= IDLE_SECONDS
             program = None if away else win.focused_program()
-            if program is not None and any(d in program for d in DENY_APPS):
+            skipped = program is not None and any(d in program for d in DENY_APPS)
+            if skipped:
                 program = None
+            if program is not None and policy.refuses(program):
+                program = None  # your rules: idle, send nothing
             if program != current:
                 leave(now)
                 if program is not None:
@@ -215,8 +318,9 @@ def run(once: bool) -> int:
             if not away:
                 last_activity = now
             if once:
-                sender.add({"ts": int(now * 1000), "tool": "app:" + (program or "other"), "route": "/", "action": "pageview", "session": session})
-                status = sender.flush()
+                if not skipped and not policy.refuses(program or "other"):
+                    sender.add({"ts": int(now * 1000), "tool": "app:" + (program or "other"), "route": "/", "action": "pageview", "session": session})
+                status = sender.flush() if sender.queue else "skipped by your rules"
                 say("Test event: " + status)
                 return 0 if status == "sent" else 1
             if now - last_sync >= SYNC_SECONDS:

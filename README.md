@@ -80,8 +80,12 @@ provider login or inference was verified in this audit.
   minutes a day. A candidate can be sent to a build backlog; it never builds
   anything on its own. Each candidate has a **What does this mean?** button
   that explains it and what could be built, and an optional Windows desktop
-  sensor adds which kind of app is in front (never window titles). The
-  recorder has its own card on the Command Centre. After a fix goes live, a
+  sensor adds which kind of app is in front, or program names if you choose
+  (never window titles). A **What gets recorded** card lets you choose which
+  sites and desktop apps are recorded (all but the ones you block, or only the
+  ones you list), block whole categories with a click, and delete what was
+  already recorded; banking, payment, sign-in, password-manager, government
+  and health sites are always skipped. The recorder has its own card on the Command Centre. After a fix goes live, a
   before/after check writes a plain-English time-saved note. The build list/diff viewer is the **Builds**
   view.
 - **Userscripts:** one place to install the capture sensor, your own scripts,
@@ -590,7 +594,7 @@ Then browse to `http://127.0.0.1:5480/login?token=<token>` on your laptop.
   consent in the browser. The ingest (`POST /api/capture/events`) does not take
   the UI token: each sensor download carries its own capture secret, stored
   only as a salted hash, checked in constant time, rate-limited and limited to
-  256 KB a request. It can only add events. No CORS grant is sent. The server
+  256 KB a request. It can only add events and read the recording rules (read-only). No CORS grant is sent. The server
   strips ids, emails, numbers and query strings from every route again on
   arrival, and names too: the path after a profile prefix or `@handle`, a code
   host's owner/repo, any segment outside a generic word list (`{slug}`), and
