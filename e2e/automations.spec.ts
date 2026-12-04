@@ -28,6 +28,8 @@ test.describe("Automations", () => {
 
     // Run it now and watch the run reach "ok" in the history.
     await row.getByTestId("job-run-now").click();
+    // Run now opens the run viewer; go back to the list to read the history.
+    await page.getByTestId("run-viewer-back").click();
     await row.getByTestId("job-history").click();
     const okRun = row.locator('[data-testid="run-row"][data-status="ok"]');
     await expect(okRun).toBeVisible({ timeout: 10_000 });

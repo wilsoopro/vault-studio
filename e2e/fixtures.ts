@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DESTINATIONS, destinationOf, type AppView } from "../web/src/lib/views";
+import { ADVANCED_KEY, DESTINATIONS, destinationOf, type AppView } from "../web/src/lib/views";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // tsx's CLI run through node: node_modules/.bin/tsx is a shell shim that
@@ -128,6 +128,19 @@ export const test = base.extend<{ server: ServerHandle }>({
     await stopChild(current.child);
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(root, { recursive: true, force: true });
+  },
+  // The rail hides the expert tools (ADVANCED_VIEWS) until "Show all tools" is
+  // pressed. These specs drive every tool, so each page starts with that
+  // choice already made; a spec that clears storage gets the simple rail back.
+  page: async ({ page }, use) => {
+    await page.addInitScript((key) => {
+      try {
+        if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, "1");
+      } catch {
+        /* storage unavailable: the app falls back to the simple rail */
+      }
+    }, ADVANCED_KEY);
+    await use(page);
   },
 });
 

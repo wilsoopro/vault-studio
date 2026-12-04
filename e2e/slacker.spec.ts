@@ -34,9 +34,10 @@ test("unconfigured, the Site Decoder tab says so and points at Settings", async 
   await page.goto(appUrl(server, "intro=skip&view=slacker"));
   await expect(page.getByRole("heading", { level: 2, name: "Site Decoder" })).toBeVisible();
   await expect(page.getByTestId("slacker-status")).toHaveText("Not configured");
-  await expect(page.getByTestId("slacker-not-ready")).toContainText("Settings > Site Decoder");
+  // The not-ready notice is now a setup checklist with a Finish setup button.
+  await expect(page.getByTestId("slacker-not-ready")).toContainText("Point Studio at the Slacker program");
   await expect(page.getByTestId("slacker-build")).toBeDisabled();
-  await page.getByTestId("slacker-open-settings").click();
+  await page.getByTestId("slacker-setup-open").click();
   // Phase B: openSettingsAt now lands on the Settings PAGE scrolled to the Site
   // Decoder section (the legacy settings dialog / .vs-settings-card is gone).
   await expect(page.getByTestId("settings-page")).toBeVisible();

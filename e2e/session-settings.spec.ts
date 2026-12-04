@@ -55,6 +55,8 @@ test.describe("S1: per-session provider and saved errors", () => {
 
     // A dropdown change in a pane is saved on the session it shows: switch the
     // Mock chat to anthropic in pane 2, reload, open it in pane 1.
+    // With two panes the pickers sit behind the one-line summary; open it first.
+    await panes.nth(1).getByTestId("composer-summary").click();
     await panes.nth(1).getByTestId("provider-picker").selectOption("anthropic");
     await expect
       .poll(async () => {
