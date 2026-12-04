@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Money</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --m-bg: var(--bg, #0d1117);
+  --m-card: var(--bg-elevated, #151b23);
+  --m-inset: var(--bg-inset, #0a0e13);
+  --m-border: var(--border, #283241);
+  --m-text: var(--text, #e6edf3);
+  --m-dim: var(--text-dim, #9aa7b4);
+  --m-faint: var(--text-faint, #6b7785);
+  --m-accent: var(--accent, #4f8cff);
+  --m-accent-fg: var(--accent-contrast, #ffffff);
+  --m-ok: var(--ok, #2fbf71);
+  --m-warn: var(--warn, #e5a50a);
+  --m-bad: var(--danger, #ef5350);
+  --m-radius: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--m-bg); color: var(--m-text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--m-dim); }
+.faint { color: var(--m-faint); }
+.small { font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+.in { color: var(--m-ok); }
+.bad { color: var(--m-bad); }
+.warn { color: var(--m-warn); }
+.row { display: flex; align-items: center; gap: 10px; }
+.wrap { flex-wrap: wrap; }
+.spacer { flex: 1; }
+.stack { display: grid; gap: 14px; }
+.shell { max-width: 1240px; margin: 0 auto; padding: 18px 20px 56px; }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--m-accent), #8b5cf6); display: grid; place-items: center; color: #fff; flex: none; }
+.logo svg { width: 20px; height: 20px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--m-border); font-size: 12px; color: var(--m-dim); white-space: nowrap; }
+.chip .led { width: 7px; height: 7px; border-radius: 50%; background: var(--m-ok); }
+.tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--m-border); border-radius: 12px; background: var(--m-card); width: fit-content; max-width: 100%; margin-bottom: 18px; flex-wrap: wrap; }
+.tab { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; cursor: pointer; color: var(--m-dim); font-weight: 600; }
+.tab:hover { color: var(--m-text); }
+.tab[aria-selected="true"] { background: var(--m-accent); color: var(--m-accent-fg); }
+.month { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--m-border); border-radius: 10px; background: var(--m-card); }
+.month button { border: 0; background: transparent; padding: 6px 10px; cursor: pointer; color: var(--m-dim); font-size: 16px; line-height: 1; }
+.month button:disabled { opacity: .3; cursor: default; }
+.month span { min-width: 128px; text-align: center; font-weight: 600; }
+.grid { display: grid; gap: 14px; }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.card { background: var(--m-card); border: 1px solid var(--m-border); border-radius: var(--m-radius); padding: 16px 18px; min-width: 0; }
+.card > h3, .card-head h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--m-dim); font-weight: 700; }
+.card > h3 { margin-bottom: 12px; }
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.kpi .label { font-size: 12.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--m-dim); font-weight: 700; }
+.kpi .value { font-size: 28px; font-weight: 750; letter-spacing: -.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.kpi .sub { color: var(--m-dim); font-size: 12.5px; margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.delta { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 99px; }
+.delta.good { color: var(--m-ok); background: color-mix(in srgb, var(--m-ok) 14%, transparent); }
+.delta.badd { color: var(--m-bad); background: color-mix(in srgb, var(--m-bad) 14%, transparent); }
+.btn { border: 1px solid var(--m-border); background: var(--m-inset); padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+.btn:hover { border-color: var(--m-accent); }
+.btn.primary { background: var(--m-accent); border-color: transparent; color: var(--m-accent-fg); }
+.btn.danger { color: var(--m-bad); }
+.btn.small { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.link { border: 0; background: none; color: var(--m-accent); cursor: pointer; padding: 0; font-weight: 600; }
+input[type=text], input[type=password], input[type=search], input[type=number], select { background: var(--m-inset); border: 1px solid var(--m-border); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+input:focus-visible, select:focus-visible, button:focus-visible, label.drop:focus-within { outline: 2px solid var(--m-accent); outline-offset: 1px; }
+label.field { display: grid; gap: 5px; font-size: 12.5px; color: var(--m-dim); font-weight: 600; }
+label.check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.bar { height: 8px; border-radius: 99px; background: var(--m-inset); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: inherit; background: var(--c, var(--m-accent)); }
+.bar.thick { height: 12px; }
+.dotc { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.insights { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.insight { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--m-border); background: var(--m-card); display: flex; gap: 10px; align-items: flex-start; }
+.insight::before { content: ""; width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--m-accent); }
+.insight.ok::before { background: var(--m-ok); }
+.insight.warn::before { background: var(--m-warn); }
+.insight.bad::before { background: var(--m-bad); }
+.list { display: grid; }
+.li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--m-border) 70%, transparent); min-width: 0; }
+.li:last-child { border-bottom: 0; }
+.li .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .s { color: var(--m-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .a { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.empty { color: var(--m-dim); padding: 12px 0; }
+.legend { display: grid; gap: 7px; min-width: 0; }
+.legend .lg { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; }
+.legend .lg span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.donut-wrap { display: grid; grid-template-columns: 180px 1fr; gap: 18px; align-items: center; }
+@media (max-width: 520px) { .donut-wrap { grid-template-columns: 1fr; justify-items: center; } }
+svg.chart { width: 100%; height: auto; display: block; }
+svg text { fill: var(--m-dim); font-size: 11px; font-family: inherit; }
+.chart-legend { display: flex; gap: 14px; font-size: 12px; color: var(--m-dim); margin-top: 6px; flex-wrap: wrap; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--m-text); white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.filters { display: grid; grid-template-columns: 2fr repeat(4, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (max-width: 860px) { .filters { grid-template-columns: 1fr 1fr; } }
+.tx { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto 110px; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid color-mix(in srgb, var(--m-border) 70%, transparent); }
+.tx:hover { background: color-mix(in srgb, var(--m-inset) 60%, transparent); }
+.tx-date { color: var(--m-dim); font-size: 12.5px; }
+.tx-m { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-d { color: var(--m-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-a { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .tx { grid-template-columns: 1fr auto; } .tx-date { grid-column: 1 / -1; } }
+.banks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.bank { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--m-border); border-radius: 12px; background: var(--m-inset); cursor: pointer; text-align: left; min-width: 0; }
+.bank:hover { border-color: var(--m-accent); transform: translateY(-1px); }
+.bank .nm { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank .mt { font-size: 11.5px; color: var(--m-dim); }
+.badge { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 11px; flex: none; letter-spacing: .02em; background: var(--bc); color: var(--bf); }
+.badge.lg { width: 48px; height: 48px; font-size: 13px; border-radius: 13px; }
+.group-title { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--m-faint); font-weight: 700; }
+.acct { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--m-border) 70%, transparent); }
+.acct:last-child { border-bottom: 0; }
+@media (max-width: 640px) { .acct { grid-template-columns: auto 1fr; } }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(5, 8, 12, .62); display: grid; place-items: center; padding: 20px; z-index: 50; }
+.sheet { width: min(640px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: var(--m-card); border: 1px solid var(--m-border); border-radius: 18px; padding: 18px 20px 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, .45); }
+.sheet.wide { width: min(980px, 100%); }
+.sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.sheet-head h2 { font-size: 18px; }
+.icon-btn { border: 1px solid var(--m-border); background: var(--m-inset); border-radius: 9px; width: 32px; height: 32px; cursor: pointer; margin-left: auto; flex: none; }
+.steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; color: var(--m-dim); }
+.steps li::marker { color: var(--m-accent); font-weight: 700; }
+label.drop { display: grid; place-items: center; text-align: center; gap: 4px; border: 2px dashed var(--m-border); border-radius: 14px; padding: 26px 16px; cursor: pointer; background: var(--m-inset); }
+label.drop.over, label.drop:hover { border-color: var(--m-accent); }
+.msg { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--m-border); background: var(--m-inset); font-size: 13px; }
+.msg.err { border-color: color-mix(in srgb, var(--m-bad) 60%, transparent); color: var(--m-bad); }
+.msg.warn { border-color: color-mix(in srgb, var(--m-warn) 55%, transparent); }
+.msg.ok { border-color: color-mix(in srgb, var(--m-ok) 55%, transparent); }
+table.t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.t th, table.t td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--m-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+table.t th { color: var(--m-dim); font-weight: 650; }
+table.t td.r, table.t th.r { text-align: right; }
+.scroll-x { overflow-x: auto; }
+.pin-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.pin-card { width: min(420px, 100%); text-align: center; }
+.pin-card h1 { font-size: 22px; margin-top: 16px; }
+.pin-card p { color: var(--m-dim); margin-top: 6px; }
+.pin-dots { display: flex; justify-content: center; gap: 12px; margin: 22px 0 6px; min-height: 18px; }
+.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--m-faint); transition: background .1s; }
+.pin-dots span.on { background: var(--m-accent); border-color: var(--m-accent); }
+.pin-error { min-height: 20px; color: var(--m-bad); font-size: 13px; margin-top: 6px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; justify-content: center; margin-top: 14px; }
+.key { height: 72px; border-radius: 50%; border: 1px solid var(--m-border); background: var(--m-card); font-size: 24px; font-weight: 600; cursor: pointer; }
+.key:hover { border-color: var(--m-accent); }
+.key:active { transform: scale(.95); }
+.key.fn { font-size: 18px; color: var(--m-dim); }
+.key.go { background: var(--m-accent); color: var(--m-accent-fg); border-color: transparent; }
+.key:disabled { opacity: .45; cursor: default; }
+.shake { animation: shake .36s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.promise { display: grid; gap: 10px; text-align: left; margin: 20px 0 6px; }
+.promise div { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--m-border); border-radius: 12px; background: var(--m-card); }
+.promise b { display: block; }
+.recovery { font: 600 18px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; padding: 14px; border-radius: 12px; background: var(--m-inset); border: 1px dashed var(--m-accent); user-select: all; word-break: break-word; }
+.hero { padding: 26px; border-radius: 20px; border: 1px solid var(--m-border); background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--m-accent) 22%, transparent), transparent 55%), var(--m-card); }
+.hero h2 { font-size: 24px; letter-spacing: -.02em; }
+.hero p { color: var(--m-dim); margin-top: 6px; max-width: 640px; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--m-border); border-top-color: var(--m-accent); animation: sp .8s linear infinite; display: inline-block; vertical-align: -3px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+.footer-note { color: var(--m-faint); font-size: 12px; margin-top: 18px; text-align: center; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.cat-btn { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--m-border); background: var(--m-inset); cursor: pointer; text-align: left; }
+.cat-btn[aria-pressed="true"] { border-color: var(--m-accent); background: color-mix(in srgb, var(--m-accent) 16%, transparent); }
+.budget-row { display: grid; grid-template-columns: minmax(150px, 1.4fr) 1fr 1fr 130px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--m-border) 70%, transparent); }
+.budget-row input { width: 100%; text-align: right; }
+@media (max-width: 720px) { .budget-row { grid-template-columns: 1fr 1fr; } }
+.kbd { font: 12px ui-monospace, Consolas, monospace; padding: 1px 6px; border: 1px solid var(--m-border); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet-root"></div>
+<script id="money-boot" type="application/json">__MONEY_BOOT__</script>
+<script>
+"use strict";
+// ======================================================================= setup
+const BOOT = JSON.parse(document.getElementById("money-boot").textContent);
+const CATS = new Map(BOOT.categories.map((c) => [c.id, c]));
+const BANKS = new Map(BOOT.banks.map((b) => [b.id, b]));
+const TYPE_LABEL = { transaction: "Everyday", savings: "Savings", offset: "Offset", credit: "Credit card", loan: "Loan", investment: "Investments", super: "Super", property: "Property", vehicle: "Vehicle", other: "Other" };
+const S = { screen: "boot", session: null, tab: "overview", month: null, dash: null, status: null, lastActivity: Date.now(), lastTouch: 0, autoLockMinutes: 5, tx: null, keyTarget: null, closeSheet: null };
+class Halt extends Error {}
+
+// ======================================================================= bridge
+const pending = new Map();
+let seq = 0;
+function api(path, body = {}, timeoutMs = 180000) {
+  return new Promise((resolve) => {
+    const reqId = "m" + ++seq;
+    const timer = setTimeout(() => {
+      pending.delete(reqId);
+      resolve({ status: 0, body: { message: "Studio did not answer. Is it still running?" } });
+    }, timeoutMs);
+    pending.set(reqId, (m) => {
+      clearTimeout(timer);
+      resolve(m);
+    });
+    parent.postMessage({ vsPlugin: 1, type: "fetch", reqId, path, method: "POST", body: { ...body, session: S.session } }, "*");
+  });
+}
+window.addEventListener("message", (ev) => {
+  if (ev.source !== parent) return;
+  const m = ev.data;
+  if (!m || m.vsPlugin !== 1) return;
+  if (m.type === "theme" && m.vars) {
+    for (const [k, v] of Object.entries(m.vars)) if (v) document.documentElement.style.setProperty(k, String(v));
+    if (m.theme) document.documentElement.dataset.theme = String(m.theme);
+  }
+  if (m.type === "response" && pending.has(m.reqId)) {
+    const f = pending.get(m.reqId);
+    pending.delete(m.reqId);
+    f(m);
+  }
+});
+async function call(path, body) {
+  const r = await api(path, body);
+  if (r.status === 401 && r.body && r.body.error === "locked") {
+    goLocked("Money locked itself. Enter your PIN to carry on.");
+    throw new Halt();
+  }
+  if (r.status < 200 || r.status >= 300) {
+    const e = new Error((r.body && r.body.message) || "Something went wrong (" + r.status + ").");
+    e.status = r.status;
+    e.body = r.body || {};
+    throw e;
+  }
+  return r.body;
+}
+
+// ======================================================================= dom + format helpers
+const SVGNS = "http://www.w3.org/2000/svg";
+function h(tag, props, ...kids) {
+  const svg = tag.startsWith("svg:");
+  const el = svg ? document.createElementNS(SVGNS, tag.slice(4)) : document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "style" && typeof v === "object") {
+        for (const [sk, sv] of Object.entries(v)) if (sv !== undefined && sv !== null) el.style.setProperty(sk.startsWith("--") ? sk : sk.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()), String(sv));
+      } else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (k === "text") el.textContent = String(v);
+      else if (k === "value" && !svg) el.value = String(v);
+      else if (k === "checked" && !svg) el.checked = Boolean(v);
+      else el.setAttribute(k, v === true ? "" : String(v));
+    }
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const AUD = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+const AUD_WHOLE = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0, minimumFractionDigits: 0 });
+function money(c, opts = {}) {
+  if (c === null || c === undefined) return "—";
+  const v = Math.abs(c) / 100;
+  const s = (!opts.cents && v >= 1000 ? AUD_WHOLE : AUD).format(v);
+  return (c < 0 ? "−" : opts.sign && c > 0 ? "+" : "") + s;
+}
+function moneyShort(c) {
+  const v = Math.abs(c) / 100;
+  const s = v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "") + "m" : v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : Math.round(v).toString();
+  return (c < 0 ? "−$" : "$") + s;
+}
+const pct = (x) => Math.round(x * 100) + "%";
+function dateOf(iso) { return new Date(iso + "T00:00:00"); }
+function fmtDate(iso, o = { day: "numeric", month: "short", year: "numeric" }) { return iso ? dateOf(iso).toLocaleDateString("en-AU", o) : "—"; }
+function fmtDay(iso) { return dateOf(iso).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }); }
+function monthName(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-AU", short ? { month: "short" } : { month: "long", year: "numeric" }); }
+function addMonths(key, n) { const [y, m] = key.split("-").map(Number); const i = y * 12 + m - 1 + n; return Math.floor(i / 12) + "-" + String((i % 12) + 1).padStart(2, "0"); }
+function cat(id) { return CATS.get(id) || { id, name: id, color: "#94a3b8", kind: "expense", group: "Other" }; }
+function badge(bankId, big) { const b = BANKS.get(bankId) || BANKS.get("other"); return h("span", { class: "badge" + (big ? " lg" : ""), style: { "--bc": b.color, "--bf": b.fg }, "aria-hidden": "true" }, b.short); }
+function bar(fraction, color, thick) { return h("div", { class: "bar" + (thick ? " thick" : "") }, h("i", { style: { width: Math.max(0, Math.min(100, fraction * 100)) + "%", "--c": color || "var(--m-accent)" } })); }
+function pill(id, onclick) { const c = cat(id); return h("button", { class: "pill", type: "button", style: { "--c": c.color }, onclick, title: onclick ? "Change category" : c.name }, h("i"), c.name); }
+function card(title, ...kids) { return h("section", { class: "card" }, title ? h("h3", null, title) : null, ...kids); }
+function msg(kind, text) { return h("div", { class: "msg " + kind, role: kind === "err" ? "alert" : null }, text); }
+function spinner(text) { return h("div", { class: "row muted" }, h("span", { class: "spin" }), text || "Working…"); }
+function errText(e) { return e instanceof Error ? e.message : String(e); }
+const LOGO = () => { const s = h("svg:svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }); s.append(h("svg:path", { d: "M3 10h18L12 4 3 10z" }), h("svg:path", { d: "M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" })); return s; };
+
+// ======================================================================= sheets (dialogs)
+function openSheet(title, body, opts = {}) {
+  const root = document.getElementById("sheet-root");
+  const close = () => {
+    root.replaceChildren();
+    S.closeSheet = null;
+    if (opts.onClose) opts.onClose();
+  };
+  const head = h("div", { class: "sheet-head" }, opts.icon || null, h("h2", null, title), h("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: close }, "✕"));
+  const sheet = h("div", { class: "sheet" + (opts.wide ? " wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title }, head, body);
+  root.replaceChildren(h("div", { class: "sheet-backdrop", onmousedown: (e) => { if (e.target === e.currentTarget && !opts.sticky) close(); } }, sheet));
+  S.closeSheet = close;
+  const first = sheet.querySelector("input, select, button.primary");
+  if (first) setTimeout(() => first.focus(), 30);
+  return close;
+}
+function confirmSheet(title, text, { confirmText = "Confirm", danger = false, typed = null } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    const input = typed ? h("input", { type: "text", placeholder: "Type " + typed, "aria-label": "Type " + typed + " to confirm", autocomplete: "off" }) : null;
+    const ok = h("button", { class: "btn " + (danger ? "danger" : "primary"), type: "button", disabled: typed ? true : null, onclick: () => { done = true; close(); resolve(true); } }, confirmText);
+    if (input) input.addEventListener("input", () => { ok.disabled = input.value.trim() !== typed; });
+    const body = h("div", { class: "stack" }, h("p", { class: "muted" }, text), input, h("div", { class: "row" }, h("span", { class: "spacer" }), h("button", { class: "btn", type: "button", onclick: () => close() }, "Cancel"), ok));
+    const close = openSheet(title, body, { onClose: () => { if (!done) resolve(false); } });
+  });
+}
+
+// ======================================================================= keyboard + idle lock
+document.addEventListener("keydown", (e) => {
+  S.lastActivity = Date.now();
+  if (e.key === "Escape" && S.closeSheet) { S.closeSheet(); return; }
+  if (S.keyTarget && !S.closeSheet && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) S.keyTarget(e);
+});
+for (const ev of ["pointerdown", "wheel", "touchstart", "input"]) document.addEventListener(ev, () => { S.lastActivity = Date.now(); }, { passive: true });
+setInterval(() => {
+  if (S.screen !== "app" || !S.session) return;
+  const now = Date.now();
+  const idle = now - S.lastActivity;
+  if (idle > S.autoLockMinutes * 60000) { lockNow("Locked after " + S.autoLockMinutes + " minute" + (S.autoLockMinutes === 1 ? "" : "s") + " without use."); return; }
+  if (idle < 60000 && now - S.lastTouch > 60000) {
+    S.lastTouch = now;
+    call("/touch", {}).catch(() => {});
+  }
+}, 15000);
+
+// ======================================================================= screens
+function render() {
+  S.keyTarget = null;
+  const app = document.getElementById("app");
+  if (S.screen === "boot") app.replaceChildren(h("div", { class: "pin-wrap" }, spinner("Opening Money…")));
+  else if (S.screen === "locking") app.replaceChildren(h("div", { class: "pin-wrap" }, spinner("Locking…")));
+  else if (S.screen === "setup") app.replaceChildren(setupScreen());
+  else if (S.screen === "locked") app.replaceChildren(lockScreen());
+  else if (S.screen === "app") app.replaceChildren(appShell());
+  else app.replaceChildren(h("div", { class: "pin-wrap" }, h("div", { class: "pin-card" }, h("div", { class: "logo", style: { margin: "0 auto", width: "48px", height: "48px" } }, LOGO()), h("h1", null, S.problemTitle || "Money can't open"), h("p", null, S.problem || ""), h("div", { style: { marginTop: "16px" } }, h("button", { class: "btn", type: "button", onclick: boot }, "Try again")))));
+}
+
+async function boot() {
+  S.screen = "boot";
+  render();
+  let r = await api("/status", { probe: "money" }, 3000);
+  if (r.status === 0) r = await api("/status", { probe: "money" }, 15000);
+  if (r.status === 403) return problem("This computer only", (r.body && r.body.message) || "Money only opens on the computer running Studio.");
+  if (r.status !== 200) return problem("Money can't open", (r.body && r.body.message) || "Studio did not answer.");
+  S.status = r.body;
+  if (!r.body.bridgeBody) return problem("Studio needs updating", "This copy of Studio can't pass data to Money yet. Close Studio, run “npm run build” in the Vault Studio folder, then start it again.");
+  S.screen = r.body.setUp ? "locked" : "setup";
+  render();
+}
+function problem(title, text) { S.screen = "problem"; S.problemTitle = title; S.problem = text; render(); }
+
+/** The PIN pad: dots, keypad, keyboard input. onSubmit(pin) may throw to show an error. */
+function pinPad({ onSubmit, label, min = 6, max = 12, lockedForMs = 0 }) {
+  let value = "";
+  let busy = false;
+  let lockUntil = lockedForMs > 0 ? Date.now() + lockedForMs : 0;
+  const dots = h("div", { class: "pin-dots", "aria-hidden": "true" });
+  const live = h("div", { class: "sr-only", "aria-live": "polite" });
+  const err = h("div", { class: "pin-error", role: "alert" });
+  const keys = [];
+  const box = h("div", null, dots, live, err);
+  function draw() {
+    const n = Math.max(6, value.length);
+    dots.replaceChildren(...Array.from({ length: n }, (_, i) => h("span", { class: i < value.length ? "on" : "" })));
+    live.textContent = value.length + " digits entered";
+    const locked = lockUntil > Date.now();
+    for (const k of keys) k.disabled = busy || locked;
+  }
+  function shake() { box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); }
+  function tickLock() {
+    const left = lockUntil - Date.now();
+    if (left <= 0) { lockUntil = 0; if (err.dataset.lock) { err.textContent = ""; delete err.dataset.lock; } draw(); return; }
+    err.dataset.lock = "1";
+    err.textContent = "Too many wrong tries. Try again in " + Math.ceil(left / 1000) + " s.";
+    draw();
+    setTimeout(tickLock, 500);
+  }
+  async function submit() {
+    if (busy || lockUntil > Date.now()) return;
+    if (value.length < min) { err.textContent = "Enter at least " + min + " digits."; shake(); return; }
+    busy = true;
+    const v = value;
+    value = "";
+    draw();
+    err.textContent = "";
+    const wait = h("span", { class: "spin" });
+    err.replaceChildren(wait);
+    try {
+      await onSubmit(v);
+      err.textContent = "";
+    } catch (e) {
+      if (e instanceof Halt) return;
+      err.textContent = errText(e);
+      shake();
+      const retry = e && e.body && e.body.retryInMs;
+      if (retry > 0) { lockUntil = Date.now() + retry; tickLock(); }
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
+  function press(k) {
+    if (busy || lockUntil > Date.now()) return;
+    if (k === "back") value = value.slice(0, -1);
+    else if (k === "ok") return void submit();
+    else if (value.length < max) value += k;
+    if (!err.dataset.lock) err.textContent = "";
+    draw();
+  }
+  const pad = h("div", { class: "keypad", role: "group", "aria-label": label || "PIN keypad" });
+  for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "back", "0", "ok"]) {
+    const b = h("button", { class: "key" + (k === "back" ? " fn" : k === "ok" ? " go" : ""), type: "button", "aria-label": k === "back" ? "Delete" : k === "ok" ? "Enter" : k, onclick: () => press(k) }, k === "back" ? "⌫" : k === "ok" ? "→" : k);
+    keys.push(b);
+    pad.append(b);
+  }
+  S.keyTarget = (e) => {
+    if (/^\d$/.test(e.key)) { press(e.key); e.preventDefault(); }
+    else if (e.key === "Backspace") { press("back"); e.preventDefault(); }
+    else if (e.key === "Enter") { press("ok"); e.preventDefault(); }
+  };
+  draw();
+  if (lockUntil) tickLock();
+  return h("div", null, box, pad);
+}
+
+function setupScreen() {
+  const wrap = h("div", { class: "pin-wrap" });
+  let first = null;
+  function step1() {
+    S.keyTarget = null;
+    wrap.replaceChildren(h("div", { class: "pin-card" },
+      h("div", { class: "logo", style: { margin: "0 auto", width: "52px", height: "52px", borderRadius: "15px" } }, LOGO()),
+      h("h1", null, "Your private money dashboard"),
+      h("p", null, "Every Australian bank in one place, with budgets and spending analysis."),
+      h("div", { class: "promise" },
+        h("div", null, "🔒", h("span", null, h("b", null, "Stays on this computer"), h("span", { class: "muted small" }, "Encrypted with your PIN" + (S.status && S.status.deviceBinding === "dpapi" ? " and tied to your Windows account." : "."), " Phones and other devices are refused."))),
+        h("div", null, "🏦", h("span", null, h("b", null, "No bank passwords, ever"), h("span", { class: "muted small" }, "You import your bank's own export file, or use Up's official token."))),
+        h("div", null, "📊", h("span", null, h("b", null, "Worked out here"), h("span", { class: "muted small" }, "No AI model or cloud service sees your transactions.")))),
+      h("p", { style: { marginTop: "18px", color: "var(--m-text)", fontWeight: "650" } }, "Choose a PIN (6 to 12 digits)"),
+      pinPad({ label: "Choose a PIN", onSubmit: async (pin) => { first = pin; step2(); } })));
+  }
+  function step2() {
+    wrap.replaceChildren(h("div", { class: "pin-card" },
+      h("div", { class: "logo", style: { margin: "0 auto" } }, LOGO()),
+      h("h1", null, "Enter the PIN again"),
+      h("p", null, "So we know it's the one you meant."),
+      pinPad({ label: "Confirm PIN", onSubmit: async (pin) => {
+        if (pin !== first) { first = null; setTimeout(step1, 900); throw new Error("Those PINs didn't match. Start again."); }
+        const r = await call("/setup", { pin });
+        first = null;
+        S.session = r.session;
+        step3(r.recoveryKey);
+      } }),
+      h("div", { style: { marginTop: "14px" } }, h("button", { class: "link", type: "button", onclick: step1 }, "Back"))));
+  }
+  function step3(key) {
+    S.keyTarget = null;
+    const go = h("button", { class: "btn primary", type: "button", disabled: true, onclick: () => { S.tab = "accounts"; enterApp(); } }, "Continue");
+    const tick = h("input", { type: "checkbox", onchange: () => { go.disabled = !tick.checked; } });
+    wrap.replaceChildren(h("div", { class: "pin-card" },
+      h("div", { class: "logo", style: { margin: "0 auto" } }, LOGO()),
+      h("h1", null, "Save your recovery key"),
+      h("p", null, "Write it down and keep it somewhere safe, away from this computer. It's the only way back in if you forget your PIN or move to a new computer. It won't be shown again."),
+      h("div", { class: "recovery", style: { marginTop: "16px" }, "aria-label": "Recovery key" }, key),
+      h("label", { class: "check", style: { marginTop: "14px", textAlign: "left" } }, tick, h("span", null, "I've written down my recovery key")),
+      h("div", { style: { marginTop: "16px" } }, go)));
+  }
+  step1();
+  return wrap;
+}
+
+function lockScreen() {
+  const wrap = h("div", { class: "pin-wrap" });
+  function main() {
+    const st = S.status || {};
+    wrap.replaceChildren(h("div", { class: "pin-card" },
+      h("div", { class: "logo", style: { margin: "0 auto", width: "52px", height: "52px", borderRadius: "15px" } }, LOGO()),
+      h("h1", null, "Money is locked"),
+      h("p", null, S.lockNote || "Enter your PIN to open it."),
+      pinPad({ label: "Enter PIN", lockedForMs: st.retryInMs || 0, onSubmit: async (pin) => {
+        const r = await call("/unlock", { pin });
+        S.session = r.session;
+        S.lockNote = null;
+        enterApp();
+      } }),
+      h("div", { class: "row", style: { justifyContent: "center", marginTop: "18px", gap: "18px" } },
+        h("button", { class: "link", type: "button", onclick: recover }, "Forgot your PIN?")),
+      h("p", { class: "faint small", style: { marginTop: "14px" } }, st.deviceBinding === "dpapi" ? "Encrypted and tied to your Windows account." : "Encrypted with your PIN.")));
+  }
+  function recover() {
+    S.keyTarget = null;
+    const key = h("input", { type: "text", placeholder: "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", autocomplete: "off", spellcheck: "false", "aria-label": "Recovery key" });
+    const p1 = h("input", { type: "password", inputmode: "numeric", placeholder: "New PIN (6 to 12 digits)", autocomplete: "new-password", "aria-label": "New PIN" });
+    const p2 = h("input", { type: "password", inputmode: "numeric", placeholder: "New PIN again", autocomplete: "new-password", "aria-label": "Confirm new PIN" });
+    const out = h("div");
+    const btn = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      out.replaceChildren();
+      if (p1.value !== p2.value) return void out.replaceChildren(msg("err", "The new PINs don't match."));
+      btn.disabled = true;
+      out.replaceChildren(spinner("Checking the key…"));
+      try {
+        const r = await call("/recover", { recoveryKey: key.value, newPin: p1.value });
+        S.session = r.session;
+        enterApp();
+      } catch (e) {
+        if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e)));
+      } finally { btn.disabled = false; }
+    } }, "Open with recovery key");
+    wrap.replaceChildren(h("div", { class: "pin-card", style: { textAlign: "left" } },
+      h("h1", null, "Use your recovery key"),
+      h("p", null, "Enter the key you saved when you set Money up, then choose a new PIN. This also works on a new computer."),
+      h("div", { class: "stack", style: { marginTop: "16px" } }, key, p1, p2, out, h("div", { class: "row" }, h("button", { class: "link", type: "button", onclick: main }, "Back"), h("span", { class: "spacer" }), btn)),
+      h("div", { class: "msg", style: { marginTop: "22px" } }, h("b", null, "Lost the key too? "), "You can start again with no data. Your encrypted file is kept, renamed, in case you find the key later. ",
+        h("button", { class: "link", type: "button", onclick: async () => {
+          if (!(await confirmSheet("Start again?", "This removes your accounts, transactions and budgets from Money. You'll set a new PIN and import your bank files again.", { confirmText: "Delete and start again", danger: true, typed: "DELETE" }))) return;
+          try { await call("/reset", { confirm: "DELETE" }); S.session = null; S.screen = "setup"; render(); } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); }
+        } }, "Start again"))));
+  }
+  main();
+  return wrap;
+}
+
+function goLocked(note) {
+  S.session = null;
+  S.dash = null;
+  S.tx = null;
+  S.lockNote = note || null;
+  if (S.closeSheet) S.closeSheet();
+  S.screen = "locked";
+  api("/status", {}).then((r) => { if (r.status === 200) { S.status = r.body; } render(); });
+}
+async function lockNow(note) {
+  // Drop the session first so the idle timer cannot send one more request while locking.
+  S.session = null;
+  S.screen = "locking";
+  if (S.closeSheet) S.closeSheet();
+  render();
+  try { await api("/lock", {}); } catch { /* the server locks on idle anyway */ }
+  goLocked(note || "Locked.");
+}
+async function enterApp() {
+  S.screen = "app";
+  S.lastActivity = Date.now();
+  S.lastTouch = Date.now();
+  S.dash = null;
+  render();
+  await loadDashboard();
+}
+async function loadDashboard() {
+  try {
+    const d = await call("/dashboard", { month: S.month || undefined });
+    S.dash = d;
+    S.month = d.month;
+    S.autoLockMinutes = d.settings.autoLockMinutes || 5;
+    renderView();
+  } catch (e) {
+    if (e instanceof Halt) return;
+    const v = document.getElementById("view");
+    if (v) v.replaceChildren(msg("err", errText(e)));
+  }
+}
+
+// ======================================================================= app shell
+const TABS = [["overview", "Overview"], ["transactions", "Transactions"], ["budgets", "Budgets"], ["accounts", "Accounts"], ["settings", "Settings"]];
+function appShell() {
+  const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Money sections" }, TABS.map(([id, label]) => h("button", { class: "tab", role: "tab", type: "button", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; render(); if (S.dash && S.dash.stale) loadDashboard(); else renderView(); } }, label)));
+  return h("div", { class: "shell" },
+    h("header", { class: "top" },
+      h("div", { class: "brand" }, h("div", { class: "logo" }, LOGO()), "Money"),
+      h("span", { class: "chip", title: "Locks itself after " + S.autoLockMinutes + " minutes without use" }, h("span", { class: "led" }), "Unlocked on this computer"),
+      h("span", { class: "spacer" }),
+      h("div", { id: "month-slot" }),
+      h("button", { class: "btn", type: "button", onclick: () => lockNow("Locked."), "aria-label": "Lock Money" }, "🔒 Lock")),
+    tabs,
+    h("main", { id: "view" }, spinner("Loading your money…")));
+}
+function monthPicker(d) {
+  const months = d.monthsAvailable || [];
+  if (months.length === 0) return h("span");
+  const go = (m) => { S.month = m; loadDashboard(); };
+  return h("div", { class: "month", role: "group", "aria-label": "Month" },
+    h("button", { type: "button", "aria-label": "Previous month", disabled: d.month <= months[0] ? true : null, onclick: () => go(addMonths(d.month, -1)) }, "‹"),
+    h("span", { "aria-live": "polite" }, monthName(d.month)),
+    h("button", { type: "button", "aria-label": "Next month", disabled: d.month >= months[months.length - 1] ? true : null, onclick: () => go(addMonths(d.month, 1)) }, "›"));
+}
+function renderView() {
+  const v = document.getElementById("view");
+  if (!v) return;
+  const d = S.dash;
+  const slot = document.getElementById("month-slot");
+  if (slot) slot.replaceChildren(d && (S.tab === "overview" || S.tab === "budgets") ? monthPicker(d) : h("span"));
+  if (!d) return void v.replaceChildren(spinner("Loading your money…"));
+  const views = { overview: viewOverview, transactions: viewTransactions, budgets: viewBudgets, accounts: viewAccounts, settings: viewSettings };
+  try {
+    v.replaceChildren(views[S.tab](d));
+  } catch (e) {
+    v.replaceChildren(msg("err", "This view failed to draw: " + errText(e)));
+  }
+}
+
+// ======================================================================= charts
+function niceMax(v) {
+  if (v <= 0) return 100;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+function donut(segs, total) {
+  const size = 180, th = 24, r = (size - th) / 2, c = 2 * Math.PI * r, mid = size / 2;
+  const svg = h("svg:svg", { viewBox: "0 0 " + size + " " + size, width: size, height: size, role: "img", "aria-label": "Spending by category" });
+  svg.append(h("svg:circle", { cx: mid, cy: mid, r, fill: "none", stroke: "var(--m-inset)", "stroke-width": th }));
+  const sum = segs.reduce((s, x) => s + x.value, 0) || 1;
+  let acc = 0;
+  for (const s of segs) {
+    const len = (s.value / sum) * c;
+    const el = h("svg:circle", { cx: mid, cy: mid, r, fill: "none", stroke: s.color, "stroke-width": th, "stroke-dasharray": Math.max(0, len - (segs.length > 1 ? 2 : 0)) + " " + c, "stroke-dashoffset": -acc, transform: "rotate(-90 " + mid + " " + mid + ")" });
+    el.append(h("svg:title", null, s.label + ": " + money(s.value) + " (" + pct(s.value / sum) + ")"));
+    svg.append(el);
+    acc += len;
+  }
+  svg.append(h("svg:text", { x: mid, y: mid - 2, "text-anchor": "middle", style: { fontSize: "19px", fontWeight: "750", fill: "var(--m-text)" } }, money(total)));
+  svg.append(h("svg:text", { x: mid, y: mid + 17, "text-anchor": "middle" }, "spent"));
+  return svg;
+}
+function barChart(series) {
+  const W = 680, H = 230, L = 46, B = 24, T = 12, R = 8;
+  const max = niceMax(Math.max(1, ...series.map((s) => Math.max(s.income, s.spending))));
+  const ih = H - T - B, iw = W - L - R, slot = iw / series.length, bw = Math.max(4, Math.min(16, slot / 3));
+  const y = (v) => T + ih - (Math.max(0, v) / max) * ih;
+  const svg = h("svg:svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Income and spending by month" });
+  for (const f of [0, 0.5, 1]) {
+    svg.append(h("svg:line", { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f), stroke: "var(--m-border)", "stroke-dasharray": f ? "3 4" : null }));
+    svg.append(h("svg:text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end" }, moneyShort(max * f)));
+  }
+  series.forEach((s, i) => {
+    const x = L + slot * i + slot / 2;
+    const inc = h("svg:rect", { x: x - bw - 1, y: y(s.income), width: bw, height: Math.max(0, T + ih - y(s.income)), rx: 3, fill: "var(--m-ok)" });
+    inc.append(h("svg:title", null, monthName(s.month) + " income: " + money(s.income)));
+    const sp = h("svg:rect", { x: x + 1, y: y(s.spending), width: bw, height: Math.max(0, T + ih - y(s.spending)), rx: 3, fill: "var(--m-accent)" });
+    sp.append(h("svg:title", null, monthName(s.month) + " spending: " + money(s.spending)));
+    svg.append(inc, sp, h("svg:text", { x, y: H - 6, "text-anchor": "middle" }, monthName(s.month, true)));
+  });
+  return svg;
+}
+function lineChart(current, previous, dim, dayOfMonth, isCurrent) {
+  const W = 680, H = 230, L = 46, B = 24, T = 12, R = 10;
+  const max = niceMax(Math.max(1, ...current, ...previous));
+  const ih = H - T - B, iw = W - L - R;
+  const x = (d) => L + (d / Math.max(1, dim - 1)) * iw;
+  const y = (v) => T + ih - (Math.max(0, v) / max) * ih;
+  const svg = h("svg:svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Spending through the month" });
+  for (const f of [0, 0.5, 1]) {
+    svg.append(h("svg:line", { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f), stroke: "var(--m-border)", "stroke-dasharray": f ? "3 4" : null }));
+    svg.append(h("svg:text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end" }, moneyShort(max * f)));
+  }
+  for (const d of [1, 8, 15, 22, 29]) if (d <= dim) svg.append(h("svg:text", { x: x(d - 1), y: H - 6, "text-anchor": "middle" }, String(d)));
+  const pts = (arr, n) => arr.slice(0, n).map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
+  if (previous.length) svg.append(h("svg:polyline", { points: pts(previous, Math.min(previous.length, dim)), fill: "none", stroke: "var(--m-faint)", "stroke-width": 2, "stroke-dasharray": "5 5" }));
+  const n = isCurrent ? dayOfMonth : current.length;
+  if (n > 0) {
+    const area = h("svg:polygon", { points: x(0) + "," + y(0) + " " + pts(current, n) + " " + x(n - 1) + "," + y(0), fill: "var(--m-accent)", opacity: ".14" });
+    svg.append(area, h("svg:polyline", { points: pts(current, n), fill: "none", stroke: "var(--m-accent)", "stroke-width": 2.5, "stroke-linejoin": "round" }));
+    const end = h("svg:circle", { cx: x(n - 1), cy: y(current[n - 1]), r: 4, fill: "var(--m-accent)" });
+    end.append(h("svg:title", null, "Day " + n + ": " + money(current[n - 1])));
+    svg.append(end);
+  }
+  return svg;
+}
+function areaChart(points) {
+  const vals = points.filter((p) => p.value !== null);
+  if (vals.length < 2) return null;
+  const W = 680, H = 170, L = 52, B = 24, T = 12, R = 10;
+  const lo = Math.min(0, ...vals.map((p) => p.value)), hi = Math.max(...vals.map((p) => p.value));
+  const top = niceMax(Math.max(1, hi - lo)) + lo;
+  const ih = H - T - B, iw = W - L - R;
+  const x = (i) => L + (i / Math.max(1, points.length - 1)) * iw;
+  const y = (v) => T + ih - ((v - lo) / Math.max(1, top - lo)) * ih;
+  const svg = h("svg:svg", { class: "chart", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Net worth by month" });
+  for (const v of [lo, (lo + top) / 2, top]) {
+    svg.append(h("svg:line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--m-border)", "stroke-dasharray": v === lo ? null : "3 4" }));
+    svg.append(h("svg:text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, moneyShort(v)));
+  }
+  const idx = points.map((p, i) => [p, i]).filter(([p]) => p.value !== null);
+  const line = idx.map(([p, i]) => x(i).toFixed(1) + "," + y(p.value).toFixed(1)).join(" ");
+  svg.append(h("svg:polygon", { points: x(idx[0][1]) + "," + y(lo) + " " + line + " " + x(idx[idx.length - 1][1]) + "," + y(lo), fill: "var(--m-ok)", opacity: ".14" }));
+  svg.append(h("svg:polyline", { points: line, fill: "none", stroke: "var(--m-ok)", "stroke-width": 2.5 }));
+  points.forEach((p, i) => { if (i % 2 === (points.length - 1) % 2) svg.append(h("svg:text", { x: x(i), y: H - 6, "text-anchor": "middle" }, monthName(p.month, true))); });
+  for (const [p, i] of idx) { const c = h("svg:circle", { cx: x(i), cy: y(p.value), r: 3, fill: "var(--m-ok)" }); c.append(h("svg:title", null, monthName(p.month) + ": " + money(p.value))); svg.append(c); }
+  return svg;
+}
+
+// ======================================================================= overview
+function deltaChip(value, base, higherIsBad) {
+  if (!base || base <= 0 || value === null || value === undefined) return null;
+  const d = value / base - 1;
+  if (Math.abs(d) < 0.005) return h("span", { class: "delta good" }, "≈ 0%");
+  const up = d > 0;
+  const good = higherIsBad ? !up : up;
+  return h("span", { class: "delta " + (good ? "good" : "badd") }, (up ? "▲ " : "▼ ") + pct(Math.abs(d)));
+}
+function kpi(label, value, sub, cls) { return h("section", { class: "card kpi" }, h("div", { class: "label" }, label), h("div", { class: "value " + (cls || "") }, value), h("div", { class: "sub" }, sub)); }
+function emptyOverview() {
+  const popular = ["cba", "westpac", "nab", "anz", "ing", "bankwest", "macquarie", "up"].map((id) => BANKS.get(id)).filter(Boolean);
+  return h("div", { class: "stack" },
+    h("section", { class: "hero" }, h("h2", null, "Connect your first account"), h("p", null, "Import an export from any Australian bank, or connect Up directly. Your dashboard, budgets and analysis appear here as soon as there's data."),
+      h("div", { class: "banks", style: { marginTop: "18px" } }, popular.map(bankTile)),
+      h("div", { style: { marginTop: "14px" } }, h("button", { class: "btn primary", type: "button", onclick: () => { S.tab = "accounts"; render(); renderView(); } }, "See every bank"))));
+}
+function viewOverview(d) {
+  if (!d.accounts.length || !d.coverage.transactions) return emptyOverview();
+  const k = d.kpis;
+  const out = h("div", { class: "stack" });
+  if (d.insights.length) out.append(h("div", { class: "insights" }, d.insights.map((i) => h("div", { class: "insight " + i.tone }, i.text))));
+  const forecast = d.isCurrent && k.projectedSpending !== null;
+  const spendSub = forecast
+    ? ["Heading for " + money(k.projectedSpending), deltaChip(k.projectedSpending, k.spendingAvg, true)]
+    : k.spendingAvg !== null ? [deltaChip(k.spending, k.spendingAvg, true), "vs 3-month avg " + money(k.spendingAvg)] : ["This month"];
+  const incomeSub = forecast && k.projectedIncome > k.income ? ["Heading for " + money(k.projectedIncome) + " with regular income still due"] : k.incomeAvg !== null ? ["3-month avg " + money(k.incomeAvg)] : ["This month"];
+  const keptSub = forecast
+    ? [h("span", { class: k.projectedNet < 0 ? "bad" : "in", style: { fontWeight: "650" } }, "Heading for " + money(k.projectedNet, { sign: true })), "by " + fmtDate(d.month + "-" + String(d.daysInMonth).padStart(2, "0"), { day: "numeric", month: "short" })]
+    : k.savingsRate !== null ? [pct(Math.max(-9.99, k.savingsRate)) + " of income", k.movedToSavings > 0 ? "· " + money(k.movedToSavings) + " moved to savings" : null] : ["No income yet this month"];
+  out.append(h("div", { class: "grid kpis" },
+    kpi(d.isCurrent ? "Spent so far" : "Spent", money(k.spending), spendSub),
+    kpi(d.isCurrent ? "Income so far" : "Income", money(k.income), incomeSub, "in"),
+    kpi(d.isCurrent ? "Kept so far" : "Kept", money(k.net), keptSub, k.net < 0 ? "bad" : ""),
+    kpi("Net worth", money(k.netWorth), k.assets || k.debts ? ["Own " + money(k.assets) + " · Owe " + money(k.debts)] : ["Add balances in Accounts"])));
+
+  // Budgets + categories
+  const budgetCard = card("Budgets");
+  if (!d.budgets.length) {
+    budgetCard.append(h("p", { class: "muted" }, "Set a monthly limit for the categories you want to watch. Money suggests amounts from your last three months."), h("div", { style: { marginTop: "12px" } }, h("button", { class: "btn primary", type: "button", onclick: () => { S.tab = "budgets"; render(); renderView(); } }, "Set budgets")));
+  } else {
+    const share = d.budgetTotal ? d.budgetSpent / d.budgetTotal : 0;
+    budgetCard.append(h("div", { class: "row", style: { alignItems: "baseline" } }, h("span", { style: { fontSize: "22px", fontWeight: "750" }, class: "num" }, money(d.budgetSpent)), h("span", { class: "muted" }, "of " + money(d.budgetTotal)), h("span", { class: "spacer" }), h("span", { class: "muted small" }, d.isCurrent ? d.daysInMonth - d.dayOfMonth + " days left" : monthName(d.month))), h("div", { style: { margin: "8px 0 14px" } }, bar(share, share > 1 ? "var(--m-bad)" : share > d.dayOfMonth / d.daysInMonth + 0.08 && d.isCurrent ? "var(--m-warn)" : "var(--m-ok)", true)));
+    const list = h("div", { class: "list" });
+    for (const b of d.budgets.slice(0, 7)) {
+      const color = b.status === "over" ? "var(--m-bad)" : b.status === "warn" ? "var(--m-warn)" : cat(b.id).color;
+      list.append(h("div", { style: { padding: "7px 0" } },
+        h("div", { class: "row small" }, h("span", { class: "dotc", style: { "--c": cat(b.id).color } }), h("b", null, b.name), h("span", { class: "spacer" }), h("span", { class: "num muted" }, money(b.spent) + " of " + money(b.budget)), h("span", { class: "num " + (b.remaining < 0 ? "bad" : b.status === "warn" ? "warn" : "in"), style: { minWidth: "84px", textAlign: "right", fontWeight: "650" } }, b.remaining < 0 ? money(-b.remaining) + " over" : money(b.remaining) + " left")),
+        h("div", { style: { marginTop: "5px" } }, bar(b.pct, color))));
+    }
+    budgetCard.append(list);
+  }
+  const catCard = card("Where it went");
+  const cats = d.categories.filter((c) => c.spent > 0);
+  if (!cats.length) catCard.append(h("p", { class: "empty" }, "No spending in " + monthName(d.month) + "."));
+  else {
+    const top = cats.slice(0, 7);
+    const rest = cats.slice(7).reduce((s, c) => s + c.spent, 0);
+    const segs = top.map((c) => ({ label: c.name, value: c.spent, color: c.color }));
+    if (rest > 0) segs.push({ label: "Everything else", value: rest, color: "#64748b" });
+    const legend = h("div", { class: "legend" }, segs.map((s) => h("div", { class: "lg" }, h("span", { class: "dotc", style: { "--c": s.color } }), h("span", null, s.label), h("span", { class: "num muted" }, pct(s.value / d.totalSpent)), h("span", { class: "num", style: { fontWeight: "650", textAlign: "right", minWidth: "74px" } }, money(s.value)))));
+    catCard.append(h("div", { class: "donut-wrap" }, donut(segs, d.totalSpent), legend));
+  }
+  out.append(h("div", { class: "grid two" }, budgetCard, catCard));
+
+  out.append(h("div", { class: "grid two" },
+    card("Income and spending, 12 months", barChart(d.series), h("div", { class: "chart-legend" }, h("span", null, h("i", { style: { background: "var(--m-ok)" } }), "Income"), h("span", null, h("i", { style: { background: "var(--m-accent)" } }), "Spending"))),
+    card("Spending through the month", lineChart(d.cumulative.current, d.cumulative.previous, d.daysInMonth, d.dayOfMonth, d.isCurrent), h("div", { class: "chart-legend" }, h("span", null, h("i", { style: { background: "var(--m-accent)" } }), monthName(d.month)), h("span", null, h("i", { style: { background: "var(--m-faint)" } }), monthName(d.cumulative.previousMonth))))));
+
+  const rec = d.recurring.filter((r) => r.direction === "out");
+  const recCard = card("Regular payments", rec.length ? h("div", { class: "list" }, rec.slice(0, 8).map((r) => h("div", { class: "li" }, h("span", { class: "dotc", style: { "--c": cat(r.category).color } }), h("div", { style: { minWidth: 0 } }, h("div", { class: "t" }, r.merchant), h("div", { class: "s" }, r.frequencyLabel + " · next " + fmtDate(r.nextDate, { day: "numeric", month: "short" }) + (r.subscription ? " · subscription" : ""))), h("div", { class: "a" }, money(r.amount, { cents: true }))))) : h("p", { class: "empty" }, "Nothing regular found yet. It needs about three months of history."), rec.length ? h("p", { class: "muted small", style: { marginTop: "8px" } }, "About " + money(d.recurringMonthlyOut) + " a month in regular payments.") : null);
+  const upCard = card("Coming up · 30 days", d.upcoming.length ? h("div", { class: "list" }, d.upcoming.map((u) => h("div", { class: "li" }, h("span", { class: "chip" }, fmtDate(u.nextDate, { day: "numeric", month: "short" })), h("div", { class: "t" }, u.merchant), h("div", { class: "a" }, money(u.amount, { cents: true }))))) : h("p", { class: "empty" }, "Nothing regular due in the next 30 days."));
+  const oddCard = card("Worth a look", d.unusual.length ? h("div", { class: "list" }, d.unusual.map((u) => h("div", { class: "li" }, h("span", { class: "dotc", style: { "--c": "var(--m-warn)" } }), h("div", { style: { minWidth: 0 } }, h("div", { class: "t" }, u.merchant), h("div", { class: "s" }, fmtDate(u.date, { day: "numeric", month: "short" }) + " · " + u.reason)), h("div", { class: "a" }, money(u.amount, { cents: true }))))) : h("p", { class: "empty" }, "Nothing unusual in the last 45 days."));
+  const maxM = d.topMerchants.length ? d.topMerchants[0].total : 1;
+  const merchCard = card("Top merchants", d.topMerchants.length ? h("div", { class: "list" }, d.topMerchants.map((m) => h("div", { style: { padding: "6px 0" } }, h("div", { class: "row small" }, h("b", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, m.merchant), h("span", { class: "muted" }, m.count + "×"), h("span", { class: "spacer" }), h("span", { class: "num", style: { fontWeight: "650" } }, money(m.total))), h("div", { style: { marginTop: "4px" } }, bar(m.total / maxM, cat(m.category).color))))) : h("p", { class: "empty" }, "No spending this month."));
+  out.append(h("div", { class: "grid two" }, recCard, upCard), h("div", { class: "grid two" }, oddCard, merchCard));
+  const worth = areaChart(d.netWorthSeries || []);
+  if (worth) out.append(card("Net worth", worth));
+  out.append(h("p", { class: "footer-note" }, "Transactions from " + fmtDate(d.coverage.first) + " to " + fmtDate(d.coverage.last) + " · " + d.coverage.transactions.toLocaleString("en-AU") + " in total · worked out on this computer"));
+  return out;
+}
+
+// ======================================================================= transactions
+function accountLabel(d, id) { const a = d.accounts.find((x) => x.id === id); return a ? a.name : "Account"; }
+function viewTransactions(d) {
+  if (!S.tx) S.tx = { q: "", accountId: "", category: "", month: "", direction: "", items: [], total: 0, sumIn: 0, sumOut: 0 };
+  const f = S.tx;
+  const listEl = h("div");
+  const sumEl = h("div", { class: "muted small", style: { margin: "4px 0 10px" } });
+  const more = h("div", { style: { marginTop: "12px", textAlign: "center" } });
+  let timer = null;
+  async function load(reset) {
+    if (reset) { f.items = []; listEl.replaceChildren(spinner("Searching…")); }
+    try {
+      const r = await call("/transactions", { q: f.q, accountId: f.accountId || undefined, category: f.category || undefined, month: f.month || undefined, direction: f.direction || undefined, offset: f.items.length, limit: 100 });
+      f.items = f.items.concat(r.items);
+      f.total = r.total; f.sumIn = r.sumIn; f.sumOut = r.sumOut;
+      draw();
+    } catch (e) { if (!(e instanceof Halt)) listEl.replaceChildren(msg("err", errText(e))); }
+  }
+  function draw() {
+    sumEl.textContent = f.total.toLocaleString("en-AU") + " transaction" + (f.total === 1 ? "" : "s") + " · money in " + money(f.sumIn) + " · money out " + money(f.sumOut);
+    if (!f.items.length) listEl.replaceChildren(h("p", { class: "empty" }, d.accounts.length ? "No transactions match." : "Connect an account to see transactions."));
+    else listEl.replaceChildren(...f.items.map((t) => h("div", { class: "tx" },
+      h("div", { class: "tx-date" }, fmtDay(t.date)),
+      h("div", { style: { minWidth: 0 } }, h("div", { class: "tx-m" }, t.merchant), h("div", { class: "tx-d", title: t.description }, (t.pending ? "Pending (not in totals yet) · " : "") + t.description + " · " + accountLabel(d, t.accountId))),
+      pill(t.category, () => pickCategory(t, () => { S.dash.stale = true; load(true); })),
+      h("div", { class: "tx-a " + (t.amount > 0 ? "in" : "") }, money(t.amount, { cents: true, sign: true })))));
+    more.replaceChildren(f.items.length < f.total ? h("button", { class: "btn", type: "button", onclick: () => load(false) }, "Show more") : h("span"));
+  }
+  const q = h("input", { type: "search", placeholder: "Search descriptions or an amount", value: f.q, "aria-label": "Search transactions", oninput: () => { f.q = q.value; clearTimeout(timer); timer = setTimeout(() => load(true), 250); } });
+  const sel = (label, value, options, onchange) => { const s = h("select", { "aria-label": label, onchange: () => { onchange(s.value); load(true); } }, options.map(([v, t]) => h("option", { value: v }, t))); s.value = value; return s; };
+  const filters = h("div", { class: "filters" }, q,
+    sel("Account", f.accountId, [["", "All accounts"], ...d.accounts.map((a) => [a.id, a.name])], (v) => (f.accountId = v)),
+    sel("Category", f.category, [["", "All categories"], ...BOOT.categories.map((c) => [c.id, c.name])], (v) => (f.category = v)),
+    sel("Month", f.month, [["", "Any month"], ...[...d.monthsAvailable].reverse().map((m) => [m, monthName(m)])], (v) => (f.month = v)),
+    sel("Direction", f.direction, [["", "In and out"], ["out", "Money out"], ["in", "Money in"]], (v) => (f.direction = v)));
+  if (f.items.length) draw(); else load(true);
+  return card(null, filters, sumEl, listEl, more);
+}
+function pickCategory(t, after) {
+  const apply = h("input", { type: "checkbox", checked: true });
+  const out = h("div");
+  const groups = new Map();
+  for (const c of BOOT.categories) { if (!groups.has(c.group)) groups.set(c.group, []); groups.get(c.group).push(c); }
+  const body = h("div", { class: "stack" },
+    h("div", { class: "muted small" }, t.description),
+    ...[...groups].map(([g, list]) => h("div", null, h("div", { class: "group-title", style: { marginTop: "4px" } }, g), h("div", { class: "cat-grid" }, list.map((c) => h("button", { class: "cat-btn", type: "button", "aria-pressed": String(c.id === t.category), onclick: async () => {
+      out.replaceChildren(spinner("Saving…"));
+      try { await call("/transactions/categorise", { ids: [t.id], category: c.id, applyToSimilar: apply.checked }); close(); after(); } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); }
+    } }, h("span", { class: "dotc", style: { "--c": c.color } }), c.name))))),
+    h("label", { class: "check" }, apply, h("span", null, "Also use this for every “" + t.merchant + "” " + (t.amount > 0 ? "payment in" : "purchase") + ", past and future")),
+    out);
+  const close = openSheet("Category", body, { wide: true });
+}
+
+// ======================================================================= budgets
+function viewBudgets(d) {
+  const spentBy = new Map(d.categories.map((c) => [c.id, c]));
+  const expense = BOOT.categories.filter((c) => c.kind === "expense");
+  const inputs = new Map();
+  const status = h("div");
+  const rows = expense.map((c) => {
+    const info = spentBy.get(c.id) || { spent: 0, avg: 0, budget: 0 };
+    const set = d.budgetsSet[c.id] || 0;
+    const input = h("input", { type: "number", min: "0", step: "10", inputmode: "decimal", placeholder: "No budget", value: set ? String(Math.round(set / 100)) : "", "aria-label": c.name + " monthly budget in dollars" });
+    inputs.set(c.id, input);
+    const frac = set ? info.spent / set : 0;
+    return { c, info, set, el: h("div", { class: "budget-row" },
+      h("div", { class: "row", style: { minWidth: 0 } }, h("span", { class: "dotc", style: { "--c": c.color } }), h("b", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.name)),
+      h("div", { class: "small" }, h("div", { class: "muted" }, "This month"), h("div", { class: "num", style: { fontWeight: "650" } }, money(info.spent)), set ? h("div", { style: { marginTop: "4px" } }, bar(frac, frac > 1 ? "var(--m-bad)" : c.color)) : null),
+      h("div", { class: "small" }, h("div", { class: "muted" }, "3-month average"), h("div", { class: "num" }, money(info.avg))),
+      h("label", { class: "field" }, "Monthly budget ($)", input)) };
+  });
+  const active = rows.filter((r) => r.set || r.info.spent > 0 || r.info.avg > 0);
+  const quiet = rows.filter((r) => !active.includes(r));
+  const quietBox = h("div", { hidden: true }, quiet.map((r) => r.el));
+  const total = h("b", { class: "num" });
+  function sumTotal() { let s = 0; for (const i of inputs.values()) { const v = Number.parseFloat(i.value); if (Number.isFinite(v) && v > 0) s += Math.round(v * 100); } total.textContent = money(s); }
+  for (const i of inputs.values()) i.addEventListener("input", sumTotal);
+  sumTotal();
+  const suggest = h("button", { class: "btn", type: "button", onclick: () => {
+    for (const r of rows) if (r.info.avg > 0 && !inputs.get(r.c.id).value) inputs.get(r.c.id).value = String(Math.ceil(r.info.avg / 100 / 10) * 10);
+    sumTotal();
+    status.replaceChildren(msg("ok", "Filled in from your 3-month averages (rounded up to the next $10). Adjust them, then save."));
+  } }, "Suggest from my spending");
+  const save = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    const budgets = {};
+    for (const [id, i] of inputs) {
+      const v = i.value.trim() === "" ? 0 : Number.parseFloat(i.value);
+      if (!Number.isFinite(v) || v < 0) return void status.replaceChildren(msg("err", "Budgets must be positive amounts."));
+      budgets[id] = v > 0 ? Math.round(v * 100) : null;
+    }
+    save.disabled = true;
+    status.replaceChildren(spinner("Saving…"));
+    try { await call("/budgets", { budgets }); await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) status.replaceChildren(msg("err", errText(e))); } finally { save.disabled = false; }
+  } }, "Save budgets");
+  return h("div", { class: "stack" },
+    card(null, h("div", { class: "card-head" }, h("h3", null, "Monthly budgets · " + monthName(d.month)), h("span", { class: "spacer" }), suggest, save), status,
+      h("div", { class: "row", style: { margin: "4px 0 6px" } }, h("span", { class: "muted" }, "Total budget"), total),
+      active.length ? active.map((r) => r.el) : h("p", { class: "empty" }, "Import some transactions first, or set budgets for any category below."),
+      quiet.length ? h("div", { style: { marginTop: "10px" } }, h("button", { class: "link", type: "button", onclick: (e) => { quietBox.hidden = !quietBox.hidden; e.currentTarget.textContent = quietBox.hidden ? "Show all categories" : "Hide quiet categories"; } }, "Show all categories"), quietBox) : null));
+}
+
+// ======================================================================= accounts + connect
+function bankTile(b) {
+  const label = b.method === "up" ? "Live sync" : b.method === "manual" ? "Enter a balance" : "Import " + b.formats.slice(0, 3).join(" / ");
+  return h("button", { class: "bank", type: "button", onclick: () => openConnect(b), "aria-label": "Connect " + b.name }, badge(b.id), h("div", { style: { minWidth: 0 } }, h("div", { class: "nm" }, b.name), h("div", { class: "mt" }, label)));
+}
+function viewAccounts(d) {
+  const out = h("div", { class: "stack" });
+  const mine = card(null, h("div", { class: "card-head" }, h("h3", null, "Your accounts"), h("span", { class: "spacer" }), d.connections.up.connected ? h("span", { class: "chip" }, h("span", { class: "led" }), "Up connected · synced " + (d.connections.up.lastSync ? new Date(d.connections.up.lastSync).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "never")) : null));
+  if (!d.accounts.length) mine.append(h("p", { class: "empty" }, "No accounts yet. Pick your bank below to connect it."));
+  else {
+    const byBank = new Map();
+    for (const a of d.accounts) { if (!byBank.has(a.institution)) byBank.set(a.institution, []); byBank.get(a.institution).push(a); }
+    for (const [bankId, list] of byBank) {
+      for (const a of list) {
+        const meta = [TYPE_LABEL[a.type] || a.type, a.number ? "•••" + a.number : null, a.source === "manual" ? "entered by you" : a.transactions.toLocaleString("en-AU") + " transactions", a.dateTo ? "to " + fmtDate(a.dateTo, { day: "numeric", month: "short", year: "numeric" }) : null, a.hidden ? "hidden" : null, !a.includeInNetWorth ? "not in net worth" : null].filter(Boolean).join(" · ");
+        const actions = h("div", { class: "row" });
+        if (a.source === "file") actions.append(h("button", { class: "btn small", type: "button", onclick: () => openConnect(BANKS.get(bankId) || BANKS.get("other"), { accountId: a.id }) }, "Import"));
+        if (a.source === "up") actions.append(h("button", { class: "btn small", type: "button", onclick: (e) => syncUp(e.currentTarget) }, "Sync"));
+        actions.append(h("button", { class: "btn small", type: "button", onclick: () => editAccount(a) }, "Edit"));
+        mine.append(h("div", { class: "acct" }, badge(bankId), h("div", { style: { minWidth: 0 } }, h("div", { style: { fontWeight: "650" } }, a.name), h("div", { class: "muted small" }, meta)), h("div", { class: "num", style: { textAlign: "right", fontWeight: "700" } }, a.balance === null ? h("span", { class: "faint" }, "—") : money(a.liability && a.balance > 0 ? -a.balance : a.balance), a.balanceDate ? h("div", { class: "faint small" }, "at " + fmtDate(a.balanceDate, { day: "numeric", month: "short" })) : null), actions));
+      }
+    }
+  }
+  out.append(mine);
+  const search = h("input", { type: "search", placeholder: "Search banks, credit unions and apps", "aria-label": "Search banks" });
+  const gridBox = h("div");
+  function drawBanks() {
+    const q = search.value.trim().toLowerCase();
+    const hits = BOOT.banks.filter((b) => !q || b.name.toLowerCase().includes(q) || (b.aka || []).some((x) => x.toLowerCase().includes(q)));
+    gridBox.replaceChildren(...BOOT.groups.map((g) => { const list = hits.filter((b) => b.group === g); return list.length ? h("div", null, h("div", { class: "group-title" }, g), h("div", { class: "banks" }, list.map(bankTile))) : null; }).filter(Boolean));
+    if (!hits.length) gridBox.replaceChildren(h("p", { class: "empty" }, "Not listed? Choose “Another bank or credit union”: any bank's OFX, QIF or CSV export works."), h("div", { class: "banks" }, bankTile(BANKS.get("other"))));
+  }
+  search.addEventListener("input", drawBanks);
+  drawBanks();
+  out.append(card(null, h("div", { class: "card-head" }, h("h3", null, "Connect a bank or app"), h("span", { class: "spacer" }), h("span", { class: "muted small" }, BOOT.banks.length - 2 + " banks and apps")), h("p", { class: "muted small", style: { marginBottom: "10px" } }, "Australian banks don't offer customers an API (Up is the exception), so you connect with the bank's own export file. Nothing here ever asks for your bank password."), search, gridBox));
+  if (d.imports.length) out.append(card("Recent imports", h("div", { class: "list" }, d.imports.slice(0, 8).map((i) => h("div", { class: "li" }, h("span", { class: "chip" }, (i.format || "file").toUpperCase()), h("div", { style: { minWidth: 0 } }, h("div", { class: "t" }, i.fileName || "export"), h("div", { class: "s" }, accountLabel(d, i.accountId) + " · " + new Date(i.at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))), h("div", { class: "a small" }, "+" + i.added + (i.duplicates ? " · " + i.duplicates + " already there" : "")))))));
+  return out;
+}
+async function syncUp(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Syncing…"; }
+  try { await call("/up/sync", {}); await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) openSheet("Up sync", msg("err", errText(e))); } finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Sync"; } }
+}
+function openConnect(b, opts = {}) {
+  if (b.method === "up") return connectUp(b);
+  if (b.method === "manual") return connectManual(b);
+  return connectFile(b, opts);
+}
+function connectManual(b) {
+  const name = h("input", { type: "text", placeholder: "e.g. Super, House, Car loan", "aria-label": "Name" });
+  const kind = h("select", { "aria-label": "Own or owe" }, h("option", { value: "asset" }, "Something I own"), h("option", { value: "debt" }, "Something I owe"));
+  const type = h("select", { "aria-label": "Type" });
+  const fill = () => type.replaceChildren(...(kind.value === "debt" ? ["loan", "credit", "other"] : ["super", "property", "investment", "vehicle", "savings", "other"]).map((t) => h("option", { value: t }, TYPE_LABEL[t])));
+  kind.addEventListener("change", fill); fill();
+  const value = h("input", { type: "text", inputmode: "decimal", placeholder: "e.g. 85,000", "aria-label": "Value" });
+  const out = h("div");
+  const add = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    add.disabled = true;
+    try { await call("/accounts/manual", { name: name.value, kind: kind.value, type: type.value, balance: value.value }); close(); await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); } finally { add.disabled = false; }
+  } }, "Add account");
+  const close = openSheet("Manual account", h("div", { class: "stack" }, h("ol", { class: "steps" }, b.steps.map((s) => h("li", null, s))), h("label", { class: "field" }, "Name", name), h("div", { class: "grid two" }, h("label", { class: "field" }, "This is", kind), h("label", { class: "field" }, "Type", type)), h("label", { class: "field" }, "Value today ($)", value), out, h("div", { class: "row" }, h("span", { class: "spacer" }), add)), { icon: badge(b.id, true) });
+}
+function connectUp(b) {
+  const token = h("input", { type: "password", placeholder: "up:yak:…", autocomplete: "off", spellcheck: "false", "aria-label": "Up Personal Access Token" });
+  const out = h("div");
+  const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    go.disabled = true;
+    out.replaceChildren(spinner("Connecting to Up and reading your accounts. A long history can take a minute…"));
+    try {
+      const r = await call("/up/connect", { token: token.value.trim() });
+      token.value = "";
+      out.replaceChildren(msg("ok", "Connected. " + r.accounts + " account" + (r.accounts === 1 ? "" : "s") + ", " + r.added.toLocaleString("en-AU") + " transactions added."));
+      go.replaceWith(h("button", { class: "btn primary", type: "button", onclick: () => close() }, "Done"));
+      await loadDashboard();
+    } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); go.disabled = false; }
+  } }, "Connect Up");
+  const close = openSheet("Connect Up", h("div", { class: "stack" }, h("ol", { class: "steps" }, b.steps.map((s) => h("li", null, s))), h("label", { class: "field" }, "Personal Access Token", token), h("p", { class: "faint small" }, "Money only reads from Up. It never moves money. You can revoke the token in Up at any time."), out, h("div", { class: "row" }, h("span", { class: "spacer" }), go)), { icon: badge(b.id, true) });
+}
+function connectFile(b, opts) {
+  const body = h("div", { class: "stack" });
+  const close = openSheet("Connect " + b.name, body, { wide: true, icon: badge(b.id, true), sticky: true });
+  const fileId = "f" + Date.now();
+  const input = h("input", { type: "file", id: fileId, class: "sr-only", accept: ".csv,.ofx,.qfx,.qif,.txt,text/csv" });
+  const drop = h("label", { class: "drop", for: fileId }, h("div", { style: { fontSize: "26px" } }, "⬆"), h("b", null, "Choose your " + b.name + " export"), h("span", { class: "muted small" }, "or drop it here · " + b.formats.join(", ") + " · up to 4 MB"), input);
+  const out = h("div", { class: "stack" });
+  let preview = null, mapping = null, flip = false, file = null;
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer && e.dataTransfer.files[0]) start(e.dataTransfer.files[0]); });
+  input.addEventListener("change", () => { if (input.files && input.files[0]) start(input.files[0]); });
+  body.append(h("ol", { class: "steps" }, b.steps.map((s) => h("li", null, s))), drop, out);
+  async function start(f) {
+    file = f; mapping = null; flip = false;
+    if (f.size > 4 * 1024 * 1024) return void out.replaceChildren(msg("err", "That file is bigger than 4 MB. Export a shorter date range (a year at a time works well) and try again."));
+    out.replaceChildren(spinner("Reading " + f.name + "…"));
+    let text;
+    try { text = await f.text(); } catch { return void out.replaceChildren(msg("err", "The file could not be read.")); }
+    await runPreview({ fileName: f.name, text });
+  }
+  async function runPreview(extra) {
+    try {
+      preview = await call("/import/preview", { bank: b.id, flip, mapping: mapping || undefined, previewId: preview && !extra.text ? preview.previewId : undefined, ...extra });
+      drawPreview();
+    } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); }
+  }
+  function sampleTable(cols, rows) {
+    return h("div", { class: "scroll-x" }, h("table", { class: "t" }, h("thead", null, h("tr", null, cols.map((c) => h("th", null, c)))), h("tbody", null, rows.map((r) => h("tr", null, r.map((v) => h("td", { title: v }, v)))))));
+  }
+  function mappingForm() {
+    const cols = preview.columns || [];
+    const m = preview.mapping || {};
+    const opt = (none) => [none ? h("option", { value: "" }, none) : null, ...cols.map((c, i) => h("option", { value: String(i) }, c + (preview.sampleRows && preview.sampleRows[0] ? " — e.g. " + String(preview.sampleRows[0][i] || "").slice(0, 24) : "")))].filter(Boolean);
+    const mk = (label, cur, none) => { const s = h("select", { "aria-label": label }, opt(none)); s.value = cur === null || cur === undefined ? "" : String(cur); return s; };
+    const date = mk("Date column", m.date, "Choose…");
+    const desc = mk("Description column", (m.description || [])[0], "Choose…");
+    const desc2 = mk("More description", (m.description || [])[1], "None");
+    const mode = h("select", { "aria-label": "Amount layout" }, h("option", { value: "one" }, "One amount column (money out is negative)"), h("option", { value: "two" }, "Separate money in and money out columns"));
+    mode.value = m.debit !== null && m.debit !== undefined ? "two" : "one";
+    const amount = mk("Amount column", m.amount, "Choose…");
+    const debit = mk("Money out column", m.debit, "Choose…");
+    const credit = mk("Money in column", m.credit, "Choose…");
+    const balance = mk("Balance column", m.balance, "None");
+    const header = h("input", { type: "checkbox", checked: m.hasHeader !== false });
+    const order = h("select", { "aria-label": "Date format" }, h("option", { value: "dmy" }, "Day/Month/Year (Australian)"), h("option", { value: "mdy" }, "Month/Day/Year (US)"));
+    order.value = preview.dateOrder === "mdy" ? "mdy" : "dmy";
+    const oneBox = h("label", { class: "field" }, "Amount", amount);
+    const twoBox = h("div", { class: "grid two" }, h("label", { class: "field" }, "Money out", debit), h("label", { class: "field" }, "Money in", credit));
+    const sync = () => { oneBox.hidden = mode.value !== "one"; twoBox.hidden = mode.value !== "two"; };
+    mode.addEventListener("change", sync); sync();
+    const n = (s) => (s.value === "" ? null : Number(s.value));
+    const go = h("button", { class: "btn primary", type: "button", onclick: () => {
+      mapping = { hasHeader: header.checked, date: n(date), description: [n(desc), n(desc2)].filter((v) => v !== null), amount: mode.value === "one" ? n(amount) : null, debit: mode.value === "two" ? n(debit) : null, credit: mode.value === "two" ? n(credit) : null, balance: n(balance), dateOrder: order.value };
+      out.replaceChildren(spinner("Reading the file again…"));
+      runPreview({});
+    } }, "Read the file with these columns");
+    return h("div", { class: "stack" }, h("b", null, "Which column is which?"),
+      h("div", { class: "grid three" }, h("label", { class: "field" }, "Date", date), h("label", { class: "field" }, "Description", desc), h("label", { class: "field" }, "More description (optional)", desc2)),
+      h("label", { class: "field" }, "Amounts", mode), oneBox, twoBox,
+      h("div", { class: "grid two" }, h("label", { class: "field" }, "Running balance (optional)", balance), h("label", { class: "field" }, "Date format", order)),
+      h("label", { class: "check" }, header, h("span", null, "The first row holds column names")),
+      h("div", { class: "row" }, h("span", { class: "spacer" }), go));
+  }
+  function drawPreview() {
+    const p = preview;
+    const parts = [];
+    for (const w of p.warnings || []) parts.push(msg("warn", w));
+    if (p.needsMapping) {
+      if (p.columns && p.sampleRows) parts.push(h("div", null, h("div", { class: "muted small", style: { marginBottom: "6px" } }, "The start of " + p.fileName + ":"), sampleTable(p.columns, p.sampleRows)));
+      parts.push(mappingForm());
+      return void out.replaceChildren(...parts);
+    }
+    if (!p.accounts.length) { parts.push(msg("err", "No transactions were found in this file.")); return void out.replaceChildren(...parts); }
+    const d = S.dash;
+    const targets = [];
+    for (const a of p.accounts) {
+      const existing = d.accounts.filter((x) => x.source === "file");
+      const choose = h("select", { "aria-label": "Import into" }, h("option", { value: "" }, "A new account…"), existing.map((x) => h("option", { value: x.id }, x.name + (x.number ? " •••" + x.number : "") + " (" + (BANKS.get(x.institution) || { name: "Other" }).name + ")")));
+      choose.value = opts.accountId && existing.some((x) => x.id === opts.accountId) ? opts.accountId : a.match || "";
+      const name = h("input", { type: "text", value: a.suggestedName, "aria-label": "New account name" });
+      const type = h("select", { "aria-label": "Account type" }, ["transaction", "savings", "offset", "credit", "loan", "other"].map((t) => h("option", { value: t }, TYPE_LABEL[t])));
+      type.value = a.type || "transaction";
+      const newBox = h("div", { class: "grid two" }, h("label", { class: "field" }, "Account name", name), h("label", { class: "field" }, "Type", type));
+      const sync = () => { newBox.hidden = choose.value !== ""; };
+      choose.addEventListener("change", sync); sync();
+      const skip = h("input", { type: "checkbox" });
+      targets.push({ key: a.key, choose, name, type, skip });
+      const signNote = a.signCheck === "balance" ? "✓ Money in and out checked against the running balance" : a.signCheck === "merchants" ? "✓ Money in and out checked against known shops and billers" : a.signCheck === "standard" ? "✓ Standard " + p.format.toUpperCase() + " file" : "Check that money in and out look right below";
+      parts.push(h("div", { class: "card", style: { background: "var(--m-inset)" } },
+        h("div", { class: "row wrap" }, h("b", null, (a.number ? "Account •••" + a.number : a.name || "Transactions")), h("span", { class: "chip" }, a.count.toLocaleString("en-AU") + " transactions"), h("span", { class: "chip" }, fmtDate(a.dateFrom) + " – " + fmtDate(a.dateTo)), h("span", { class: "chip in" }, "In " + money(a.moneyIn)), h("span", { class: "chip" }, "Out " + money(a.moneyOut)), a.balance !== null ? h("span", { class: "chip" }, "Balance " + money(a.balance)) : null),
+        h("div", { class: "muted small", style: { margin: "8px 0" } }, signNote),
+        sampleTable(["Date", "Description", "Amount"], a.sample.map((t) => [fmtDate(t.date, { day: "numeric", month: "short", year: "2-digit" }), t.description, money(t.amount, { cents: true, sign: true })])),
+        h("div", { class: "grid two", style: { marginTop: "12px" } }, h("label", { class: "field" }, "Import into", choose), p.accounts.length > 1 ? h("label", { class: "check", style: { alignSelf: "end" } }, skip, h("span", null, "Skip this account")) : h("span")),
+        newBox));
+    }
+    const flipBox = h("input", { type: "checkbox", checked: flip, onchange: () => { flip = flipBox.checked; out.replaceChildren(spinner("Swapping money in and out…")); runPreview({}); } });
+    const status = h("div");
+    const total = p.accounts.reduce((s, a) => s + a.count, 0);
+    const commit = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      commit.disabled = true;
+      status.replaceChildren(spinner("Importing…"));
+      try {
+        const r = await call("/import/commit", { previewId: p.previewId, bank: b.id, targets: targets.map((t) => ({ key: t.key, skip: t.skip.checked, accountId: t.choose.value || undefined, name: t.name.value, type: t.type.value })) });
+        const added = r.results.reduce((s, x) => s + x.added, 0), dup = r.results.reduce((s, x) => s + x.duplicates, 0);
+        preview = null;
+        out.replaceChildren(msg("ok", "Imported " + added.toLocaleString("en-AU") + " transaction" + (added === 1 ? "" : "s") + (dup ? ". " + dup.toLocaleString("en-AU") + " were already here and were skipped." : ".")),
+          h("div", { class: "row" }, h("span", { class: "spacer" }), h("button", { class: "btn", type: "button", onclick: () => { out.replaceChildren(); input.value = ""; } }, "Import another file"), h("button", { class: "btn primary", type: "button", onclick: () => close() }, "Done")));
+        S.tx = null;
+        await loadDashboard();
+      } catch (e) { if (!(e instanceof Halt)) status.replaceChildren(msg("err", errText(e))); commit.disabled = false; }
+    } }, "Import " + total.toLocaleString("en-AU") + " transaction" + (total === 1 ? "" : "s"));
+    parts.push(h("label", { class: "check" }, flipBox, h("span", null, "Swap money in and out (if purchases show as money in)")));
+    if (p.format === "csv") parts.push(h("div", null, h("button", { class: "link", type: "button", onclick: () => { p.needsMapping = true; drawPreview(); } }, "Columns wrong? Choose them yourself")));
+    parts.push(status, h("div", { class: "row" }, h("span", { class: "muted small" }, "Already-imported transactions are skipped automatically."), h("span", { class: "spacer" }), commit));
+    out.replaceChildren(...parts);
+  }
+}
+function editAccount(a) {
+  const name = h("input", { type: "text", value: a.name, "aria-label": "Name" });
+  const type = h("select", { "aria-label": "Type" }, BOOT.accountTypes.map((t) => h("option", { value: t }, TYPE_LABEL[t] || t)));
+  type.value = a.type;
+  const worth = h("input", { type: "checkbox", checked: a.includeInNetWorth });
+  const hide = h("input", { type: "checkbox", checked: a.hidden });
+  const bal = a.source === "manual" ? h("input", { type: "text", inputmode: "decimal", value: a.balance === null ? "" : String(Math.abs(a.balance) / 100), "aria-label": "Value" }) : null;
+  const out = h("div");
+  const save = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    save.disabled = true;
+    try { await call("/accounts/update", { id: a.id, name: name.value, type: type.value, includeInNetWorth: worth.checked, hidden: hide.checked, balance: bal ? bal.value : undefined }); close(); S.tx = null; await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) out.replaceChildren(msg("err", errText(e))); } finally { save.disabled = false; }
+  } }, "Save");
+  const remove = h("button", { class: "btn danger", type: "button", onclick: async () => {
+    close();
+    if (!(await confirmSheet("Remove " + a.name + "?", "This removes the account and its " + a.transactions.toLocaleString("en-AU") + " transactions from Money. Your bank is not affected; you can import it again later.", { confirmText: "Remove account", danger: true }))) return;
+    try { await call("/accounts/remove", { id: a.id }); S.tx = null; await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) openSheet("Remove account", msg("err", errText(e))); }
+  } }, "Remove account");
+  const close = openSheet("Edit account", h("div", { class: "stack" }, h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Type", type), bal ? h("label", { class: "field" }, "Value today ($)", bal) : null, h("label", { class: "check" }, worth, h("span", null, "Count it in net worth")), h("label", { class: "check" }, hide, h("span", null, "Hide it from the dashboard and totals")), out, h("div", { class: "row" }, remove, h("span", { class: "spacer" }), save)), { icon: badge(a.institution, true) });
+}
+
+// ======================================================================= settings
+function viewSettings(d) {
+  const out = h("div", { class: "grid two" });
+  // Security
+  const lockSel = h("select", { "aria-label": "Auto-lock" }, [1, 2, 5, 10, 15, 30, 60].map((m) => h("option", { value: String(m) }, m + " minute" + (m === 1 ? "" : "s"))));
+  lockSel.value = String(d.settings.autoLockMinutes);
+  const lockMsg = h("div");
+  lockSel.addEventListener("change", async () => {
+    try { await call("/settings", { autoLockMinutes: Number(lockSel.value) }); S.autoLockMinutes = Number(lockSel.value); d.settings.autoLockMinutes = S.autoLockMinutes; lockMsg.replaceChildren(msg("ok", "Saved.")); } catch (e) { if (!(e instanceof Halt)) lockMsg.replaceChildren(msg("err", errText(e))); }
+  });
+  const oldPin = h("input", { type: "password", inputmode: "numeric", placeholder: "Current PIN", autocomplete: "current-password", "aria-label": "Current PIN" });
+  const newPin = h("input", { type: "password", inputmode: "numeric", placeholder: "New PIN (6 to 12 digits)", autocomplete: "new-password", "aria-label": "New PIN" });
+  const newPin2 = h("input", { type: "password", inputmode: "numeric", placeholder: "New PIN again", autocomplete: "new-password", "aria-label": "Confirm new PIN" });
+  const pinMsg = h("div");
+  const pinBtn = h("button", { class: "btn", type: "button", onclick: async () => {
+    if (newPin.value !== newPin2.value) return void pinMsg.replaceChildren(msg("err", "The new PINs don't match."));
+    pinBtn.disabled = true;
+    pinMsg.replaceChildren(spinner("Changing your PIN…"));
+    try { await call("/pin/change", { oldPin: oldPin.value, newPin: newPin.value }); oldPin.value = newPin.value = newPin2.value = ""; pinMsg.replaceChildren(msg("ok", "PIN changed.")); } catch (e) { if (!(e instanceof Halt)) pinMsg.replaceChildren(msg("err", errText(e))); } finally { pinBtn.disabled = false; }
+  } }, "Change PIN");
+  const recPin = h("input", { type: "password", inputmode: "numeric", placeholder: "Your PIN", autocomplete: "current-password", "aria-label": "PIN for a new recovery key" });
+  const recMsg = h("div");
+  const recBtn = h("button", { class: "btn", type: "button", onclick: async () => {
+    recBtn.disabled = true;
+    recMsg.replaceChildren(spinner("Making a new key…"));
+    try { const r = await call("/recovery/new", { pin: recPin.value }); recPin.value = ""; recMsg.replaceChildren(msg("ok", "Your old recovery key no longer works. Write this one down:"), h("div", { class: "recovery" }, r.recoveryKey)); } catch (e) { if (!(e instanceof Halt)) recMsg.replaceChildren(msg("err", errText(e))); } finally { recBtn.disabled = false; }
+  } }, "Make a new recovery key");
+  out.append(card("Security",
+    h("div", { class: "stack" },
+      h("label", { class: "field" }, "Lock after this long without use", lockSel), lockMsg,
+      h("div", { class: "muted small" }, d.deviceBinding === "dpapi" ? "Your data file is encrypted with your PIN and tied to your Windows account (Windows DPAPI), so a copy is useless on another computer." : "Your data file is encrypted with your PIN. Windows DPAPI was not available, so it is not tied to this computer."),
+      h("b", { style: { marginTop: "6px" } }, "Change PIN"), oldPin, newPin, newPin2, pinMsg, h("div", null, pinBtn),
+      h("b", { style: { marginTop: "6px" } }, "Recovery key"), h("div", { class: "muted small" }, "Lost the paper? Make a new key. You'll need your PIN."), recPin, recMsg, h("div", null, recBtn))));
+  // Rules
+  const rules = h("div", { class: "list" });
+  if (!d.rules.length) rules.append(h("p", { class: "empty" }, "None yet. When you change a transaction's category and tick “also use this for every…”, the rule appears here."));
+  for (const r of d.rules) rules.append(h("div", { class: "li" }, h("span", { class: "dotc", style: { "--c": cat(r.category).color } }), h("div", { style: { minWidth: 0 } }, h("div", { class: "t" }, r.label), h("div", { class: "s" }, (r.sign === "in" ? "Money in" : r.sign === "out" ? "Money out" : "Any") + " → " + cat(r.category).name)), h("button", { class: "btn small danger", type: "button", onclick: async () => { try { await call("/rules/delete", { id: r.id }); await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) openSheet("Rule", msg("err", errText(e))); } } }, "Delete")));
+  // Privacy + data
+  const upRow = d.connections.up.connected ? h("div", { class: "row" }, h("span", { class: "muted" }, "Up is connected."), h("span", { class: "spacer" }), h("button", { class: "btn small danger", type: "button", onclick: async () => {
+    if (!(await confirmSheet("Disconnect Up?", "Money forgets your Up token. Choose whether to keep the Up transactions already imported.", { confirmText: "Disconnect and remove Up data", danger: true }))) return;
+    try { await call("/up/disconnect", { keepData: false }); await loadDashboard(); } catch (e) { if (!(e instanceof Halt)) openSheet("Up", msg("err", errText(e))); }
+  } }, "Disconnect Up")) : null;
+  out.append(h("div", { class: "stack" },
+    card("Category rules", rules),
+    card("Privacy", h("div", { class: "stack muted small" },
+      h("p", null, "Money runs inside Vault Studio on this computer. Your data is in Studio's data folder, in money/vault.json, encrypted (AES-256-GCM). Only this computer's own Studio sign-in can open Money; phones and other devices are refused."),
+      h("p", null, "The PIN stops anyone using this computer from opening Money. It can't protect against software that runs as your Windows user while you're signed in, so keep this computer locked and up to date."),
+      h("p", null, "No analysis leaves this computer. Up is contacted only to read your accounts, with your token."),
+      upRow,
+      h("div", { class: "row" }, h("span", null, "Delete everything in Money"), h("span", { class: "spacer" }), h("button", { class: "btn small danger", type: "button", onclick: async () => {
+        if (!(await confirmSheet("Delete all Money data?", "Accounts, transactions, budgets, rules and your Up token are removed from Money and you start again with a new PIN. Your encrypted file is kept, renamed, until you delete it yourself.", { confirmText: "Delete everything", danger: true, typed: "DELETE" }))) return;
+        try { await call("/reset", { confirm: "DELETE" }); S.session = null; S.dash = null; S.screen = "setup"; render(); } catch (e) { if (!(e instanceof Halt)) openSheet("Delete", msg("err", errText(e))); }
+      } }, "Delete…"))))));
+  return out;
+}
+
+boot();
+</script>
+</body>
+</html>

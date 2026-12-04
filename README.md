@@ -114,6 +114,14 @@ provider login or inference was verified in this audit.
   reminders (desktop, browser or your own Slack DM, never in quiet hours) and
   drafts written to your vault; a draft is sent only after you approve a card.
   See [docs/CALENDAR-HUB.md](docs/CALENDAR-HUB.md).
+- **Money (optional):** a PIN-locked bank and budget dashboard for Australian
+  banks, in Apps → Money with a card on Home. **Excluded by default**: set
+  `"apps": { "money": true }` in config.json and restart to install it. Import
+  OFX, QIF or CSV exports from any bank or sync Up Bank with a read-only token,
+  add manual accounts for net worth, and set budgets; all analysis is worked
+  out on this computer. Data is kept in an AES-256-GCM vault opened by your PIN
+  plus Windows DPAPI, with a recovery key, and only this computer can use it
+  (paired phones get 403). See [docs/MONEY.md](docs/MONEY.md).
 - **Memory:** browse, search (full text), pin, edit and delete the long-term
   memory in `<home>/memory.db` — the same store the `memory` tool writes, so
   what the assistant saved is visible and correctable.
