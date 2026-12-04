@@ -602,6 +602,17 @@ export type CaptureConfig = z.infer<typeof CaptureConfigSchema>;
 export const RetentionConfigSchema = z.object({
   sessionsDays: z.number().int().min(0).max(3650).default(0),
 });
+
+/**
+ * Optional built-in apps. Each is excluded unless switched on here; the
+ * switch is read at start-up, so a change applies after a restart.
+ *  - `money`: Money, the PIN-locked bank and budget app (docs/MONEY.md).
+ *    Off = its routes, panel and Home card are never registered and its
+ *    data folder (<home>/money) is left untouched.
+ */
+export const AppsConfigSchema = z.object({
+  money: z.boolean().default(false),
+});
 export type RetentionConfig = z.infer<typeof RetentionConfigSchema>;
 
 /**
@@ -1124,6 +1135,8 @@ export const ConfigSchema = z.object({
   capture: CaptureConfigSchema.default({ enabled: false, retentionDays: 30, denyHosts: [] }),
   /** Overhaul W3-H: session retention; see RetentionConfigSchema. Keep forever by default. */
   retention: RetentionConfigSchema.default({ sessionsDays: 0 }),
+  /** Optional built-in apps (Money); see AppsConfigSchema. All excluded by default. */
+  apps: AppsConfigSchema.default({ money: false }),
   /** S5: sign-in cookie lifetime; see AuthConfigSchema. 30 days by default. */
   auth: AuthConfigSchema.default({ cookieDays: 30 }),
   /** Wave 3 (#11): which assistant histories Insights reads. */
