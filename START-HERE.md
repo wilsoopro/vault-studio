@@ -123,11 +123,12 @@ full unit suite and then the leak scan. The leak scan refuses a folder that cont
 
 ## 5. What has and has not been verified
 
-Latest complete unit suite, 23 October 2026, on Linux (WSL Ubuntu, Node 24):
-**2,266 passed, 0 failed, 26 skipped** of 2,292. The skipped tests are Windows-only.
-Latest complete suite on native Windows (22 October, before two small fixes):
-**2,222 passed, 59 failed, 10 skipped**. Almost all of those failures need file-link or
-permission rights that a normal Windows account does not have.
+Latest complete unit suite, 4 December 2026, on Linux (WSL Ubuntu, Node 24):
+**2,698 passed, 0 failed, 26 skipped** of 2,724. The skipped tests are Windows-only.
+Latest complete suite on native Windows (3 December, before that day's fixes):
+**2,538 passed, 120 failed, 17 skipped**. Almost all of those failures need file-link or
+permission rights that a normal Windows account does not have. The app was not clicked
+through by hand in that pass, and no real mail, calendar or model account was used.
 
 `docs/TEST-RESULTS-2026-10-12.md` and `docs/LOCAL-PREVIEW-VERIFICATION.md` describe the
 earlier 12 October preview. Passing tests and a working app do not establish your own

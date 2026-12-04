@@ -22,7 +22,9 @@
  *    point the outbox at something destructive;
  *  - the denylist is checked before the card and again on the final args;
  *    the kill switch refuses both the card and the delivery;
- *  - a draft that was sent successfully cannot be sent twice.
+ *  - a draft that was sent successfully cannot be sent twice, and a draft
+ *    whose send is still running cannot be asked again until it settles;
+ *  - changing ANY outbox setting while a card waits cancels that card.
  *
  * There is no scheduled, automatic or model-initiated send here.
  */
@@ -45,7 +47,7 @@ export const SEND_TIMEOUT_MS = 60_000;
 
 const ID16 = /^[a-f0-9]{16}$/;
 /** One plain address: no display name, no angle brackets, no spaces, no control characters. */
-const ADDRESS_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const ADDRESS_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const SEND_DENY_FRAGMENTS: readonly string[] = ["delete", "remove", "forward", "rule", "purge", "archive", "move", "all"];
 
 type StoredOutbox = CommOutbox & { id: "email" };
@@ -97,6 +99,8 @@ export interface CreateOutboxDeps {
 interface SendCard {
   p: CommPendingSend;
   bodyArg: string;
+  /** The saved outbox when the card was made: delivery needs it unchanged. */
+  outboxJson: string;
 }
 
 type Fail = { ok: false; status: number; error: string };
@@ -107,6 +111,8 @@ export function createOutbox(deps: CreateOutboxDeps) {
   const ttl = deps.ttlMs ?? SEND_TTL_MS;
   const store = new JsonListStore<StoredOutbox>(deps.file, "outbox", 1, isStoredOutbox);
   const cards = new Map<string, SendCard>();
+  /** Drafts whose approved send is running: no new card until the tool call really settles. */
+  const sending = new Set<string>();
   const redact = (s: string): string => redactString(s, { secrets: secretList(deps.secrets) });
   const killed = (): boolean => deps.killSwitch?.() === true;
 
@@ -168,6 +174,7 @@ export function createOutbox(deps: CreateOutboxDeps) {
     if (!rec) return { ok: false, status: 404, error: "no such draft" };
     if (rec.sent?.ok) return { ok: false, status: 409, error: "this draft was already sent" };
     if (pendingSends().some((p) => p.draftId === draftId)) return { ok: false, status: 409, error: "a send for this draft is already waiting for approval" };
+    if (sending.has(draftId)) return { ok: false, status: 409, error: "this draft is being sent right now; wait for it to finish" };
     const r = parseRecipients(to);
     if (!r.ok) return { ok: false, status: 400, error: r.error };
     if (subject !== undefined && typeof subject !== "string") return { ok: false, status: 400, error: "subject must be text" };
@@ -189,7 +196,7 @@ export function createOutbox(deps: CreateOutboxDeps) {
     if (denied.denied) return { ok: false, status: 403, error: `blocked: ${denied.reason ?? "denylisted"}` };
     const createdAt = now();
     const p: CommPendingSend = { approvalId, draftId, subject: subj, to: toText, toolCall, createdAt, expiresAt: createdAt + ttl };
-    cards.set(approvalId, { p, bodyArg: o.bodyArg });
+    cards.set(approvalId, { p, bodyArg: o.bodyArg, outboxJson: JSON.stringify(o) });
     log(`[communications] send ${approvalId} of draft ${draftId} is waiting for a human approval (${live.name})`);
     void awaitSend(approvalId);
     return { ok: true, pending: p };
@@ -250,20 +257,23 @@ export function createOutbox(deps: CreateOutboxDeps) {
     try {
       const o = current();
       const live = o ? liveTool(o) : { error: "cleared" };
-      stillSet = "name" in live && live.name === final.name;
+      stillSet = "name" in live && live.name === final.name && JSON.stringify(o) === card.outboxJson;
     } catch (err) {
       if (!(err instanceof StoreCorruptError)) log(`[communications] send ${approvalId}: ${redact((err as Error).message).slice(0, 200)}`);
     }
     const tool = stillSet ? deps.registry.get(final.name) : undefined;
+    let running: Promise<{ result: string; isError?: boolean }> | undefined;
     let ok = false;
     let detail = "";
     if (!tool) {
-      detail = "the send tool is no longer set or connected";
+      detail = "the send settings changed or the tool is no longer connected; nothing was sent";
     } else {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      sending.add(card.p.draftId);
+      running = Promise.resolve().then(() => tool.run(args, deps.toolCtx));
       try {
         const out = await Promise.race([
-          tool.run(args, deps.toolCtx),
+          running,
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => reject(new Error(`the send timed out after ${SEND_TIMEOUT_MS / 1000} s; it may still have gone out`)), SEND_TIMEOUT_MS);
             timer.unref?.();
@@ -283,6 +293,9 @@ export function createOutbox(deps: CreateOutboxDeps) {
     } catch (err) {
       log(`[communications] the send result of draft ${card.p.draftId} could not be recorded: ${redact((err as Error).message).slice(0, 200)}`);
     }
+    // Free the draft only once the result is recorded AND the tool call has really settled (a timed-out call may still be running).
+    const release = (): void => void sending.delete(card.p.draftId);
+    if (running) running.then(release, release);
     log(`[communications] send ${approvalId} approved by the user: ${ok ? "sent" : "failed"}`);
     return { sent: tool !== undefined, ok, reason: ok ? "sent" : detail };
   }

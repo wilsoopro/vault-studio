@@ -30,6 +30,15 @@
       "quickLaunch": true
     },
     {
+      "id": "meeting-notes",
+      "label": "Meeting notes from transcripts",
+      "description": "Turn Teams, Zoom or Meet transcripts (.vtt, .srt, .txt) in notes/Transcripts into notes in notes/Meetings. Local only, no model. Copy catalog/services/scripts/meeting-notes.mjs into notes/scripts first.",
+      "argv": ["node", "scripts/meeting-notes.mjs"],
+      "cwd": "notes",
+      "timeoutSec": 120,
+      "quickLaunch": true
+    },
+    {
       "id": "logon-services",
       "label": "Start logon services (Windows)",
       "description": "A PowerShell script that starts the apps you use every day.",

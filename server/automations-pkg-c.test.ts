@@ -78,7 +78,7 @@ describe("seed files load through the real parsers", () => {
     const r = loadCommands(path.join(examples, "commands.example.json"), "linux");
     expect(r.error).toBeUndefined();
     expect(r.entries.filter((e) => e.view.problem)).toEqual([]);
-    expect(r.entries.filter((e) => e.view.quickLaunch).map((e) => e.view.id)).toEqual(["daily-notes", "weekly-review"]);
+    expect(r.entries.filter((e) => e.view.quickLaunch).map((e) => e.view.id)).toEqual(["daily-notes", "weekly-review", "meeting-notes"]);
     expect(r.entries.find((e) => e.view.id === "logon-services")!.view).toMatchObject({ platformBlocked: true, platforms: ["win32"] });
   });
 
@@ -99,7 +99,7 @@ describe("seed files load through the real parsers", () => {
     else expect(blocked).toEqual(["desktop-helper"]);
     const c = (await h.api<SavedCommandList>("GET", "/commands")).body;
     expect(c.commands.filter((v) => v.problem)).toEqual([]);
-    expect(c.commands.filter((v) => v.quickLaunch).map((v) => v.id)).toEqual(["daily-notes", "weekly-review"]);
+    expect(c.commands.filter((v) => v.quickLaunch).map((v) => v.id)).toEqual(["daily-notes", "weekly-review", "meeting-notes"]);
     expect(c.commands.find((v) => v.id === "logon-services")!.platformBlocked).toBe(process.platform !== "win32");
   });
 });

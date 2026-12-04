@@ -42,10 +42,11 @@ const box = (over: Partial<CommOutbox> = {}): CommOutbox => ({ server: "mail", t
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 5));
 const human = (id: string, decision: ApprovalDecision["decision"] = "approve", editedArgs?: Record<string, unknown>): ApprovalDecision => ({ id, decision, auto: false, ...(editedArgs ? { editedArgs } : {}) });
 
-async function setup(opts: { sendTool?: string; hint?: boolean; isError?: boolean; throws?: boolean; connected?: boolean; noApprovals?: boolean; ttlMs?: number } = {}) {
+async function setup(opts: { sendTool?: string; hint?: boolean; isError?: boolean; throws?: boolean; connected?: boolean; noApprovals?: boolean; ttlMs?: number; hang?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "outbox-"));
   dirs.push(dir);
   const sent: Record<string, unknown>[] = [];
+  const held: (() => void)[] = [];
   const registry = new ToolRegistry();
   registry.register({
     name: "mcp__mail__list_messages",
@@ -62,6 +63,7 @@ async function setup(opts: { sendTool?: string; hint?: boolean; isError?: boolea
     ...(opts.hint !== undefined ? { annotations: { readOnlyHint: opts.hint } } : {}),
     run: async (args) => {
       sent.push(args);
+      if (opts.hang) await new Promise<void>((res) => held.push(res));
       if (opts.throws) throw new Error("boom token=sk-secret");
       return { result: opts.isError ? "mailbox refused sk-secret" : "queued", isError: opts.isError ?? false };
     },
@@ -99,7 +101,7 @@ async function setup(opts: { sendTool?: string; hint?: boolean; isError?: boolea
   const d = comm.saveDraft(r.inbox.items[0]!.id, "Confirmed for Friday.");
   if (!d.ok) throw new Error(d.error);
   const draft = (): CommDraft => comm.drafts.get(d.draft.id)!;
-  return { comm, outbox, waiter, sent, state, draftId: d.draft.id, draft, dir };
+  return { comm, outbox, waiter, sent, state, draftId: d.draft.id, draft, dir, release: () => held.splice(0).forEach((f) => f()) };
 }
 
 describe("send tool guard and recipients", () => {
@@ -111,7 +113,7 @@ describe("send tool guard and recipients", () => {
 
   it("takes at most 5 plain addresses and nothing that could smuggle a header", () => {
     expect(parseRecipients("Ann@Example.test; bob@example.test, ann@example.test")).toEqual({ ok: true, list: ["ann@example.test", "bob@example.test"] });
-    for (const bad of ["", "   ", "ann", "Ann <ann@example.test>", "ann@example.test\nBcc: x@example.test", "ann@localhost", 5, undefined]) expect(parseRecipients(bad).ok, String(bad)).toBe(false);
+    for (const bad of ["", "   ", "ann", "Ann <ann@example.test>", "ann@example.test\nBcc: x@example.test", "ann@localhost", "a`b@example.test", "a|b@example.test", "$(x)@example.test", 5, undefined]) expect(parseRecipients(bad).ok, String(bad)).toBe(false);
     expect(parseRecipients(Array.from({ length: 6 }, (_, i) => `p${i}@example.test`).join(",")).ok).toBe(false);
   });
 });
@@ -226,6 +228,36 @@ describe("approval-gated send", () => {
     waiter.resolve(r.pending.approvalId, human(r.pending.approvalId));
     await tick();
     expect(sent).toHaveLength(0);
+  });
+
+  it("NEGATIVE CONTROL: a draft whose send is still running cannot get a second card (no double send)", async () => {
+    const { outbox, waiter, sent, draftId, draft, release } = await setup({ hang: true });
+    outbox.save({ outbox: box() });
+    const r = outbox.requestSend(draftId, "ann@example.test", undefined);
+    if (!r.ok) throw new Error(r.error);
+    waiter.resolve(r.pending.approvalId, human(r.pending.approvalId));
+    await tick();
+    expect(sent).toHaveLength(1);
+    expect(draft().sent).toBeUndefined();
+    expect(outbox.requestSend(draftId, "ann@example.test", undefined)).toMatchObject({ ok: false, status: 409 });
+    expect(outbox.pendingSends()).toHaveLength(0);
+    release();
+    await tick();
+    expect(draft().sent).toMatchObject({ ok: true });
+    expect(outbox.requestSend(draftId, "ann@example.test", undefined)).toMatchObject({ ok: false, status: 409, error: "this draft was already sent" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("changing any send setting while a card waits cancels that card, even with the same tool", async () => {
+    const { outbox, waiter, sent, draftId, draft } = await setup();
+    outbox.save({ outbox: box() });
+    const r = outbox.requestSend(draftId, "ann@example.test", undefined);
+    if (!r.ok) throw new Error(r.error);
+    outbox.save({ outbox: box({ bodyArg: "html" }) });
+    waiter.resolve(r.pending.approvalId, human(r.pending.approvalId));
+    await tick();
+    expect(sent).toHaveLength(0);
+    expect(draft().sent).toMatchObject({ ok: false });
   });
 
   it("the approver may edit the text only: recipients, subject and tool stay as on the card", async () => {

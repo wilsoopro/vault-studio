@@ -137,6 +137,14 @@ provider login or inference was verified in this audit.
   exact shape: `catalog/services/services.example.json` and
   `catalog/services/commands.example.json` (`quickLaunch: true` puts a saved
   command on the quick-launch dock on Home and the Command Centre).
+- **Meeting notes from transcripts** (optional local script): turns transcripts
+  you already have from Teams, Zoom or Meet (`.vtt`, `.srt`, `.txt`) into a
+  notes file each: who spoke, how long, and the lines that look like actions,
+  decisions and questions. It runs on your machine with no model and no
+  network, and it does not transcribe recordings; a recording with no
+  transcript is listed so you can download one. The script is
+  `catalog/services/scripts/meeting-notes.mjs`; the saved command that runs it
+  is the `meeting-notes` entry in `commands.example.json`.
 - **Desktop apps** (Windows): open Claude desktop, the Antigravity IDE or Google
   Chrome from Work → Desktop apps, in their own window or docked inside the view. Docked,
   the real app window is kept over the view's pane and moves with Studio; Pop
