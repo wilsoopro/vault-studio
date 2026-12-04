@@ -15,6 +15,9 @@ test.describe("destination navigation", () => {
     expect(names.map((n) => n.replace(/(⌥|Alt\+)\d/, "").trim())).toEqual(DESTS);
     await page.getByTestId("nav-dest-work").click();
     await expect(page.getByTestId("nav-sub-work")).toBeVisible();
+    // Simple mode (the default) hides the expert tools until "Show all tools".
+    await expect(page.getByTestId("view-pipeline")).toHaveCount(0);
+    await page.getByTestId("nav-show-all").click();
     await expect(page.getByTestId("view-pipeline")).toBeVisible();
     await expect(page.getByTestId("view-panels")).toHaveCount(0);
   });

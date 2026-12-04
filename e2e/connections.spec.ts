@@ -62,7 +62,7 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("tools-board-status")).toHaveText("Not checked yet. Click Check all to start.");
   await expect(page.getByRole("article", { name: "Claude Code login guide" })).toContainText("/status");
   await page.getByRole("button", { name: /^Gemini CLI/ }).click();
-  await expect(page.getByRole("article", { name: "Gemini CLI login guide" })).toContainText("Google account sign-in");
+  await expect(page.getByRole("article", { name: "Gemini CLI login guide" })).toContainText("Code Assist Standard/Enterprise");
   await page.getByRole("button", { name: /^Kiro CLI/ }).click();
   await expect(page.getByRole("article", { name: "Kiro CLI login guide" })).toContainText("kiro-cli login");
   expect(probes).toEqual([]);
