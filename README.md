@@ -1,5 +1,7 @@
 # Vault Studio
 
+![Vault Studio](docs/brand/vault-studio-logo.png)
+
 An open-source, self-hosted **agent workbench**: a Bedrock-first, provider-pluggable
 chat with agents, built-in tools, multiple windows (tabs + split panes), a prompt
 optimiser, and a timed **YOLO** auto-approve mode. It runs entirely on your own

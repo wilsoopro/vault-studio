@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Vault Studio">
+  <rect width="512" height="512" rx="112" fill="#0f1325"/>
+  <path d="M256 100 L391 178 V334 L256 412 L121 334 V178 Z" fill="none" stroke="#fdfdfd" stroke-width="30" stroke-linejoin="round"/>
+  <path d="M322.6 279.2 A70 70 0 1 0 280 321.8" fill="none" stroke="#08e8ff" stroke-width="27" stroke-linecap="round"/>
+  <circle cx="304" cy="304" r="15.5" fill="#ffad4d"/>
+</svg>
