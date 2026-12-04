@@ -39,8 +39,9 @@ describe("awsSignInCommand", () => {
 
   function setup(): NodeJS.ProcessEnv {
     const bin = dir();
-    fs.writeFileSync(path.join(bin, "aws"), "");
-    fs.writeFileSync(path.join(bin, "aws.exe"), "");
+    // Mode 755: outside Windows a program is only found on PATH when it is executable.
+    fs.writeFileSync(path.join(bin, "aws"), "", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "aws.exe"), "", { mode: 0o755 });
     const file = path.join(dir(), "config");
     fs.writeFileSync(file, "[profile x]\nsso_session = s\n[profile y]\nregion = us-east-1\n");
     return { PATH: bin, PATHEXT: ".EXE;.CMD;.BAT", AWS_CONFIG_FILE: file };

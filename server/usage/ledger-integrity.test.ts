@@ -169,9 +169,11 @@ describe("M2-bis: a deleted, truncated or rewritten ledger never lowers the spen
     }
     const home = tmp("vs-li-guard-");
     const f = path.join(home, "usage-ledger.jsonl");
-    const ledger = new UsageLedger(f, { checkpoint: new UsageCheckpoint(path.join(home, "usage-checkpoint.json"), () => Buffer.alloc(32, 7)) });
+    // Clock pinned to the fixture month (the ledger prunes older months by its own clock).
+    const ledger = new UsageLedger(f, { checkpoint: new UsageCheckpoint(path.join(home, "usage-checkpoint.json"), () => Buffer.alloc(32, 7)), now: () => Date.parse("2026-10-09T00:00:00Z") });
     ledger.append(entry("2026-10-02T00:00:00Z", 1));
     const before = fs.readFileSync(f, "utf8");
+    expect(before).not.toBe("");
     const targets = [f, path.join(home, "usage-checkpoint.json")];
     const snap = snapshotTamper(targets, { dataHome: home });
     fs.writeFileSync(f, "");
@@ -188,7 +190,8 @@ describe("m-a: torn lines and corrupt lines", () => {
     const dir = tmp("vs-li-torn-");
     const f = path.join(dir, "usage-ledger.jsonl");
     fs.writeFileSync(f, `${JSON.stringify(entry("2026-10-02T00:00:00Z", 1))}\n{"ts":2,"wh`);
-    const ledger = new UsageLedger(f);
+    // Clock pinned to the fixture month (the ledger prunes older months by its own clock).
+    const ledger = new UsageLedger(f, { now: () => Date.parse("2026-10-09T00:00:00Z") });
     ledger.append(entry("2026-10-03T00:00:00Z", 2));
     expect(fs.readFileSync(f, "utf8")).toBe(`${JSON.stringify(entry("2026-10-02T00:00:00Z", 1))}\n{"ts":2,"wh\n${JSON.stringify(entry("2026-10-03T00:00:00Z", 2))}\n`);
     const fresh = new UsageLedger(f);

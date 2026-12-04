@@ -248,7 +248,9 @@ describe("bounded ledger reads (self-review, review M2)", () => {
     const f = path.join(dir, "usage-ledger.jsonl");
     fs.writeFileSync(f, JSON.stringify(entry("2026-10-02T00:00:00Z", 2)) + "\n");
     const config = ConfigSchema.parse({ modelPrices: { "mock-small": PRICE }, budget: { mode: "block", monthlyUsd: 100 }, timezone: "UTC" });
-    const ledger = new UsageLedger(f);
+    // The ledger drops months older than last month by its own clock, so it is
+    // pinned to the fixture month: on the real clock this test broke two months later.
+    const ledger = new UsageLedger(f, { now: () => Date.parse("2026-10-09T00:00:00Z") });
     const b = createBudget({ config, ledger, now: () => new Date("2026-10-09T00:00:00Z") });
     expect(b.status().spentUsd).toBe(2);
     expect(b.status().spentUsd).toBe(2);
@@ -264,7 +266,7 @@ describe("bounded ledger reads (self-review, review M2)", () => {
     // Past the cap the spend is unknown: a blocking budget refuses.
     const big = path.join(dir, "big.jsonl");
     fs.writeFileSync(big, JSON.stringify(entry("2026-10-02T00:00:00Z", 1)) + "\n");
-    const capped = createBudget({ config, ledger: new UsageLedger(big, { maxBytes: 10 }), now: () => new Date("2026-10-09T00:00:00Z") });
+    const capped = createBudget({ config, ledger: new UsageLedger(big, { maxBytes: 10, now: () => Date.parse("2026-10-09T00:00:00Z") }), now: () => new Date("2026-10-09T00:00:00Z") });
     expect(capped.status().state).toBe("unknown");
     expect(capped.gate({ what: "chat", model: "mock-small" }).blocked).toBe(true);
   });

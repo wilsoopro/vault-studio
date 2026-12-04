@@ -76,6 +76,9 @@ beforeEach(() => {
   state = undefined;
 });
 
+// An absolute program path in the shape this operating system accepts.
+const OWN_PROGRAM = process.platform === "win32" ? "C:\\tools\\claude.exe" : "/opt/tools/claude";
+
 const post = (route: string, body: unknown) =>
   fetch(`${base}/api/cli/${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -91,7 +94,7 @@ describe("the shared web/server facts agree", () => {
     expect(accountRequest("claude", { label: "-bad" }, home, dataHome)).toMatchObject({ ok: false, status: 400 });
     expect(accountRequest("claude", { label: "a".repeat(33) }, home, dataHome)).toMatchObject({ ok: false, status: 400 });
     expect(accountRequest("claude", { label: "x", binaryPath: "sh" }, home, dataHome)).toMatchObject({ ok: false, status: 400, error: expect.stringContaining("cannot be used") });
-    expect(accountRequest("claude", { label: "x", binaryPath: "C:\\tools\\claude.exe" }, home, dataHome)).toMatchObject({ ok: true, binaryPath: "C:\\tools\\claude.exe" });
+    expect(accountRequest("claude", { label: "x", binaryPath: OWN_PROGRAM }, home, dataHome)).toMatchObject({ ok: true, binaryPath: OWN_PROGRAM });
     expect(accountRequest("kiro", { label: "x" }, home, dataHome)).toMatchObject({ ok: false, status: 400, error: expect.stringContaining("no config-folder setting") });
     expect(accountRequest("antigravity", { label: "x" }, home, dataHome)).toMatchObject({ ok: false, status: 400 });
     // A home that IS the data home would put the folder inside it: refused.

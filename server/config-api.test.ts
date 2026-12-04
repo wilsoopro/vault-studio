@@ -322,6 +322,8 @@ describe("config + providers API", () => {
   it("two accounts for one CLI: a cli entry's binaryPath / configDir are checked, saved, echoed and droppable", async () => {
     const { base, token, home } = await startApp({ providers: { mock: { type: "mock" } }, defaultProvider: "mock" }, { cliBaseEnv: { PATH: os.tmpdir() } });
     const ownDir = path.resolve(os.tmpdir(), "vs-cfgapi-own", ".claude-personal");
+    // An absolute program path in the shape this operating system accepts.
+    const ownProgram = process.platform === "win32" ? "C:\\tools\\claude-personal\\claude.exe" : "/opt/tools/claude-personal/claude";
     const post = (providers: Record<string, unknown>) => fetch(`${base}/api/config`, auth(token, { providers: { mock: { type: "mock" }, ...providers }, defaultProvider: "mock" }));
 
     // Refused: a relative folder, a folder inside the data home, a CLI without a config variable, a shell as the program.
@@ -333,15 +335,15 @@ describe("config + providers API", () => {
 
     // Accepted: saved to config.json (trimmed) and echoed by GET /api/config; a non-cli entry drops the fields.
     const ok = await post({
-      cp: { type: "cli", cli: "claude", configDir: `  ${ownDir}  `, binaryPath: " C:\\tools\\claude-personal\\claude.exe " },
+      cp: { type: "cli", cli: "claude", configDir: `  ${ownDir}  `, binaryPath: ` ${ownProgram} ` },
       bed: { type: "bedrock", region: "us-east-1", configDir: ownDir },
     });
     expect(ok.status).toBe(200);
     const saved = JSON.parse(fs.readFileSync(studioPaths(home).configJson, "utf8")) as { providers: Record<string, Record<string, unknown>> };
-    expect(saved.providers.cp).toEqual({ type: "cli", cli: "claude", configDir: ownDir, binaryPath: "C:\\tools\\claude-personal\\claude.exe" });
+    expect(saved.providers.cp).toEqual({ type: "cli", cli: "claude", configDir: ownDir, binaryPath: ownProgram });
     expect(saved.providers.bed).toEqual({ type: "bedrock", region: "us-east-1" });
     const pub = (await (await fetch(`${base}/api/config`, auth(token))).json()) as { providers: Record<string, Record<string, unknown>> };
-    expect(pub.providers.cp).toMatchObject({ configDir: ownDir, binaryPath: "C:\\tools\\claude-personal\\claude.exe" });
+    expect(pub.providers.cp).toMatchObject({ configDir: ownDir, binaryPath: ownProgram });
 
     // Blank = not set: both fields are removed again.
     expect((await post({ cp: { type: "cli", cli: "claude", configDir: "", binaryPath: "   " } })).status).toBe(200);
