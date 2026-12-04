@@ -73,6 +73,20 @@ describe("chat control boundary", () => {
     expect((await post("/communications/send", { text: "never send" })).status).toBe(404);
     expect(providerCalls).toBe(0);
   });
+  it("serves the optional email outbox behind authentication, and it is off until a send tool is saved", async () => {
+    const auth = { headers: { "x-vault-token": ctx.token } };
+    expect((await fetch(base + "/api/communications/outbox")).status).toBe(401);
+    expect((await fetch(base + "/api/communications/sends")).status).toBe(401);
+    expect((await fetch(base + "/api/communications/outbox", auth)).status).toBe(200);
+    const sends = await fetch(base + "/api/communications/sends", auth);
+    expect(sends.status).toBe(200);
+    expect(await sends.json()).toEqual({ pending: [] });
+    const ask = await post("/communications/drafts/0123456789abcdef/send", { to: "someone@example.com" });
+    expect(ask.status).toBe(400);
+    expect(((await ask.json()) as { error: string }).error).toMatch(/no send tool is set/);
+    expect(providerCalls).toBe(0);
+  });
+
 
   it("cancels the actual provider run, rejects concurrent sends and permits a later send", async () => {
     const session = ctx.sessions.create().id;

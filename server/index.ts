@@ -2693,6 +2693,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
   calendar.registerApiRoutes(api);
   calendarHub.registerApiRoutes(api);
   communications.registerApiRoutes(api);
+  // The optional email outbox (off until a send tool is saved; one human approval per message).
+  outbox.registerApiRoutes(api);
   // Wave 5 (#14): the Memory view over <home>/memory.db (shared with the `memory` tool).
   registerMemoryRoutes(api, { store: memoryStore, log });
   // Overhaul W2-D: the Files view (inside workspaceRoots only, through
