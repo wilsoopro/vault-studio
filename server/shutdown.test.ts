@@ -4,16 +4,16 @@
  * installShutdownHandlers is driven with a fake process (signal registry +
  * exit spy) and a fake server, so no real signal is sent to the test runner.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { installShutdownHandlers, type ShutdownProcess } from "./index.js";
 
 function fakes() {
   const handlers = new Map<string, () => void>();
-  const proc: ShutdownProcess & { exit: ReturnType<typeof vi.fn> } = {
+  const proc: ShutdownProcess & { exit: Mock<(code: number) => void> } = {
     on: (signal, handler) => {
       handlers.set(signal, handler);
     },
-    exit: vi.fn(),
+    exit: vi.fn<(code: number) => void>(),
   };
   let closeCb: (() => void) | undefined;
   const server = {
