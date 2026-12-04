@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const scanner = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "leak-scan.mjs");
 
-function runScan(root: string) {
-  return spawnSync(process.execPath, [scanner, root], { encoding: "utf8" });
+function runScan(root: string, env: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [scanner, root], { encoding: "utf8", env: { ...process.env, ...env } });
 }
 
 // Probe strings are assembled from parts at runtime so THIS source file never
@@ -172,5 +172,24 @@ describe("no test reads the live data home", () => {
   it("would catch the pattern it guards against", () => {
     const line = `const liveHome = path.join(os.homedir(), "${DATA_HOME}");`;
     expect(/homedir\(\)/.test(line) && line.includes(DATA_HOME) && !/\bexpect\(/.test(line)).toBe(true);
+  });
+  // Regression: the first public build failed because the hosted build
+  // machine's login is an everyday word used throughout the code and docs.
+  describe("current user login rule", () => {
+    const CI_LOGIN = "run" + "ner";
+    it("does not ban a shared build-machine login or its home folder", () => {
+      fs.writeFileSync(path.join(dir, "ok.md"), `The build ${CI_LOGIN} starts in /home/${CI_LOGIN}/work.\n`);
+      const r = runScan(dir, { LEAK_SCAN_LOGIN: CI_LOGIN, LEAK_SCAN_HOME: `/home/${CI_LOGIN}` });
+      expect(r.stderr).toBe("");
+      expect(r.status).toBe(0);
+    });
+
+    it("still bans a personal login and that person's home folder", () => {
+      fs.writeFileSync(path.join(dir, "bad.md"), "written by zqpersonx\nsaved in /home/zqpersonx/notes\n");
+      const r = runScan(dir, { LEAK_SCAN_LOGIN: "zqpersonx", LEAK_SCAN_HOME: "/home/zqpersonx" });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("current user login");
+      expect(r.stderr).toContain("home path");
+    });
   });
 });

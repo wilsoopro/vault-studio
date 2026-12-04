@@ -1,0 +1,7 @@
+# Keep every text file LF in the working tree on every OS. The catalogue manifest
+# stores a sha256 per file, so a Windows checkout that rewrites line endings made
+# the bundled guides fail their integrity check ("changed since the manifest").
+* text=auto eol=lf
+# Windows command scripts must stay CRLF to run reliably under cmd.exe.
+*.cmd text eol=crlf
+*.bat text eol=crlf

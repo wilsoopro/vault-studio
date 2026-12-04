@@ -28,6 +28,13 @@ const SCAN_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"
 // Extensionless files worth scanning (license/notice/etc.).
 const SCAN_NAMES = new Set(["LICENSE", "NOTICE", ".gitignore"]);
 
+// Shared, non-personal account names used by hosted build machines, containers
+// and default OS images. Lower-case; compared case-insensitively.
+const GENERIC_LOGINS = new Set([
+  "runner", "runneradmin", "root", "node", "ubuntu", "user", "admin", "administrator",
+  "build", "builder", "circleci", "vsts", "jenkins", "gitlab-runner", "codespace", "vscode", "docker",
+]);
+
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -53,12 +60,18 @@ function buildRules() {
   ];
 
   // Current user's login (derived, not hardcoded) and their home dir.
-  const user = os.userInfo().username;
-  if (user && user.length >= 3) {
+  // A shared service login (a CI build machine's "runner", a container's
+  // "root"/"node") is an ordinary English word, not a person: banning it made
+  // the scan fail on every hosted build while passing on every laptop. Those
+  // logins, and the home folders named after them, are not personal data.
+  // LEAK_SCAN_LOGIN / LEAK_SCAN_HOME override the derived values (test suite).
+  const user = process.env.LEAK_SCAN_LOGIN ?? os.userInfo().username;
+  const personal = Boolean(user) && user.length >= 3 && !GENERIC_LOGINS.has(user.toLowerCase());
+  if (personal) {
     rules.push({ label: "current user login", re: new RegExp(`\\b${escapeRegex(user)}\\b`) });
   }
-  const home = os.homedir();
-  if (home && home.startsWith("/")) {
+  const home = process.env.LEAK_SCAN_HOME ?? os.homedir();
+  if (personal && home && home.startsWith("/")) {
     rules.push({ label: "home path", re: new RegExp(escapeRegex(home) + "\\b") });
   }
   return rules;
