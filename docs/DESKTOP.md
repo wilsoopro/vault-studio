@@ -1,6 +1,6 @@
 # Daily desktop launcher (Windows)
 
-Double-click `START-DESKTOP.cmd` (or run `node scripts/start-desktop.mjs`). It starts Vault Studio on a free `127.0.0.1` port and opens an installed Microsoft Edge (else Chrome) app window. Nothing is downloaded, and nothing is registered for startup or as a service. There is no desktop shortcut; create one yourself if you want it.
+Double-click `START-DESKTOP.cmd` (or run `node scripts/start-desktop.mjs`). It starts Vault Studio on a free `127.0.0.1` port and opens an installed Microsoft Edge (else Chrome) app window. Nothing is downloaded, and nothing is registered for startup or as a service. There is no desktop shortcut; create one yourself if you want it. Starting it a second time while it is already running stops with "Vault Studio is already running (port N)" instead of opening a second copy on another port.
 
 Prerequisites: Node 22+, `npm ci` and `npm run build` already done (the launcher never installs anything).
 

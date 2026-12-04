@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
-import { buildDesktopConfig, desktopCliBaseEnv, desktopRequestAllowed, realResolve, resolveDesktopDataHome, startDesktop, validateDataHome, type DesktopHandle } from "./desktop.js";
+import { buildDesktopConfig, desktopCliBaseEnv, desktopRequestAllowed, realResolve, resolveDesktopDataHome, runningDesktop, startDesktop, validateDataHome, type DesktopHandle } from "./desktop.js";
 import { browserArgv, findBrowser } from "./desktop-browser.js";
 import { cliEnv } from "./providers/cli/spawn.js";
 
@@ -220,5 +220,34 @@ describe("desktop server boot", () => {
     const token = fs.readFileSync(path.join(data, "token"), "utf8");
     h = await startDesktop({ dataHome: data });
     expect(fs.readFileSync(path.join(data, "token"), "utf8")).toBe(token);
+  }, 30_000);
+
+  it("refuses a second launch on a data home another live launcher owns, and ignores a stale lock", async () => {
+    dir = testDir();
+    const data = path.join(dir, "data");
+    h = await startDesktop({ dataHome: data });
+    const lockFile = path.join(data, "desktop.lock");
+    expect(JSON.parse(fs.readFileSync(lockFile, "utf8"))).toEqual({ pid: process.pid, port: h.port });
+    // Our own lock never blocks us (a restart inside one process).
+    expect(await runningDesktop(data)).toBeUndefined();
+
+    // Another live process (the test runner's parent) holding the same port.
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.ppid, port: h.port }));
+    const lastPort = fs.readFileSync(path.join(data, "last-port"), "utf8");
+    await expect(startDesktop({ dataHome: data })).rejects.toThrow(/already running \(port \d+\)/);
+    expect(fs.readFileSync(path.join(data, "last-port"), "utf8")).toBe(lastPort);
+
+    // Stale: the process is alive but nothing answers on the port.
+    const port = h.port;
+    await h.stop(); h = undefined;
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.ppid, port }));
+    expect(await runningDesktop(data)).toBeUndefined();
+    // Stale: no such process, bad shapes.
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: 2 ** 30, port }));
+    expect(await runningDesktop(data)).toBeUndefined();
+    fs.writeFileSync(lockFile, "not json");
+    expect(await runningDesktop(data)).toBeUndefined();
+    h = await startDesktop({ dataHome: data });
+    expect(JSON.parse(fs.readFileSync(lockFile, "utf8")).pid).toBe(process.pid);
   }, 30_000);
 });

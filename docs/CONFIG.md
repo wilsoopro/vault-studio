@@ -662,7 +662,7 @@ observed day. `POST /api/capture/candidates/:id/dismiss|restore`.
 
 ### Desktop sensor (optional, Windows)
 
-The browser sensor cannot see time spent outside the browser. `GET
+The browser sensor cannot see time spent outside the browser. `POST
 /api/capture/desktop-sensor` (UI token; the **Download desktop sensor** button
 in the CI Engine view) returns `vault-desktop-sensor.py` with its own capture
 secret and the loopback ingest address filled in. It needs Python 3 and
@@ -1537,6 +1537,10 @@ command from your list, a short plan of them, a one-line answer, or "none".
 - Each call is metered as `jarvis-assist` and obeys the usage budget.
 - Agent CLI providers are never used for this. `jarvis.aiAssist: false`
   turns it off.
+- The kill switch does not stop it. Like a chat message, it only runs when
+  you ask, and the model gets no tools; the kill switch is for unattended
+  work (automations, builds). The same goes for **What does this mean?** on a
+  recorder candidate.
 
 `what should I automate` (the `recorder` built-in) reads the recorder's top
 candidates aloud; `open recorder` opens the CI Engine view.

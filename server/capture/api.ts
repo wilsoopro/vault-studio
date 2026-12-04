@@ -13,7 +13,7 @@
  *   POST   /api/capture/candidates/:id/explain  plain words for one candidate: {summary, idea, build, ai}.
  *                                         Rules by default; with a plain API model configured, the
  *                                         model rewrites it (no tools, the steps fenced as untrusted)
- *   GET    /api/capture/desktop-sensor    the desktop sensor script (a download) carrying this server's
+ *   POST   /api/capture/desktop-sensor    the desktop sensor script (a download) carrying this server's
  *                                         loopback ingest address and a NEW capture secret
  *   POST   /api/capture/candidates/:id/dismiss | /restore
  *   POST   /api/capture/candidates/:id/live     {at?}  mark it live (the start of the before/after check)
@@ -502,7 +502,9 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     // The desktop sensor, with this server's loopback ingest address and a
     // NEW capture secret filled in (the same idea as the served userscript).
     // Token-gated like every route here; the secret is shown this once.
-    api.get("/capture/desktop-sensor", (_req, res) => {
+    // POST, not GET: every call adds a capture install, so a link, a prefetch
+    // or a reload must never trigger it.
+    api.post("/capture/desktop-sensor", (_req, res) => {
       let raw: string;
       try {
         raw = fs.readFileSync(DESKTOP_SENSOR_FILE, "utf8");

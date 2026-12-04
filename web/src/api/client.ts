@@ -675,7 +675,7 @@ export const api = {
     req<{ summary: string; idea: string; build: "userscript" | "desktop-script" | "shortcut" | "none"; ai: boolean }>(`/api/capture/candidates/${encodeURIComponent(id)}/explain`, { method: "POST", body: "{}" }),
   /** The desktop sensor script as text; every call mints a NEW capture secret for that copy. */
   async desktopSensor(): Promise<string> {
-    const res = await fetch("/api/capture/desktop-sensor", { credentials: "include" });
+    const res = await fetch("/api/capture/desktop-sensor", { method: "POST", credentials: "include" });
     if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
     return res.text();
   },

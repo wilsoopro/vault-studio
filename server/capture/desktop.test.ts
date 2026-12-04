@@ -177,7 +177,7 @@ describe("over HTTP", () => {
 
   it("the desktop sensor download carries a working secret and a loopback address, and its events are stored as buckets", async () => {
     h = await startHarness("vs-desktop-sensor-", { config: { capture: { enabled: true } } });
-    const res = await fetch(`${h.base}/api/capture/desktop-sensor`, { headers: { "x-vault-token": h.token } });
+    const res = await fetch(`${h.base}/api/capture/desktop-sensor`, { method: "POST", headers: { "x-vault-token": h.token } });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toContain("vault-desktop-sensor.py");
     const text = await res.text();
@@ -187,7 +187,9 @@ describe("over HTTP", () => {
     const secret = /^CAPTURE_SECRET = "([^"]+)"$/m.exec(text)![1]!;
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/capture\/events$/);
     // Without the UI token the download is refused (it mints a credential).
-    expect((await fetch(`${h.base}/api/capture/desktop-sensor`)).status).toBe(401);
+    expect((await fetch(`${h.base}/api/capture/desktop-sensor`, { method: "POST" })).status).toBe(401);
+    // A plain GET (a link, a prefetch) never mints one.
+    expect((await fetch(`${h.base}/api/capture/desktop-sensor`, { headers: { "x-vault-token": h.token } })).status).not.toBe(200);
     // The minted secret is a real capture install: post what the sensor posts.
     const now = Date.now();
     const post = await fetch(`${h.base}/api/capture/events`, {

@@ -53,12 +53,12 @@ test.describe("recorder on the hub, explained", () => {
     await expect(why).toContainText("userscript");
 
     // The desktop sensor download is the user's own file: a secret, a loopback address, no placeholder left.
-    const sensor = await request.get(`${server.baseURL}/api/capture/desktop-sensor`, { headers });
+    const sensor = await request.post(`${server.baseURL}/api/capture/desktop-sensor`, { headers });
     expect(sensor.status()).toBe(200);
     const text = await sensor.text();
     expect(text).toContain("http://127.0.0.1:");
     expect(text).not.toContain("__VS_CAPTURE_SECRET__");
-    expect((await request.get(`${server.baseURL}/api/capture/desktop-sensor`)).status()).toBe(401);
+    expect((await request.post(`${server.baseURL}/api/capture/desktop-sensor`)).status()).toBe(401);
 
     // Back on the hub the card now reports what the recorder found.
     await page.goto(appUrl(server, "intro=skip&view=command-centre"));

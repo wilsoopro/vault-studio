@@ -14,6 +14,7 @@
 import crypto from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,6 +177,12 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
   }
   const paths = studioPaths(dataHome);
 
+  // A second launch on the same data home would take a different port (the
+  // remembered one is busy), overwrite last-port and leave the recorder's
+  // sensors posting to an address nobody answers. Refuse instead.
+  const live = await runningDesktop(dataHome);
+  if (live) throw new Error(`Vault Studio is already running (port ${live.port}). Use the window that is already open, or close its launcher window first.`);
+
   let existing: unknown;
   try { existing = JSON.parse(fs.readFileSync(paths.configJson, "utf8")); } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`Cannot read ${paths.configJson}: ${(err as Error).message}`);
@@ -249,6 +256,8 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
   if (opts.port === undefined) {
     try { fs.writeFileSync(lastPortFile, String(port)); } catch { /* best effort */ }
   }
+  const lockFile = path.join(dataHome, DESKTOP_LOCK);
+  try { fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, port })); } catch { /* best effort */ }
   const host = `${LOOPBACK}:${port}`;
   origins.add(`http://${host}`);
   config.port = port;
@@ -259,6 +268,10 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
     const closed = new Promise<void>((r) => server.close(() => r()));
     server.closeAllConnections();
     try {
+      const mine = JSON.parse(fs.readFileSync(lockFile, "utf8")) as { pid?: unknown; port?: unknown };
+      if (mine.pid === process.pid && mine.port === port) fs.rmSync(lockFile, { force: true });
+    } catch { /* already gone */ }
+    try {
       ctx.scheduler.stop(); ctx.briefKeeper.stop(); ctx.evolveScheduler.stop(); ctx.sessionLifecycle.stop();
       ctx.builds.runner.cancelActive("the desktop app is shutting down");
       await ctx.builds.runner.whenIdle(3000);
@@ -268,6 +281,32 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
     } finally { await closed; }
   })());
   return { host, port, dataHome, workspace, get nonce() { return nonce; }, stop } as DesktopHandle;
+}
+
+const DESKTOP_LOCK = "desktop.lock";
+
+/**
+ * The launcher that already owns this data home, if any: its lock names another
+ * process that is alive and whose port answers. A stale lock (crash, reboot,
+ * reused pid with the port closed) is ignored.
+ */
+export async function runningDesktop(dataHome: string, selfPid: number = process.pid): Promise<{ pid: number; port: number } | undefined> {
+  let lock: { pid?: unknown; port?: unknown };
+  try { lock = JSON.parse(fs.readFileSync(path.join(dataHome, DESKTOP_LOCK), "utf8")) as typeof lock; } catch { return undefined; }
+  const pid = Number(lock.pid), port = Number(lock.port);
+  if (!Number.isInteger(pid) || pid <= 0 || pid === selfPid) return undefined;
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return undefined;
+  try { process.kill(pid, 0); } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EPERM") return undefined;
+  }
+  const answers = await new Promise<boolean>((resolve) => {
+    const s = net.connect({ host: LOOPBACK, port });
+    const done = (v: boolean): void => { s.destroy(); resolve(v); };
+    s.setTimeout(1500, () => done(false));
+    s.once("connect", () => done(true));
+    s.once("error", () => done(false));
+  });
+  return answers ? { pid, port } : undefined;
 }
 
 /** The port saved by the previous launch, or undefined (missing, unreadable or out of range). */
