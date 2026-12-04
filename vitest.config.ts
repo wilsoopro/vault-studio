@@ -23,7 +23,9 @@ export default defineConfig({
     // Vitest stubs every CSS import to "" unless it is listed here; the theme
     // contrast test reads the real stylesheet via `styles.css?raw`.
     css: { include: [/styles\.css/] },
-    include: ["server/**/*.test.ts", "shared/**/*.test.ts", "web/src/**/*.test.ts", "web/src/**/*.test.tsx"],
+    // server/**/*.test.mjs covers the optional built-in Money app (server/money/test),
+    // which is plain JavaScript like the rest of server/money.
+    include: ["server/**/*.test.ts", "server/**/*.test.mjs", "shared/**/*.test.ts", "web/src/**/*.test.ts", "web/src/**/*.test.tsx"],
     // Vitest and Playwright must never collect each other's files: vitest owns
     // *.test.ts under server/ + shared/, Playwright owns e2e/*.spec.ts. The
     // include list above already scopes vitest, but exclude e2e/ explicitly so

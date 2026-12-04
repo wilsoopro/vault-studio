@@ -118,6 +118,7 @@ import { createInboxSetup } from "./inbox-setup.js";
 import { createJarvis } from "./jarvis.js";
 import { createSlacker } from "./slacker.js";
 import { createSiteDecoderTool } from "./tools/builtins/site-decoder.js";
+import { createBuiltinMoney } from "./money/builtin.js";
 import { createCliRun } from "./cli-run.js";
 import { createSetup } from "./setup.js";
 
@@ -569,9 +570,9 @@ function applyConfigInPlace(target: Config, next: Config): void {
  * Wave 2 adds the Morning brief and Vault Brain settings; wave 3 capture and Insights;
  * wave 4 the sync repos; wave 5 the work schedule and the calendar MCP;
  * wave 6 the Health probes and the CLI panel; wave 7 the digests; overhaul W3-H
- * the session retention.
+ * the session retention; the optional-apps switches (apps.money).
  */
-const HOME_KEYS = ["displayName", "timezone", "vault", "intro", "brief", "brain", "capture", "retention", "insights", "sync", "schedule", "calendar", "health", "cliPanel", "digests"] as const;
+const HOME_KEYS = ["displayName", "timezone", "vault", "intro", "brief", "brain", "capture", "retention", "apps", "insights", "sync", "schedule", "calendar", "health", "cliPanel", "digests"] as const;
 
 /** Copy every HOME_KEYS value the request body did not mention from `current` onto `next`. */
 function keepOmittedHomeKeys(body: unknown, next: Config, current: Config): void {
@@ -582,6 +583,7 @@ function keepOmittedHomeKeys(body: unknown, next: Config, current: Config): void
     else if (k === "brain") next.brain = current.brain;
     else if (k === "capture") next.capture = current.capture;
     else if (k === "retention") next.retention = current.retention;
+    else if (k === "apps") next.apps = current.apps;
     else if (k === "insights") next.insights = current.insights;
     else if (k === "sync") next.sync = current.sync;
     else if (k === "schedule") next.schedule = current.schedule;
@@ -697,6 +699,8 @@ function publicConfig(config: Config): Record<string, unknown> {
     capture: config.capture,
     // Overhaul W3-H: session retention (days; 0 = keep forever).
     retention: config.retention,
+    // Optional built-in apps (apps.money). Booleans only; read at start-up.
+    apps: config.apps,
     // S5: sign-in cookie lifetime in days (0 = session cookie). No secret.
     auth: config.auth,
     insights: config.insights,
@@ -909,6 +913,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // into runChat so an approve-session grant persists across a session's sends.
   const sessionTrust = new Map<string, Set<string>>();
   const plugins = new PluginRegistry();
+  // Money, the optional built-in bank and budget app (docs/MONEY.md). Excluded
+  // unless config apps.money is true (read at start-up). Registered before the
+  // home loader so an old <home>/plugins/money copy is skipped and never
+  // imported; its data stays in <home>/money.
+  const money = config.apps?.money ? createBuiltinMoney(paths.home) : undefined;
+  if (money) plugins.register(money.plugin);
   // Wave 1 (F1): plugins from <home>/plugins. Loading is async (ES module
   // import); the router looks plugins up per request, so ones that finish
   // loading after createApp returns are still served. Never rejects.
@@ -2806,6 +2816,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
       calendarHub.stop();
       evolve.scheduler.stop();
       sessionLifecycle.stop();
+      money?.stop();
       waiter.close();
       desktopApps.closeAll();
       for (const run of activeChats.values()) run.controller.abort();

@@ -17,6 +17,7 @@ invalid value fails fast with a message.
 | `port` | number | `5480` | Port to bind. `VAULT_STUDIO_PORT` overrides it. |
 | `allowRemote` | boolean | `false` | Required to bind a non-loopback host. |
 | `workspaceRoots` | string[] | `["."]` | Directories the file tools + shell are confined to. Edit them in Settings → Folders; they apply without a restart (see [Folders](#folders)). Even inside a root, agent tools never open credential folders, the data home's guarded files or dot entries directly under your home (see [Signing in](#signing-in) → *What agent tools can read*). |
+| `apps.money` | boolean | `false` | Install the optional built-in Money app (bank and budget dashboard, see [MONEY.md](MONEY.md)). `false` excludes it: no rail entry, Home card, panel or `/api/plugins/money` routes, and `<home>/money` is never touched. Read at start-up; restart after changing it. Turning it off later keeps your Money vault on disk. |
 | `auth.cookieDays` | number | `30` | How long the browser keeps the sign-in cookie, in days (0–400; **0 = a session cookie**, gone when the browser closes). Applies to sign-ins after the change (see [Signing in](#signing-in)). |
 | `yolo.durations` | number[] | `[15, 30, 60]` | YOLO duration options, in minutes. |
 | `yolo.defaultDuration` | number | `30` | Default YOLO duration, in minutes. |

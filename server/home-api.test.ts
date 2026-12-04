@@ -116,6 +116,15 @@ describe("POST /api/config: vault.root", () => {
     expect(await currentConfig(r)).toMatchObject({ vault: null, displayName: null, timezone: "Asia/Singapore" });
   });
 
+  it("a save that omits apps keeps apps.money on, in memory and in config.json", async () => {
+    const r = await start({ apps: { money: true } });
+    const { apps: _a, ...withoutApps } = await currentConfig(r);
+    expect((await post(r, "/api/config", withoutApps)).status).toBe(200);
+    expect(await currentConfig(r)).toMatchObject({ apps: { money: true } });
+    const onDisk = JSON.parse(fs.readFileSync(path.join(r.home, "config.json"), "utf8")) as { apps?: { money?: boolean } };
+    expect(onDisk.apps?.money).toBe(true);
+  });
+
   it("refuses (400) a vault.root outside workspaceRoots and writes nothing", async () => {
     const r = await start();
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "vs-home-outside-"));
@@ -265,6 +274,39 @@ describe("data-home plugins through createApp", () => {
     expect(catalogue.status).toBe(200);
     expect(await catalogue.json()).toEqual({ plugins: [] });
     expect((await get(r, "/api/plugins/example/panel")).status).toBe(404);
+  });
+
+  it("Money is excluded by default: no route, no data folder", async () => {
+    const r = await start();
+    expect((await get(r, "/api/plugins/money/summary")).status).toBe(404);
+    expect(fs.existsSync(path.join(r.home, "money"))).toBe(false);
+  });
+
+  it("apps.money: true lists only the built-in Money app", async () => {
+    const r = await start({ apps: { money: true } });
+    const catalogue = await get(r, "/api/plugins");
+    expect(catalogue.status).toBe(200);
+    expect(await catalogue.json()).toEqual({
+      plugins: [{ id: "money", title: "Money", hasPanel: true, source: "builtin", hasSummary: true, nav: { section: "Apps", icon: "Bank", order: 5 } }],
+    });
+    const summary = await get(r, "/api/plugins/money/summary");
+    expect(summary.status).toBe(200);
+    expect(((await summary.json()) as { headline: string }).headline).toBe("Not set up");
+  });
+
+  it("with apps.money on, an old data-home money copy is never imported", async () => {
+    const r = await start({ apps: { money: true } }, (home) => {
+      fs.mkdirSync(path.join(home, "plugins", "money"), { recursive: true });
+      // Importing this module would leave imported.txt next to it.
+      fs.writeFileSync(
+        path.join(home, "plugins", "money", "plugin.mjs"),
+        `import fs from "node:fs"; fs.writeFileSync(new URL("./imported.txt", import.meta.url), "x"); export default { title: "Old Money" };`,
+      );
+    });
+    const cat = (await (await get(r, "/api/plugins")).json()) as { plugins: { id: string; title: string; source: string }[] };
+    expect(cat.plugins.find((p) => p.id === "money")).toMatchObject({ source: "builtin", title: "Money" });
+    expect(fs.existsSync(path.join(r.home, "plugins", "money", "imported.txt"))).toBe(false);
+    expect(r.logs.some((l) => l.includes("plugin rejected: money"))).toBe(true);
   });
 
   it("lists hello, serves /data, skips a symlinked evil plugin and logs 'plugin rejected'", async () => {

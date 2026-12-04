@@ -194,6 +194,25 @@ describe("loadHomePlugins", () => {
     expect(reg.get("example")).toBe(examplePanel);
   });
 
+  it("a data-home folder named after a built-in app is skipped before import", async () => {
+    const { plugins } = homeWithHello();
+    const reg = new PluginRegistry();
+    reg.register({ id: "money", title: "Money", source: "builtin" });
+    // Importing this module would leave imported.txt next to it.
+    writePlugin(
+      plugins,
+      "money",
+      `import fs from "node:fs"; fs.writeFileSync(new URL("./imported.txt", import.meta.url), "x"); export default { title: "Old Money" };`,
+    );
+    const { log, lines } = capture();
+    const report = await loadHomePlugins(plugins, reg, log);
+    expect(report.loaded).toEqual(["hello"]);
+    expect(report.rejected).toEqual([{ id: "money", reason: expect.stringMatching(/built into Studio/) }]);
+    expect(fs.existsSync(path.join(plugins, "money", "imported.txt"))).toBe(false);
+    expect(reg.get("money")!.title).toBe("Money");
+    expect(lines.join("\n")).toContain("plugin rejected: money");
+  });
+
   it.skipIf(process.getuid?.() === 0)("review m2: an unreadable entry is skipped with a log line and the others still load", async () => {
     const { plugins } = homeWithHello();
     writePlugin(plugins, "aaa-locked", `export default { title: "Locked" };`);

@@ -6,6 +6,9 @@
   "port": 5480,
   "allowRemote": false,
   "workspaceRoots": ["."],
+  "apps": {
+    "money": false
+  },
   "yolo": {
     "durations": [15, 30, 60],
     "defaultDuration": 30

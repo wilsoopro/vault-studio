@@ -16,7 +16,8 @@
  *  S4 the realpath of plugin.mjs must be inside the realpath of the plugins
  *     dir (belt and braces against a symlinked ancestor or a race).
  *  S5 a module that declares an id must declare its own folder's id, and an
- *     id already taken (e.g. the builtin "example") is refused.
+ *     id already taken (a built-in such as money) is refused before the
+ *     file is imported.
  * A plugin is TRUSTED code once loaded: it runs in this process with the
  * server's privileges (it can import anything). These checks decide WHICH
  * file is loaded; they are not a sandbox for server code. Panels, the part
@@ -125,6 +126,12 @@ export async function loadHomePlugins(
     // S2
     if (!PLUGIN_ID_RE.test(name)) {
       reject(name, "not a plain plugin id (lower-case letters, digits and dashes only)");
+      continue;
+    }
+    // S5: a taken id is refused before plugin.mjs is imported, so an old
+    // data-home copy of a built-in (money) never runs any of its code.
+    if (registry.get(name)) {
+      reject(name, "an app with this id is built into Studio, so this data-home copy is not loaded");
       continue;
     }
     const entryDir = path.join(pluginsDir, name);
