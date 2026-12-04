@@ -61,6 +61,11 @@ provider login or inference was verified in this audit.
   in every mode, YOLO included.
 - **Inbox:** a Home card with today's follow-ups (email, Slack, tasks) from your
   daily note and the Morning brief, with filter chips, dismiss and undo.
+- **Email drafts and sending:** Inbox → Messages reads your mail through your own
+  mail server (Settings → MCP), lets you write a draft, and can send it through
+  that server's send tool. Sending is off until you set the tool, and each
+  message goes only after you approve its own card. Nothing is sent
+  automatically.
 - **Inbox set up:** Inbox → Set up makes a small notes vault and schedules the
   Daily brief, one click per step. Mail, calendar and Slack are added in
   Settings → MCP and chosen in Settings → Home. See

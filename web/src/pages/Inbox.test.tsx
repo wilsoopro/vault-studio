@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { CommItem, CommSourceStatus, TriagePreview } from "@shared/communications";
+import type { CommDraft, CommItem, CommPendingSend, CommSourceStatus, TriagePreview } from "@shared/communications";
 import { TRANSPORT_NOTICE } from "@shared/communications";
-import { ItemRow, PreviewSummary, SetupHelp, SourceEditorRow, SourceList, TransportNotice, parseArgsText, newSource, latestOnly, emptyReadView, readViewReducer, canRead } from "./Inbox";
+import { CommSendCard, DraftList, draftState, ItemRow, PreviewSummary, SetupHelp, SourceEditorRow, SourceList, TransportNotice, parseArgsText, newSource, latestOnly, emptyReadView, readViewReducer, canRead } from "./Inbox";
 import { JoinLink, briefPrivacyCopy } from "./Calendar";
 
 const item = (o: Partial<CommItem> = {}): CommItem => ({ id: "a".repeat(16), sourceId: "s", sourceKind: "slack", sourceLabel: "Team Slack", server: "slack", sourceRef: "1760.0001", from: "Ann", subject: "<img src=x onerror=alert(1)>", preview: "hi", suspicious: false, ...o });
@@ -31,6 +31,28 @@ describe("Inbox", () => {
     expect(html).toContain("1760.0001");
     expect(html).toContain("Write a local draft");
     expect(html).not.toMatch(/>\s*(Send|Reply|Forward|Post)\b/);
+  });
+  it("NEGATIVE CONTROL: a draft shows no send control unless a send tool is ready, and never once it is sent or waiting", () => {
+    const d = (o: Partial<CommDraft> = {}): CommDraft => ({ id: "b".repeat(16), itemId: "a".repeat(16), sourceId: "s", sourceLabel: "Work mail", subject: "Roster", text: "Confirmed.", createdAt: 1, status: "local", ...o });
+    const p: CommPendingSend = { approvalId: "ap-1", draftId: "b".repeat(16), subject: "Re: Roster", to: "ann@example.test", toolCall: { id: "ap-1", name: "mcp__mail__send_mail", args: { to: "ann@example.test", subject: "Re: Roster", body: "<b>Confirmed.</b>" } }, createdAt: 1, expiresAt: 2 };
+    const off = renderToStaticMarkup(<DraftList drafts={[d()]} onDelete={() => {}} />);
+    expect(off).not.toContain("Ask to send");
+    expect(off).toContain("local, not sent");
+    const noHandler = renderToStaticMarkup(<DraftList drafts={[d()]} canSend onDelete={() => {}} />);
+    expect(noHandler).not.toContain("Ask to send");
+    const on = renderToStaticMarkup(<DraftList drafts={[d()]} canSend onSend={() => {}} onDelete={() => {}} />);
+    expect(on).toContain("Ask to send");
+    const waiting = renderToStaticMarkup(<DraftList drafts={[d()]} pending={[p]} canSend onSend={() => {}} onDelete={() => {}} />);
+    expect(waiting).not.toContain("Ask to send");
+    expect(waiting).toContain("waiting for your approval");
+    const done = renderToStaticMarkup(<DraftList drafts={[d({ sent: { at: 2, ok: true, to: "ann@example.test", detail: "queued" } })]} canSend onSend={() => {}} onDelete={() => {}} />);
+    expect(done).not.toContain("Ask to send");
+    expect(done).toContain("sent to ann@example.test");
+    expect(draftState(d({ sent: { at: 2, ok: false, to: "ann@example.test", detail: "refused" } }), false)).toBe("send failed: refused");
+    // The card shows every argument, escaped, with both decisions.
+    const card = renderToStaticMarkup(<CommSendCard p={p} busy={false} onDecide={() => {}} />);
+    for (const w of ["Approval needed", "mcp__mail__send_mail", "ann@example.test", "Re: Roster", "&lt;b&gt;Confirmed.&lt;/b&gt;", "Approve and send", "Deny"]) expect(card).toContain(w);
+    expect(card).not.toContain("<b>Confirmed");
   });
   it("flags instruction-like text", () => {
     expect(renderToStaticMarkup(<ul><ItemRow item={item({ suspicious: true })} /></ul>)).toContain("instructions to an AI");

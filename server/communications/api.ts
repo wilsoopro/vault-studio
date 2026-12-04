@@ -12,8 +12,10 @@
  *   POST   /communications/drafts {itemId, text}   save a LOCAL draft
  *   DELETE /communications/drafts/:id        delete a local draft
  *
- * There is deliberately NO send route, no reply route and no route that
- * changes a rule or label anywhere. A draft is a local note.
+ * This file deliberately has NO send route, no reply route and no route that
+ * changes a rule or label anywhere. A draft is a local note. The only way a
+ * draft leaves this machine is the optional outbox (outbox.ts): one saved
+ * send tool, and a human approval card for every single message.
  *
  * Security decisions:
  *  - sources (communications-sources.json, written only by PUT
@@ -66,7 +68,7 @@ const MAX_REMEMBERED = 1000;
 
 export const DATA_NOTE =
   "Reading calls only the one tool you configured on that MCP server, sending it your fixed filter arguments. That server may be a remote service, so its provider sees the request; its reply is shown here. " +
-  "Nothing here is sent to a model, and nothing is sent, replied to or changed in any account.";
+  "Nothing here is sent to a model, and reading never sends, replies to or changes anything in any account. A draft is sent only if you set a send tool and approve that message yourself.";
 
 export interface CreateCommunicationsDeps {
   registry: ToolRegistry;
@@ -81,7 +83,8 @@ export interface CreateCommunicationsDeps {
 const isSource = (v: unknown): v is CommSource => CommSourceSchema.safeParse(v).success;
 const isRule = (v: unknown): v is TriageRule & { id: string } => RuleFileSchema.safeParse({ rules: [v] }).success;
 const isPreview = (v: unknown): v is TriagePreview => typeof v === "object" && v !== null && ID16.test((v as { id?: string }).id ?? "") && (v as { dryRun?: unknown }).dryRun === true;
-const isDraft = (v: unknown): v is CommDraft => typeof v === "object" && v !== null && ID16.test((v as { id?: string }).id ?? "") && (v as { status?: unknown }).status === "local";
+const isSent = (s: unknown): boolean => s === undefined || (typeof s === "object" && s !== null && typeof (s as { at?: unknown }).at === "number" && typeof (s as { ok?: unknown }).ok === "boolean" && typeof (s as { to?: unknown }).to === "string" && typeof (s as { detail?: unknown }).detail === "string");
+const isDraft = (v: unknown): v is CommDraft => typeof v === "object" && v !== null && ID16.test((v as { id?: string }).id ?? "") && (v as { status?: unknown }).status === "local" && isSent((v as { sent?: unknown }).sent);
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

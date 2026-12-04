@@ -103,6 +103,7 @@ import { ArtifactLog, createArtifacts } from "./artifacts/api.js";
 import { calendarConfigProblem, createCalendar } from "./calendar/api.js";
 import { createCalendarHub, type CalendarHub, type HubDesktopNotifier } from "./calendar-hub/api.js";
 import { createCommunications } from "./communications/api.js";
+import { createOutbox } from "./communications/outbox.js";
 import { budgetBody, createBudget, type Budget, type MeteredCall } from "./usage/budget.js";
 import { UsageCheckpoint, UsageLedger, meterProvider } from "./usage/ledger.js";
 import { zoneOf } from "./zone.js";
@@ -1416,6 +1417,20 @@ export function createApp(opts: CreateAppOptions): AppContext {
       previews: paths.communicationsPreviewsJson,
       drafts: paths.communicationsDraftsJson,
     },
+    log,
+  });
+  // The optional email outbox: a local draft goes to ONE saved send tool, and
+  // only through a human approval card on the shared waiter (POST
+  // /api/approvals/:id). See server/communications/outbox.ts.
+  const outbox = createOutbox({
+    registry,
+    serverState,
+    toolCtx: makeToolCtx(false),
+    secrets: allSecrets,
+    drafts: communications.drafts,
+    file: paths.communicationsOutboxJson,
+    approvals: waiter,
+    killSwitch: killSwitchOn,
     log,
   });
 

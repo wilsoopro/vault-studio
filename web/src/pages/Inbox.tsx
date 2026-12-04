@@ -1,8 +1,10 @@
 /**
- * web/src/pages/Inbox.tsx — the read-only communications inbox (Phase C):
- * email, Slack and Teams read through the MCP sources set in
- * config.communications. There is no send, reply or rule button anywhere:
- * triage is a local dry-run, a draft is a local note.
+ * web/src/pages/Inbox.tsx — the communications inbox (Phase C): email,
+ * Slack and Teams read through the MCP sources set in
+ * config.communications. Reading has no send, reply or rule button:
+ * triage is a local dry-run, a draft is a local note. The optional email
+ * outbox adds "Ask to send" to a draft; that only makes an approval card,
+ * and nothing goes out until the person approves that card.
  *
  * Message text came from other people: rendered as plain text only.
  *
@@ -12,7 +14,7 @@
  * every step is done, then on Today, unless this browser tab remembers one.
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { CommConnectorServer, CommDraft, CommInbox, CommItem, CommSource, CommSourceStatus, CommStatus, TriageCategory, TriagePreview, TriageRule } from "@shared/communications";
+import type { CommConnectorServer, CommDraft, CommInbox, CommItem, CommOutbox, CommOutboxStatus, CommPendingSend, CommSource, CommSourceStatus, CommStatus, TriageCategory, TriagePreview, TriageRule } from "@shared/communications";
 import { COMM_SOURCE_KINDS } from "@shared/communications";
 import type { InboxSetupView } from "@shared/inbox-setup";
 import { api } from "../api/client";
@@ -131,7 +133,7 @@ export function DraftBox({ item, onSave, onCancel, busy }: { item: CommItem; onS
   return (
     <section aria-label="Local draft" className="vs-card vs-home-card" data-testid="inbox-draft-box">
       <h3>Local draft re: {item.subject || item.preview.slice(0, 60)}</h3>
-      <p className="vs-home-dim">Saved on this machine only. Vault Studio cannot send it; copy it into your own mail or chat client.</p>
+      <p className="vs-home-dim">Saved on this machine only. It is sent only if you set a send tool (Set up sources and rules → Sending) and then approve that message yourself.</p>
       <textarea aria-label="Draft text" value={text} maxLength={4000} rows={5} onChange={(e) => setText(e.target.value)} style={{ width: "100%" }} />
       <div className="vs-cie-actions">
         <button type="button" className="vs-btn" disabled={busy || !text.trim()} data-testid="inbox-draft-save" onClick={() => onSave(text)}>Save local draft</button>
@@ -141,18 +143,124 @@ export function DraftBox({ item, onSave, onCancel, busy }: { item: CommItem; onS
   );
 }
 
-export function DraftList({ drafts, onDelete }: { drafts: CommDraft[]; onDelete: (id: string) => void }) {
+/** What a draft's status line says: never "sent" unless a send was approved and the tool reported success. */
+export function draftState(d: CommDraft, waiting: boolean): string {
+  if (waiting) return "waiting for your approval";
+  if (d.sent?.ok) return `sent to ${d.sent.to}`;
+  if (d.sent) return `send failed: ${d.sent.detail || "no detail"}`;
+  return "local, not sent";
+}
+
+/** One row of the draft list: the text, and (when a send tool is ready) a recipient box and "Ask to send". */
+export function DraftRow({ d, waiting, canSend, onDelete, onSend }: { d: CommDraft; waiting: boolean; canSend: boolean; onDelete: (id: string) => void; onSend?: ((id: string, to: string) => void) | undefined }) {
+  const [to, setTo] = useState("");
+  const sendable = canSend && onSend !== undefined && !waiting && !d.sent?.ok;
+  return (
+    <li>
+      <strong>{d.sourceLabel}</strong> · {d.subject || "(no subject)"} <span className="vs-home-dim" data-testid="inbox-draft-state">· {draftState(d, waiting)}</span>
+      <pre className="vs-cal-body">{d.text}</pre>
+      <div className="vs-cie-actions">
+        {sendable && (
+          <>
+            <input aria-label="Send to" className="vs-input" type="text" placeholder="name@example.com" value={to} maxLength={400} data-testid="inbox-draft-to" onChange={(e) => setTo(e.target.value)} />
+            <button type="button" className="vs-btn" disabled={!to.trim()} data-testid="inbox-draft-send" onClick={() => onSend(d.id, to)}>Ask to send</button>
+          </>
+        )}
+        <button type="button" className="vs-btn" disabled={waiting} onClick={() => onDelete(d.id)}>Delete draft</button>
+      </div>
+    </li>
+  );
+}
+
+export function DraftList({ drafts, onDelete, pending = [], canSend = false, onSend }: { drafts: CommDraft[]; onDelete: (id: string) => void; pending?: CommPendingSend[]; canSend?: boolean; onSend?: (id: string, to: string) => void }) {
   if (drafts.length === 0) return <p className="vs-home-dim" data-testid="inbox-no-drafts">No local drafts.</p>;
   return (
     <ul className="vs-cal-list" data-testid="inbox-drafts">
       {drafts.map((d) => (
-        <li key={d.id}>
-          <strong>{d.sourceLabel}</strong> · {d.subject || "(no subject)"} <span className="vs-home-dim">· local, not sent</span>
-          <pre className="vs-cal-body">{d.text}</pre>
-          <button type="button" className="vs-btn" onClick={() => onDelete(d.id)}>Delete draft</button>
-        </li>
+        <DraftRow key={d.id} d={d} waiting={pending.some((p) => p.draftId === d.id)} canSend={canSend} onDelete={onDelete} onSend={onSend} />
       ))}
     </ul>
+  );
+}
+
+/** One approval card for a send waiting for a human. Shows EVERY argument the tool will receive. */
+export function CommSendCard({ p, onDecide, busy }: { p: CommPendingSend; onDecide: (id: string, d: "approve" | "deny") => void; busy: boolean }) {
+  return (
+    <div className="vs-card vs-brief-send" role="group" aria-label="Send waiting for approval" data-testid="inbox-send-card">
+      <div className="vs-brief-send-head">
+        <span className="vs-chip vs-chip-warn">Approval needed</span>
+        <strong>Send “{p.subject}” to {p.to}</strong>
+        <span className="mono vs-home-dim">{p.toolCall.name}</span>
+      </div>
+      {Object.entries(p.toolCall.args).map(([k, v]) => (
+        <div key={k}>
+          <span className="vs-field-label mono">{k}</span>
+          <pre className="vs-brief-send-text">{typeof v === "string" ? v : JSON.stringify(v)}</pre>
+        </div>
+      ))}
+      <div className="vs-brief-actions">
+        <button type="button" className="vs-btn" data-testid="inbox-send-approve" disabled={busy} onClick={() => onDecide(p.approvalId, "approve")}>Approve and send</button>
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="inbox-send-deny" disabled={busy} onClick={() => onDecide(p.approvalId, "deny")}>Deny</button>
+        <span className="vs-home-dim">Expires {new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(p.expiresAt)}</span>
+      </div>
+    </div>
+  );
+}
+
+const EMPTY_OUTBOX: CommOutbox = { server: "", tool: "", toArg: "to", subjectArg: "subject", bodyArg: "body", toAsList: false };
+
+/** Setup for the optional email send: one send tool and the names of its arguments. */
+export function OutboxEditor({ onSaved }: { onSaved: () => void }) {
+  const [st, setSt] = useState<CommOutboxStatus | undefined>();
+  const [o, setO] = useState<CommOutbox>(EMPTY_OUTBOX);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | undefined>();
+  useEffect(() => {
+    let live = true;
+    api.commOutbox().then((s) => { if (live) { setSt(s); if (s.outbox) setO(s.outbox); } }).catch((e) => { if (live) setNote({ ok: false, text: msg(e) }); });
+    return () => { live = false; };
+  }, []);
+  async function save(next: CommOutbox | null): Promise<void> {
+    try {
+      const s = await api.commSaveOutbox(next);
+      setSt(s);
+      if (!s.outbox) setO(EMPTY_OUTBOX);
+      setNote({ ok: true, text: next ? "Send tool saved. Every message still needs your approval." : "Sending turned off." });
+      onSaved();
+    } catch (e) {
+      setNote({ ok: false, text: msg(e) });
+    }
+  }
+  const field = (label: string, key: "server" | "tool" | "toArg" | "subjectArg" | "bodyArg", hint: string) => (
+    <label className="vs-field">
+      <span className="vs-field-label">{label}</span>
+      <input className="vs-input" type="text" value={o[key] ?? ""} placeholder={hint} maxLength={128} data-testid={`inbox-outbox-${key}`} onChange={(e) => setO({ ...o, [key]: e.target.value })} />
+    </label>
+  );
+  const clean = (): CommOutbox => {
+    const { subjectArg, ...rest } = o;
+    return { ...rest, ...(subjectArg?.trim() ? { subjectArg: subjectArg.trim() } : {}) };
+  };
+  return (
+    <div data-testid="inbox-outbox">
+      <h3>Sending (optional)</h3>
+      <p className="vs-home-dim">
+        Off unless you set it. Name the one send tool of your mail server (Settings → MCP) and the arguments it takes. Vault Studio never sends on its own: each message waits on an approval card that shows exactly what will go, and to whom.
+      </p>
+      {field("MCP server", "server", "the server id from Settings → MCP")}
+      {field("Send tool", "tool", "for example send_mail")}
+      {field("Recipient argument", "toArg", "to")}
+      {field("Subject argument (leave empty if the tool has none)", "subjectArg", "subject")}
+      {field("Message argument", "bodyArg", "body")}
+      <label className="vs-field">
+        <input type="checkbox" checked={o.toAsList} onChange={(e) => setO({ ...o, toAsList: e.target.checked })} /> The tool takes recipients as a list
+      </label>
+      <div className="vs-cie-actions">
+        <button type="button" className="vs-btn" data-testid="inbox-outbox-save" disabled={!o.server.trim() || !o.tool.trim()} onClick={() => void save(clean())}>Save send tool</button>
+        <button type="button" className="vs-btn" data-testid="inbox-outbox-clear" disabled={!st?.outbox} onClick={() => void save(null)}>Turn sending off</button>
+      </div>
+      {st && <p className="vs-home-dim" data-testid="inbox-outbox-state">{st.ready ? "Ready: drafts show “Ask to send”." : `Not ready: ${st.problem}`}</p>}
+      {note && <div role={note.ok ? "status" : "alert"} className={note.ok ? "vs-home-dim" : "vs-brief-warn"} data-testid="inbox-outbox-note">{note.text}</div>}
+    </div>
   );
 }
 
@@ -287,6 +395,7 @@ export function SetupPanel({ onSaved }: { onSaved: () => void }) {
         <button type="button" className="vs-btn" data-testid="inbox-save-rules" onClick={() => void save(() => api.commSaveRules(rules).then(setRules), "Rules")}>Save rules</button>
       </div>
       {note && <div role={note.ok ? "status" : "alert"} className={note.ok ? "vs-home-dim" : "vs-brief-warn"} data-testid="inbox-setup-note">{note.text}</div>}
+      <OutboxEditor onSaved={onSaved} />
     </section>
   );
 }
@@ -325,6 +434,8 @@ export function Inbox() {
   const { inbox, preview, err: readErr } = view;
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<CommDraft[]>([]);
+  const [outbox, setOutbox] = useState<CommOutboxStatus | undefined>();
+  const [pending, setPending] = useState<CommPendingSend[]>([]);
   const [drafting, setDrafting] = useState<CommItem | undefined>();
   const [setup, setSetup] = useState(false);
   // A remembered tab wins. Otherwise wait for Set up's status, then open Today once it is done.
@@ -354,6 +465,9 @@ export function Inbox() {
     const d = draftsReq.current.next();
     api.commStatus().then((s) => { if (!statusReq.current.isCurrent(t)) return; setStatus(s); setStatusErr(undefined); setSel((c) => c ?? s.sources[0]?.id); }).catch((e) => { if (statusReq.current.isCurrent(t)) { setStatusErr(msg(e)); readReq.current.cancel(); dispatch({ t: "reset" }); setDrafting(undefined); } });
     api.commDrafts().then((v) => { if (draftsReq.current.isCurrent(d)) { setDrafts(v); setDraftsErr(undefined); } }).catch((e) => { if (draftsReq.current.isCurrent(d)) setDraftsErr(msg(e)); });
+    // Sending is optional: a failure here only hides the send controls.
+    api.commOutbox().then((v) => { if (draftsReq.current.isCurrent(d)) setOutbox(v); }).catch(() => { if (draftsReq.current.isCurrent(d)) setOutbox(undefined); });
+    api.commSends().then((v) => { if (draftsReq.current.isCurrent(d)) setPending(v); }).catch(() => { if (draftsReq.current.isCurrent(d)) setPending([]); });
   }, []);
   useEffect(() => {
     loadStatus();
@@ -385,7 +499,7 @@ export function Inbox() {
       <header className="vs-page-head">
         <div>
           <h2>Inbox</h2>
-          <p className="vs-home-dim">Today is the list you track, the same one as the Daily brief and Home. Set up makes your notes vault and schedules the Daily brief; mail, calendar and Slack are chosen in Settings → Home. Messages reads them, with no send, reply or rule changes.</p>
+          <p className="vs-home-dim">Today is the list you track, the same one as the Daily brief and Home. Set up makes your notes vault and schedules the Daily brief; mail, calendar and Slack are chosen in Settings → Home. Messages reads them and changes nothing in any account. A draft is sent only if you set a send tool and approve that message.</p>
         </div>
       </header>
       <div className="vs-seg vs-inbox-tabs" role="tablist" aria-label="Inbox">
@@ -452,7 +566,16 @@ export function Inbox() {
           )}
           <h3>Local drafts</h3>
           {draftsErr && <div role="alert" className="vs-brief-warn" data-testid="inbox-drafts-error">Could not refresh drafts (showing the last loaded list): {draftsErr}</div>}
-          <DraftList drafts={drafts} onDelete={(id) => void run(() => api.commDeleteDraft(id), () => undefined)} />
+          {pending.map((p) => (
+            <CommSendCard key={p.approvalId} p={p} busy={busy} onDecide={(id, d) => void run(() => api.resolveApproval(id, d), () => undefined)} />
+          ))}
+          <DraftList
+            drafts={drafts}
+            pending={pending}
+            canSend={outbox?.ready === true}
+            onDelete={(id) => void run(() => api.commDeleteDraft(id), () => undefined)}
+            onSend={(id, to) => void run(() => api.commSendDraft(id, to), () => undefined)}
+          />
         </>
       )}
         </div>

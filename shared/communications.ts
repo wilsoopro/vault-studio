@@ -3,10 +3,13 @@
  * communications inbox (Phase C): email, Slack and Teams read through an
  * ENABLED MCP server and one configured read tool per source.
  *
- * Nothing here sends, replies, reacts, joins, labels or changes a remote
- * rule. Drafts are local records only.
+ * Reading never sends, replies, reacts, joins, labels or changes a remote
+ * rule. A draft is a local record. The one way out is the optional email
+ * outbox (CommOutbox): a draft goes to ONE configured send tool, and only
+ * after a human approves the exact message on an approval card.
  */
 import { z } from "zod/v3";
+import type { ToolCall } from "./types.js";
 
 export const COMM_SOURCE_KINDS = ["email", "slack", "teams"] as const;
 export type CommSourceKind = (typeof COMM_SOURCE_KINDS)[number];
@@ -140,8 +143,51 @@ export interface CommDraft {
   subject: string;
   text: string;
   createdAt: number;
-  /** Always "local": never sent. */
+  /** Always "local": the draft itself lives on this machine. */
   status: "local";
+  /** Set once a human approved a send of this draft on an approval card. */
+  sent?: { at: number; ok: boolean; to: string; detail: string };
+}
+
+/**
+ * The optional email outbox: ONE send tool on one MCP server, and the names
+ * of the arguments it takes. Unset = drafts cannot be sent at all.
+ */
+export const CommOutboxSchema = z
+  .object({
+    server: serverId,
+    tool: toolName,
+    /** The argument that takes the recipient address(es). */
+    toArg: argName,
+    /** The argument that takes the subject line. Omit for tools without one. */
+    subjectArg: argName.optional(),
+    /** The argument that takes the message text. */
+    bodyArg: argName,
+    /** true: pass recipients as a list; false: as one comma-separated string. */
+    toAsList: z.boolean().default(false),
+  })
+  .strict()
+  .refine((o) => new Set([o.toArg, o.bodyArg, ...(o.subjectArg ? [o.subjectArg] : [])]).size === (o.subjectArg ? 3 : 2), { message: "the argument names must be different" });
+export type CommOutbox = z.infer<typeof CommOutboxSchema>;
+
+export interface CommOutboxStatus {
+  outbox: CommOutbox | null;
+  /** true only when the outbox is set and its server is enabled and connected with that tool. */
+  ready: boolean;
+  /** Why it is not ready (plain words), or empty. */
+  problem: string;
+}
+
+/** A draft send waiting for a human on an approval card. */
+export interface CommPendingSend {
+  approvalId: string;
+  draftId: string;
+  subject: string;
+  to: string;
+  /** Exactly what the send tool will receive if a human approves. */
+  toolCall: ToolCall;
+  createdAt: number;
+  expiresAt: number;
 }
 
 /** GET /api/communications/connectors: registered MCP servers and whether each tool is a safe read. */

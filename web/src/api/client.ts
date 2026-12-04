@@ -116,7 +116,7 @@ import type {
   SlackerSettingsView,
   SlackerStatus,
 } from "@shared/types";
-import type { CommConnectorServer, CommDraft, CommInbox, CommSource, CommStatus, TriagePreview, TriageRule } from "@shared/communications";
+import type { CommConnectorServer, CommDraft, CommInbox, CommOutbox, CommOutboxStatus, CommPendingSend, CommSource, CommStatus, TriagePreview, TriageRule } from "@shared/communications";
 import type { DesktopAppId, DesktopAppList, DockGeometry, DockSessionView } from "@shared/desktop-apps";
 import type { InboxSetupView, SetupAction, SetupActionResult } from "@shared/inbox-setup";
 import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, HubPendingSend, HubRemindersView, HubRuleInput, HubSourceStatus, HubSyncResponse, HubView } from "@shared/calendar-hub";
@@ -743,6 +743,11 @@ export const api = {
   commDrafts: () => req<{ drafts: CommDraft[] }>("/api/communications/drafts").then((r) => r.drafts),
   commSaveDraft: (itemId: string, text: string) => req<{ draft: CommDraft }>("/api/communications/drafts", { method: "POST", body: JSON.stringify({ itemId, text }) }).then((r) => r.draft),
   commDeleteDraft: (id: string) => req<{ ok: boolean }>(`/api/communications/drafts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  commOutbox: () => req<CommOutboxStatus>("/api/communications/outbox"),
+  commSaveOutbox: (outbox: CommOutbox | null) => req<CommOutboxStatus>("/api/communications/outbox", { method: "PUT", body: JSON.stringify({ outbox }) }),
+  commSends: () => req<{ pending: CommPendingSend[] }>("/api/communications/sends").then((r) => r.pending),
+  commSendDraft: (id: string, to: string, subject?: string) =>
+    req<{ pending: CommPendingSend }>(`/api/communications/drafts/${encodeURIComponent(id)}/send`, { method: "POST", body: JSON.stringify({ to, ...(subject ? { subject } : {}) }) }).then((r) => r.pending),
   listMemory: (q: { q?: string; kind?: MemoryKind; pinned?: boolean }) => {
     const p = new URLSearchParams();
     if (q.q) p.set("q", q.q);

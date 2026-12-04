@@ -9,8 +9,8 @@ Studio never signs in for you and never installs anything.
 **Inbox → Today**, the Daily brief page, and the Home Daily brief card show one tracked list. Mail,
 Slack DMs, mentions of you, and threads that mention you all stay on that list until you close them.
 Got it, Snooze, Move and Undo in any of those places change that same list. Once every Set up step is
-done, Inbox opens on Today. **Messages** stays the read-only view of a source: no send, reply or rule
-changes. Follow-ups typed in today's note stay on the Home "Today's inbox" card.
+done, Inbox opens on Today. **Messages** reads a source and changes nothing in any account: no reply or rule
+changes. Sending is off unless you turn it on (see "Sending a draft" below). Follow-ups typed in today's note stay on the Home "Today's inbox" card.
 
 ## The steps
 
@@ -52,3 +52,24 @@ adding another.
 - Unit tests: `npx vitest run server/inbox-setup.test.ts web/src/lib/inbox-setup.test.ts`. They
   cover the schedule and vault helpers and every action through the routes.
 - Page check: `e2e/inbox-setup.spec.ts` opens Inbox → Set up and checks that it shows the two steps.
+
+## Sending a draft (optional, off by default)
+
+A draft is a note on your machine. It leaves your machine only if you do all three of these:
+
+1. In Inbox → Messages → "Set up sources and rules" → **Sending**, name the one send tool of your own
+   mail server (the server you added in Settings → MCP) and the arguments it takes: recipient, subject
+   and message. Tools differ, so check the tool's description in Settings → MCP. The name must be a plain
+   send tool; a tool that deletes, forwards, files or changes rules is refused.
+2. On a draft, type the recipient (up to 5 plain addresses) and press **Ask to send**. This sends
+   nothing. It puts an approval card on the page that shows the tool and every value it will receive.
+3. Press **Approve and send** on that card. Only then is the tool called, once.
+
+What never happens: no scheduled send, no send started by a model or an automation, and no send from an
+automatic approval (any approval mode, YOLO included). A card expires unanswered after 10 minutes. The
+kill switch stops both new cards and approved sends. Turning Sending off, or changing the tool, cancels
+any card that is still waiting. A draft that was sent is marked sent and cannot be sent twice.
+
+The message goes through your mail server's MCP tool, so that provider sees it, the same as any mail you
+send. Vault Studio does not sign in to mail for you and ships with no mail account. The code is
+`server/communications/outbox.ts`; its tests are `server/communications/outbox.test.ts`.

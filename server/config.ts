@@ -82,6 +82,8 @@ export interface StudioPaths {
   communicationsRulesJson: string;
   communicationsPreviewsJson: string;
   communicationsDraftsJson: string;
+  /** The optional email outbox: one send tool and its argument names (0600, guarded). */
+  communicationsOutboxJson: string;
   /** Wave 5 review (M2): the usage ledger the budget sums. */
   usageLedgerJsonl: string;
   /** Wave 5 re-review (M2-bis): the ledger's signed checkpoint. */
@@ -159,6 +161,7 @@ export function studioPaths(home: string): StudioPaths {
     communicationsRulesJson: path.join(home, "communications-rules.json"),
     communicationsPreviewsJson: path.join(home, "communications-previews.json"),
     communicationsDraftsJson: path.join(home, "communications-drafts.json"),
+    communicationsOutboxJson: path.join(home, "communications-outbox.json"),
     // Wave 5 review (M2): one line per metered model call (0600, guarded).
     usageLedgerJsonl: path.join(home, "usage-ledger.jsonl"),
     // Wave 5 re-review (M2-bis): the ledger's HMAC'd checkpoint (0600, guarded).
