@@ -7,7 +7,7 @@ machine and binds to loopback by default.
 
 ![Connections workbench](docs/screenshots/connections-desktop.png)
 
-## Local preview ZIP
+## Local preview
 
 Start with [START-HERE.md](START-HERE.md). The separate read-only launcher lets you
 inspect Home and Connections without loading your accounts or personal files.
@@ -189,11 +189,10 @@ provider login or inference was verified in this audit.
 
 ## Install
 
-There is no public repository URL yet, so the clone line keeps a
-placeholder: use the URL of your own fork or copy.
+On Windows, double-clicking `INSTALL.cmd` does the steps below for you.
 
 ```bash
-git clone <your-fork-url> vault-studio
+git clone https://github.com/wilsoopro/vault-studio.git vault-studio
 cd vault-studio
 npm ci
 npm run build

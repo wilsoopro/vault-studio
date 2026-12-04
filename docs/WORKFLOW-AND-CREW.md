@@ -2,16 +2,16 @@
 
 Written 22 October 2026. Document only; no code was changed for it, so no build or test was run for it. Every claim names its source. Where I could not confirm something, it says so.
 
-Pinned KiroCrew commit: `7a1fd5e8920633437906d20b957c3170aa8cf9f3` (main HEAD at 2026-10-22T04:05:55Z, per `Raw/vault-studio-audit/2026-10-22/models-and-crew.md`, section 5). That audit fetched only these files at the pin: `src/kiro_crew/agent_sdk/backend_install.py`, `host_auth.py`, `backends.py`, `backends_launch.py`, `src/kiro_crew/acp/client_spawn_env.py`, `docs/guides/install.md`, `docs/guides/windows-install.md`. The README, the Slack and Teams guides and `harness-onboarding.md` were fetched from `main`, NOT the pin, so treat those rows as "main on 22 Oct", not pinned. `install.md` and `windows-install.md` were truncated at about 50,000 characters, so anything later in them was not read.
+Pinned KiroCrew commit: `7a1fd5e8920633437906d20b957c3170aa8cf9f3` (main HEAD at 2026-10-22T04:05:55Z, per the unpublished 22 October 2026 audit notes (`models-and-crew.md`), section 5). That audit fetched only these files at the pin: `src/kiro_crew/agent_sdk/backend_install.py`, `host_auth.py`, `backends.py`, `backends_launch.py`, `src/kiro_crew/acp/client_spawn_env.py`, `docs/guides/install.md`, `docs/guides/windows-install.md`. The README, the Slack and Teams guides and `harness-onboarding.md` were fetched from `main`, NOT the pin, so treat those rows as "main on 22 Oct", not pinned. `install.md` and `windows-install.md` were truncated at about 50,000 characters, so anything later in them was not read.
 
 ## 1. Four different things, and where Vault Studio sits
 
 | Kind | What it is | KiroCrew (source) | Vault Studio today (source) |
 |---|---|---|---|
-| Agent workbench | A UI where you run an agent on your files and approve its tool calls | Crew runs agent backends (Kiro CLI, Claude Code, KAS, Codex, OpenCode, Pi, goose, DeepSeek Harness); the selector is a Preview feature behind Developer Mode ([agent-backends](https://kiro.dev/docs/crew/features/agent-backends.md)) | Yes, locally: chat, tools with approval, builds, memory. Release status is HOLD (`Raw/vault-studio-audit/2026-10-22/README.md` line 3) |
+| Agent workbench | A UI where you run an agent on your files and approve its tool calls | Crew runs agent backends (Kiro CLI, Claude Code, KAS, Codex, OpenCode, Pi, goose, DeepSeek Harness); the selector is a Preview feature behind Developer Mode ([agent-backends](https://kiro.dev/docs/crew/features/agent-backends.md)) | Yes, locally: chat, tools with approval, builds, memory. Release status is HOLD (the unpublished 22 October 2026 audit notes (`README.md`) line 3) |
 | ACP | A standard protocol between a workbench and an agent process | Crew uses an ACP adapter for Codex: package `@agentclientprotocol/codex-acp` (`backends_launch.py` and `client_spawn_env.py` at the pin, per the audit section 5) | None. There is no ACP provider type; Studio runs `codex exec --json` directly (audit sections 1 and 3.1) |
 | Messaging bot | The agent reachable from chat apps | Slack through Socket Mode, owner-only; Teams 1:1 chat through an Azure Bot with a public HTTPS endpoint, deny-by-default allow list (`main` docs, audit `integrations-and-decoder.md` section 3, E1 and E2) | None. No Slack or Teams bot, and no Crew gateway or session bridge (`integrations-and-decoder.md`, KiroCrew row: "Not integrated") |
-| Full personal inbox | A client that reads, replies to and files all your mail and chat | Not what Crew's docs describe; I did not find a claim either way | Not this either. The Inbox is read-only: it reads through ONE configured MCP read tool per source, triages locally and saves local drafts (`Raw/vault-studio-implementation/2026-10-22/communications.md`) |
+| Full personal inbox | A client that reads, replies to and files all your mail and chat | Not what Crew's docs describe; I did not find a claim either way | Not this either. The Inbox is read-only: it reads through ONE configured MCP read tool per source, triages locally and saves local drafts (the unpublished 22 October 2026 implementation notes (`communications.md`)) |
 
 Plain reading: Studio is a local workbench with a read-only inbox. It is not an ACP client, not a chat bot, and not a mail client. Do not describe it as any of those.
 
@@ -20,7 +20,7 @@ Plain reading: Studio is a local workbench with a read-only inbox. It is not an 
 - Studio does no installs. It detects a CLI (`--version`, optional sign-in check) and shows hint text (audit section 1, point 1). Crew's Codex path is a probed install that names missing components (audit sections 1 and 5).
 - Two Codex packages exist and are not the same: Studio's hint is `@openai/codex`, Crew's is `@agentclientprotocol/codex-acp` (audit section 5).
 - Crew's Codex backend requires Crew's sandbox ("Codex refuses to start while `agent.sandbox` is `off`", [agent-backends](https://kiro.dev/docs/crew/features/agent-backends.md)). Vault Studio on native Windows has no OS sandbox (section 4 below), so it is not equivalent.
-- Windows: the audit reproduced `spawn EINVAL` for any `.cmd` shim in the original Studio. This implementation added a safe shim launcher; see `server/providers/cli/winshim.ts`. Its behaviour is described in `Raw/vault-studio-implementation/2026-10-22/independent-review.md`, item 7. Real sign-in with any provider has not been verified (audit README, models matrix T3 to T12 blocked).
+- Windows: the audit reproduced `spawn EINVAL` for any `.cmd` shim in the original Studio. This implementation added a safe shim launcher; see `server/providers/cli/winshim.ts`. Its behaviour is described in the unpublished 22 October 2026 implementation notes (`independent-review.md`), item 7. Real sign-in with any provider has not been verified (audit README, models matrix T3 to T12 blocked).
 
 ## 3. Truthful read-only inbox workflow
 
@@ -36,7 +36,7 @@ What it does (source `communications.md`, "Setup contract"):
 
 What it does not do: send, reply, mark read, create or edit mailbox rules, join meetings, or act as a bot. Joining a Teams call as a bot needs a registered calling bot, application permissions and admin consent (Microsoft Graph, [Create call](https://learn.microsoft.com/en-us/graph/api/application-post-calls?view=graph-rest-1.0), cited in `integrations-and-decoder.md` Addendum B). The Calendar can offer a safe link to open, nothing more.
 
-Sending is a separate, later step. The existing approval engine already forces a human decision for outbound tools in every mode (`server/approval/engine.ts`, "tool that SENDS ... always needs a human"). Any future send must also name the destination and the provider before content leaves the machine (`Raw/vault-studio-implementation/2026-10-22/PLAN.md`, section C).
+Sending is a separate, later step. The existing approval engine already forces a human decision for outbound tools in every mode (`server/approval/engine.ts`, "tool that SENDS ... always needs a human"). Any future send must also name the destination and the provider before content leaves the machine (the unpublished 22 October 2026 implementation notes (`PLAN.md`), section C).
 
 ## 4. Automations, Windows, and what "safe" does and does not mean
 
@@ -52,7 +52,7 @@ The final `web_fetch` transport checks DNS answers at socket connection time, in
 
 ### Build recovery limits
 
-The build runner checks protected data after engine verification and review, and on error/cancellation exits. A detected change stays a failure even if an engine catches the error. Learning/plugin changes are quarantined and restored when a validated copy exists; other protected configuration is named but not rolled back. If checking or restoration fails, the saved `.guard-snapshot/<build-id>` is retained for investigation and its location is reported. Do not install that copy blindly: an engine could have altered it. Retained snapshots can accumulate; review recovery and cleanup manually. This is after-the-fact detection, not isolation, and a surviving child can still write after the check. Windows descendant cancellation and private-file ACL protection remain release blockers. See `Raw/vault-studio-implementation/2026-10-22/GUARD-EXIT-RESULTS.md` for the tests and limitations.
+The build runner checks protected data after engine verification and review, and on error/cancellation exits. A detected change stays a failure even if an engine catches the error. Learning/plugin changes are quarantined and restored when a validated copy exists; other protected configuration is named but not rolled back. If checking or restoration fails, the saved `.guard-snapshot/<build-id>` is retained for investigation and its location is reported. Do not install that copy blindly: an engine could have altered it. Retained snapshots can accumulate; review recovery and cleanup manually. This is after-the-fact detection, not isolation, and a surviving child can still write after the check. Windows descendant cancellation and private-file ACL protection remain release blockers. See the unpublished 22 October 2026 implementation notes (`GUARD-EXIT-RESULTS.md`) for the tests and limitations.
 
 ## 5. Account, production and compliance gates
 
@@ -62,18 +62,18 @@ Nothing here certifies compliance. The plan says: "No formal corporate complianc
 3. Use a billing account you have identified. Install, sign-in, model access and billing identity are four separate facts, and Studio models only the first two weakly (audit section 1, point 2).
 4. Bedrock: a catalogue listing is not proof of access or of a working invoke (audit section 3.4). The "Atlas 6" model name is unresolved (audit section 6).
 5. Production or deployment actions are outside this app's daily use; none were performed in this work (`PLAN.md`).
-6. Release status is still HOLD until the final verification evidence is accepted; see the verification files in `Raw/vault-studio-implementation/2026-10-22/` and the independent review there.
+6. Release status is still HOLD until the final verification evidence is accepted; see the verification files in the unpublished 22 October 2026 implementation notes and the independent review there.
 
 ## 6. Daily routine
 
 1. Start with `START-DESKTOP.cmd`; open Inbox only after your MCP server is signed in.
 2. Read one source, run a dry-run triage, read the report.
 3. Write any reply as a local draft, then send it yourself in your mail or chat app.
-4. Close with Ctrl+C in the console; closing the window does not stop the server (`Raw/vault-studio-implementation/2026-10-22/desktop.md`, Limits).
+4. Close with Ctrl+C in the console; closing the window does not stop the server (the unpublished 22 October 2026 implementation notes (`desktop.md`), Limits).
 
 ## References
-- `Raw/vault-studio-audit/2026-10-22/models-and-crew.md`, `integrations-and-decoder.md`, `README.md`
-- `Raw/vault-studio-implementation/2026-10-22/PLAN.md`, `communications.md`, `desktop.md`, `independent-review.md`
+- the unpublished 22 October 2026 audit notes (`models-and-crew.md`), `integrations-and-decoder.md`, `README.md`
+- the unpublished 22 October 2026 implementation notes (`PLAN.md`), `communications.md`, `desktop.md`, `independent-review.md`
 - `docs/DESKTOP.md`; `server/communications/{guard,api}.ts`; `server/providers/cli/winshim.ts`; `server/tools/builtins/shell.ts`; `server/approval/engine.ts`; `server/index.ts`
 - https://kiro.dev/docs/crew/features/agent-backends.md
 - https://learn.microsoft.com/en-us/graph/api/application-post-calls?view=graph-rest-1.0

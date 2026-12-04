@@ -2,22 +2,31 @@
 
 **Evaluation only. Release HOLD. Not a production-ready agent runtime.**
 
-Package date: 23 October 2026.
+Source: https://github.com/wilsoopro/vault-studio
 
 ## 1. Start the read-only preview
 
-1. Extract the entire ZIP into an ordinary local folder. Do not run from inside the ZIP.
+On Windows the short way is to double-click **INSTALL.cmd**: it checks for Node.js,
+installs the pinned dependencies, builds the interface and makes a shortcut. It asks
+before installing anything. The same steps by hand:
+
+1. Clone the repository, or download it from GitHub and extract it into an ordinary
+   local folder. Do not run from inside a compressed folder.
 2. Install Node.js 22 or newer from https://nodejs.org/ if it is not already installed.
-3. Open a terminal in the extracted folder and run `npm ci` once. This downloads the
+3. Open a terminal in that folder and run `npm ci` once. This downloads the
    pinned dependencies and runs their installation scripts. Review them and use your
    approved package registry. Node, dependencies and a browser are not bundled.
-4. On Windows, double-click **START-PREVIEW.cmd**. On any supported Node host, run:
+   If `npm ci` stops with `E401`, your npm points at a company mirror: the lockfile
+   uses the public registry, so run `npm ci --registry https://registry.npmjs.org/`.
+4. Run `npm run build` once. The built interface (`dist/`) is not stored in the
+   repository, and the launchers stop with "Built UI is missing" without it.
+5. On Windows, double-click **START-PREVIEW.cmd**. On any supported Node host, run:
 
    ```sh
    node scripts/start-local.mjs
    ```
 
-5. Open the private `http://127.0.0.1:...` link printed in that terminal.
+6. Open the private `http://127.0.0.1:...` link printed in that terminal.
    Leave the terminal open. Stop with Ctrl+C when finished.
 
 The port is chosen automatically. There is no account or cloud setup for this mode.
@@ -78,7 +87,7 @@ to a network. Use a clean OS account or reviewed isolated environment for evalua
 
 - In an interactive terminal, follow the printed sign-in instructions. The token
   lives under your Studio data home (`~/.vault-studio` by default, or
-  `VAULT_STUDIO_HOME` if set). Never distribute that directory with this ZIP.
+  `VAULT_STUDIO_HOME` if set). Never share or commit that directory.
 - In **Settings > Folders**, add a dedicated folder containing only files you want
   the app to access. Do not allow your entire home, drive or credentials folder.
 - Open **Files** and select that workspace folder. Use **Upload** or drag and drop
@@ -93,8 +102,8 @@ to a network. Use a clean OS account or reviewed isolated environment for evalua
 
 ## 4. Build and inspect the source
 
-The ZIP includes `server/`, `shared/`, `web/`, tests, scripts, the lockfile and built
-`dist/`. After `npm ci`, rebuild with:
+The repository holds `server/`, `shared/`, `web/`, tests, scripts and the lockfile.
+After `npm ci`, build with:
 
 ```sh
 npm run build
@@ -130,7 +139,7 @@ This is a local preview package, not an approved public release. `LICENSE` and
 `NOTICE` are retained as supplied. Review code ownership, employer policy, dependency
 licences and attribution before external/open-source publication. Their presence is
 not publication permission. Third-party licence files are retained under
-`third-party-licenses/` in the ZIP; the inventory is not a legal review.
+`third-party-licenses/`; the inventory is not a legal review.
 
 The package excludes installed dependencies, local configuration/credentials,
 assistant history, private notes, raw audit logs and internal setup instructions.

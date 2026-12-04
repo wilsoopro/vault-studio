@@ -26,7 +26,7 @@ The app window uses its own browser profile, so your normal Edge profile is not 
 Ctrl+C or close the console. The child stops the listener, cancels active builds, then (when present) calls `AppContext.close()`. If the parent dies, the IPC disconnect stops the child.
 
 ## Verification
-`npx vitest run server/desktop.test.ts` covers host/origin, bind options, data-home validation, nonce, restart persistence, and browser argv. Details: `Raw/vault-studio-implementation/2026-10-22/desktop.md`.
+`npx vitest run server/desktop.test.ts` covers host/origin, bind options, data-home validation, nonce, restart persistence, and browser argv. Details: the unpublished 22 October 2026 implementation notes (`desktop.md`).
 
 ## Verification status
 The Edge app-window launch and sign-in were NOT visually verified: a scripted run reported "Opened edge app window" but the window and cookie could not be confirmed. A later headless Edge run verified the real desktop nonce-to-cookie sign-in, replay refusal and nine Settings entry checks (implementation browser/followup-smoke.json). The visible app-window launch and a physical-phone flow remain unverified.
