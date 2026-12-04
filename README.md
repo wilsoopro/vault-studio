@@ -9,6 +9,8 @@ machine and binds to loopback by default.
 
 ![Connections workbench](docs/screenshots/connections-desktop.png)
 
+New here? Follow the [30-day guide](docs/30-DAY-GUIDE.md), one small job a day. What is planned next is in the [30-day roadmap](docs/ROADMAP-30-DAYS.md).
+
 ## Local preview
 
 Start with [START-HERE.md](START-HERE.md). The separate read-only launcher lets you
