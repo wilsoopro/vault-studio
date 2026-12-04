@@ -189,7 +189,7 @@ describe("the Command Centre services card", () => {
     expect(ids(without)).toContain("services");
     expect(ids(without)).not.toContain("jarvis");
     const withJ = await createCommandCentre({ ...ccDeps, services, jarvisSummary: () => ({ tone: "ok", status: "Desktop agent offline", detail: "30 actions", metrics: [{ label: "actions", value: 30 }] }) }).snapshot();
-    expect(withJ.domains.find((d) => d.id === "jarvis")).toMatchObject({ label: "J.A.R.V.I.S", tone: "ok", status: "Desktop agent offline", detail: "30 actions", metrics: [{ label: "actions", value: 30 }], actions: [] });
+    expect(withJ.domains.find((d) => d.id === "jarvis")).toMatchObject({ label: "J.A.R.V.I.S", tone: "ok", status: "Desktop agent offline", detail: "30 actions", metrics: [{ label: "actions", value: 30 }], actions: [{ kind: "view", target: "jarvis", label: "Open JARVIS" }] });
     expect(withJ.summary.domains).toBe(withJ.domains.length);
   });
 

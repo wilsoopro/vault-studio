@@ -35,6 +35,15 @@
  *
  * Unknown fields (page text, user names, anything) are dropped by
  * construction, because the stored event is built field by field.
+ *
+ * Desktop apps (sanitizeAppEvent): the desktop sensor reports which KIND of
+ * program has focus, as "app:<program name>". The server keeps far less than
+ * it is sent: the program name is mapped to a coarse bucket from a fixed
+ * list ("app:spreadsheet", "app:mail", ...; anything unknown is "app:other"),
+ * the route is always "/", and a window title, a file name or a control is
+ * never stored, whatever the sender put in the event. Only focus (pageview)
+ * and time in the app (page_hide) are kept. Lock screens, sign-in prompts
+ * and password managers are dropped.
  */
 import { CaptureActionSchema, type CaptureEvent } from "../../shared/types.js";
 import { TWO_LABEL_SUFFIXES, sharedPlatformOf } from "../public-suffixes.js";
@@ -235,6 +244,62 @@ export function isDeniedTool(tool: string, extra: readonly string[]): boolean {
   return [...BUILT_IN_DENY_HOSTS, ...extra].some((s) => s.length > 0 && host.includes(s.toLowerCase()));
 }
 
+/** The prefix of a desktop-app tool id (a host can never contain a colon followed by letters). */
+export const APP_PREFIX = "app:";
+
+/** True when a stored tool id names a desktop-app bucket rather than a site. */
+export function isAppTool(tool: string): boolean {
+  return tool.startsWith(APP_PREFIX);
+}
+
+/**
+ * Program name -> the coarse bucket the server stores. Deliberately short: a
+ * bucket says what KIND of program it is, never which document or person.
+ * Anything not listed is "other".
+ */
+const APP_BUCKETS: Readonly<Record<string, string>> = {
+  // spreadsheets
+  excel: "spreadsheet", numbers: "spreadsheet", scalc: "spreadsheet", localc: "spreadsheet",
+  // documents
+  winword: "documents", word: "documents", pages: "documents", swriter: "documents", lowriter: "documents",
+  // slides
+  powerpnt: "slides", powerpoint: "slides", keynote: "slides", simpress: "slides",
+  // mail and calendar
+  outlook: "mail", olk: "mail", thunderbird: "mail", mail: "mail",
+  // notes
+  onenote: "notes", notepad: "notes", obsidian: "notes", notes: "notes", textedit: "notes",
+  // chat and meetings
+  slack: "chat", teams: "chat", "ms-teams": "chat", discord: "chat", zoom: "meeting", webex: "meeting",
+  // code editors and terminals
+  code: "editor", cursor: "editor", idea64: "editor", pycharm64: "editor", devenv: "editor", sublime_text: "editor",
+  windowsterminal: "terminal", powershell: "terminal", pwsh: "terminal", cmd: "terminal", terminal: "terminal", iterm2: "terminal",
+  // files and pdf
+  explorer: "files", finder: "files", nautilus: "files", acrobat: "pdf", acrord32: "pdf", preview: "pdf",
+  // browsers: one bucket; the browser sensor records the detail
+  chrome: "browser", msedge: "browser", firefox: "browser", brave: "browser", opera: "browser", safari: "browser", vivaldi: "browser",
+};
+
+/** Program-name substrings that are never recorded (lock screen, sign-in prompts, password managers). */
+const DENY_APPS: readonly string[] = ["lockapp", "logonui", "consent", "credential", "keepass", "1password", "bitwarden", "lastpass", "dashlane", "keychain", "loginwindow"];
+
+/** The bucket names the server can store, for the miner and the UI. */
+export const APP_BUCKET_NAMES: readonly string[] = [...new Set(Object.values(APP_BUCKETS)), "other"];
+
+/**
+ * "app:<program>" -> the stored bucket id ("app:spreadsheet"), "denied" for a
+ * program that is never recorded, or null when it is not an app id at all.
+ * An already-stored bucket id maps to itself, so an export re-imports cleanly.
+ */
+export function appBucket(raw: unknown, extraDeny: readonly string[] = []): string | "denied" | null {
+  if (typeof raw !== "string") return null;
+  const m = /^app:([a-z0-9][a-z0-9._-]{0,39})$/.exec(raw.trim().toLowerCase());
+  if (!m) return null;
+  const name = m[1]!.replace(/\.exe$/, "");
+  if ([...DENY_APPS, ...extraDeny].some((s) => s.length > 0 && name.includes(s.toLowerCase()))) return "denied";
+  if (APP_BUCKET_NAMES.includes(name)) return APP_PREFIX + name;
+  return APP_PREFIX + (APP_BUCKETS[name] ?? "other");
+}
+
 export interface SanitizeOptions {
   now: number;
   retentionDays: number;
@@ -248,6 +313,19 @@ export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: Cap
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { drop: "invalid" };
   const r = raw as Record<string, unknown>;
   const ts = typeof r["ts"] === "number" && Number.isFinite(r["ts"]) ? Math.round(r["ts"]) : NaN;
+  // A desktop-app event takes its own, stricter path: bucket + focus + dwell only.
+  const app = appBucket(r["tool"], opts.denyHosts);
+  if (app !== null) {
+    const act = r["action"];
+    if (!Number.isFinite(ts) || (act !== "pageview" && act !== "page_hide")) return { drop: "invalid" };
+    if (ts < opts.now - opts.retentionDays * 86_400_000 || ts > opts.now + FUTURE_SLACK_MS) return { drop: "stale" };
+    if (app === "denied") return { drop: "denied" };
+    const d = r["dwellMs"];
+    const appDwell = act === "page_hide" && typeof d === "number" && Number.isFinite(d) && d >= 0 ? Math.min(Math.round(d), DWELL_CAP_MS) : null;
+    const appSession = typeof r["session"] === "string" && /^s_[a-z0-9]{1,24}$/.test(r["session"]) ? r["session"] : "s_unknown";
+    // The route is ALWAYS "/": a window title or file name is never stored.
+    return { event: { ts, tool: app, route: "/", action: act, control: null, dwellMs: appDwell, session: appSession } };
+  }
   const host = sanitizeTool(r["tool"]);
   const action = CaptureActionSchema.safeParse(r["action"]);
   if (!Number.isFinite(ts) || !host || !action.success || typeof r["route"] !== "string") return { drop: "invalid" };

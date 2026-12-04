@@ -17,9 +17,8 @@
  *  - the Content-Type comes from this table, not from the file, and nosniff
  *    is set. Range requests (video seeking) are handled by res.sendFile.
  */
-import path from "node:path";
 import type { Router } from "express";
-import { isWithin, lstatOrUndefined, realpathOrUndefined } from "./fs-guard.js";
+import { allowListedFile } from "./fs-guard.js";
 
 export const INTRO_FILES: ReadonlyMap<string, string> = new Map([
   ["vault-open.webm", "video/webm"],
@@ -35,16 +34,7 @@ export interface IntroManifest {
 
 /** The checked absolute path of an allow-listed intro asset, or undefined. */
 export function introAssetPath(introDir: string, name: string): string | undefined {
-  if (!INTRO_FILES.has(name)) return undefined;
-  const dirStat = lstatOrUndefined(introDir);
-  if (!dirStat || dirStat.isSymbolicLink() || !dirStat.isDirectory()) return undefined;
-  const file = path.join(introDir, name);
-  const st = lstatOrUndefined(file);
-  if (!st || st.isSymbolicLink() || !st.isFile()) return undefined;
-  const realDir = realpathOrUndefined(introDir);
-  const realFile = realpathOrUndefined(file);
-  if (!realDir || !realFile || !isWithin(realFile, realDir)) return undefined;
-  return realFile;
+  return allowListedFile(introDir, name, INTRO_FILES);
 }
 
 /** The user's own video set wins as a whole; otherwise the bundled default in <repo>/assets/intro (same checks). */

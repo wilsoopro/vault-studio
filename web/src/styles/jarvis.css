@@ -219,6 +219,19 @@
 /* Windows-only: honest, not an error. */
 .jarvis-hud .msg.desktop { border-color: rgba(255, 179, 71, 0.45); color: #ffe1b8; border-style: dashed; }
 .jarvis-hud .msg a { color: var(--teal); }
+/* The understanding tier: what the words were read as, plan steps, and buttons. */
+.jarvis-hud .jh-read { align-self: flex-start; font-size: 11px; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: -4px; }
+.jarvis-hud .jh-read b { color: var(--teal); font-weight: normal; letter-spacing: 0; text-transform: none; }
+.jarvis-hud .msg[data-ai="true"] { border-style: dotted; }
+.jarvis-hud .jh-steps { align-self: flex-start; margin: 0; padding: 0 0 0 26px; color: var(--text-dim); font-size: 13px; }
+.jarvis-hud .jh-steps li { padding: 1px 0; }
+.jarvis-hud .jh-chips { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 8px; }
+.jarvis-hud .jh-chip {
+  font: inherit; font-size: 12px; cursor: pointer; padding: 5px 12px; border-radius: 999px;
+  background: rgba(55, 230, 216, 0.06); color: var(--teal); border: 1px solid rgba(55, 230, 216, 0.35);
+}
+.jarvis-hud .jh-chip:hover, .jarvis-hud .jh-chip:focus-visible { background: rgba(55, 230, 216, 0.16); border-color: var(--teal); }
+.jarvis-hud .jh-chip.go { background: rgba(255, 179, 71, 0.14); color: #ffe1b8; border-color: rgba(255, 179, 71, 0.7); }
 
 /* ---- Side panel: commands + recent -------------------------------------- */
 
@@ -264,3 +277,18 @@
   .jarvis-hud .msg { animation: none; }
   .jarvis-hud .jh-boot { transition: none; }
 }
+
+/* Optional backdrop (the user's own <home>/jarvis/backdrop.*): behind every
+   panel, dimmed so text keeps its contrast, brighter while JARVIS is busy. */
+.jarvis-hud[data-backdrop="true"] { isolation: isolate; }
+.jarvis-hud .jh-backdrop {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1;
+  object-fit: cover; pointer-events: none; opacity: 0.28;
+  transition: opacity 600ms ease, filter 600ms ease;
+  -webkit-mask-image: radial-gradient(ellipse at 40% 35%, #000 35%, transparent 85%);
+  mask-image: radial-gradient(ellipse at 40% 35%, #000 35%, transparent 85%);
+}
+.jarvis-hud .jh-backdrop[data-state="listening"] { opacity: 0.42; }
+.jarvis-hud .jh-backdrop[data-state="thinking"] { opacity: 0.5; filter: saturate(1.3); }
+.jarvis-hud .jh-backdrop[data-state="speaking"] { opacity: 0.46; filter: brightness(1.15); }
+@media (prefers-reduced-motion: reduce) { .jarvis-hud .jh-backdrop { transition: none; } }

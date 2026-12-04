@@ -66,8 +66,78 @@ import { guardedGitStatus, RepoRefused, realpathSafe, type GitStatusSummary } fr
 
 export { parseGitStatus, type GitStatusSummary } from "./sync-guard.js";
 
-/** The built-in card ids; a plugin card may not take one. Edition 3 adds services and jarvis. */
-export const BUILT_IN_DOMAINS = ["today", "build-loop", "connectors", "automations", "sync", "services", "jarvis"] as const;
+/** The built-in card ids; a plugin card may not take one. Edition 3 adds services and jarvis; then the recorder. */
+export const BUILT_IN_DOMAINS = ["today", "build-loop", "connectors", "automations", "sync", "services", "jarvis", "recorder"] as const;
+
+/** What the recorder card reads (capture.pipelineView() plus when the sensor last reported). */
+export interface RecorderCardSummary {
+  enabled: boolean;
+  events: number;
+  /** Sensors installed (a userscript download or the desktop sensor). */
+  sensors: number;
+  /** Newest stored event (ms), or null. */
+  newestTs: number | null;
+  candidates: { title: string; minutesPerDay: number; status: string }[];
+}
+
+const RECORDER_QUIET_MS = 24 * 60 * 60_000;
+
+/**
+ * The workflow recorder card: off, waiting for a sensor, quiet, collecting,
+ * or "N patterns found" with the biggest one named. It always offers the way
+ * in (the recorder view), so the feature is reachable from the hub.
+ */
+export function recorderCard(r: RecorderCardSummary, now: number): CommandCentreDomainCard {
+  const fresh = r.candidates.filter((c) => c.status === "new").sort((a, b) => b.minutesPerDay - a.minutesPerDay);
+  const queued = r.candidates.filter((c) => c.status === "queued").length;
+  const live = r.candidates.filter((c) => c.status === "live").length;
+  const card: CommandCentreDomainCard = {
+    id: "recorder",
+    label: "Workflow recorder",
+    tone: "idle",
+    status: "Off",
+    detail: "Turn it on to see which clicks and page hops you repeat every day. It keeps route patterns and timings on this machine, never page content or what you type.",
+    source: "Workflow capture + CI Engine",
+    metrics: [],
+    actions: [{ kind: "view", target: "ci-engine", label: r.enabled ? "Open recorder" : "Set up recorder" }],
+  };
+  if (!r.enabled) return card;
+  card.metrics = [
+    { label: "events kept", value: r.events },
+    { label: "new patterns", value: fresh.length },
+    { label: "in backlog", value: queued },
+    { label: "live", value: live },
+  ];
+  if (r.sensors === 0 && r.events === 0) {
+    card.tone = "warn";
+    card.status = "On, but no sensor is installed";
+    card.detail = "Install the browser sensor (one click in Userscripts) so the recorder has something to read.";
+    card.actions.push({ kind: "view", target: "userscripts", label: "Install sensor" });
+    return card;
+  }
+  if (r.events === 0) {
+    card.tone = "warn";
+    card.status = "On, no events received yet";
+    card.detail = "The sensor is installed but nothing has arrived. Browse a site it is allowed on, then look again.";
+    return card;
+  }
+  const quiet = r.newestTs !== null && now - r.newestTs > RECORDER_QUIET_MS;
+  if (fresh.length > 0) {
+    const top = fresh[0]!;
+    card.tone = "warn";
+    card.status = `${plural(fresh.length, "pattern")} to review`;
+    card.detail = `Biggest: ${top.title.slice(0, 160)} (about ${top.minutesPerDay} min a day). Add it to the backlog to have it built, or dismiss it.`;
+  } else if (quiet) {
+    card.tone = "warn";
+    card.status = "Nothing received in the last day";
+    card.detail = "The sensor has gone quiet. Check it is still enabled in your userscript manager.";
+  } else {
+    card.tone = "ok";
+    card.status = "Recording";
+    card.detail = "Nothing repeats often enough to suggest yet. Patterns show up after a few days of normal use.";
+  }
+  return card;
+}
 
 /** Edition 3: how many tiles the services card names. */
 const SERVICES_CARD_TOP = 5;
@@ -142,7 +212,7 @@ function jarvisCard(summary: JarvisCardSummary | undefined, failure?: string): C
     detail: failure ? failure.slice(0, 300) : text(summary?.detail, 400),
     source: "JARVIS",
     metrics: failure ? [] : metrics,
-    actions: [],
+    actions: [{ kind: "view", target: "jarvis", label: "Open JARVIS" }],
   };
 }
 
@@ -205,6 +275,8 @@ export interface CommandCentreDeps {
   services?: { list: () => Promise<ServiceList> };
   /** Edition 3: package B's jarvis.cardSummary(); omitted (the default) = no jarvis card. */
   jarvisSummary?: () => JarvisCardSummary | Promise<JarvisCardSummary>;
+  /** The workflow recorder's numbers; omitted (the default) = no recorder card. */
+  recorderSummary?: () => RecorderCardSummary;
   log?: (msg: string) => void;
   now?: () => number;
 }
@@ -542,10 +614,21 @@ export function createCommandCentre(deps: CommandCentreDeps) {
     }
   }
 
+  /** The recorder slot (never throws: a failed read is a warn card that still opens the view). */
+  function recorder(): CommandCentreDomainCard[] {
+    if (!deps.recorderSummary) return [];
+    try {
+      return [recorderCard(deps.recorderSummary(), now())];
+    } catch (err) {
+      log(`[command-centre] recorder summary failed: ${(err as Error).message}`);
+      return [{ id: "recorder", label: "Workflow recorder", tone: "warn", status: "The recorder could not be read", detail: (err as Error).message.slice(0, 300), source: "Workflow capture + CI Engine", metrics: [], actions: [{ kind: "view", target: "ci-engine", label: "Open recorder" }] }];
+    }
+  }
+
   async function snapshot(): Promise<CommandCentreSnapshot> {
     // Edition 3: the slow reads (git status, the 127.0.0.1 probes) run side by side.
     const [syncCard, serviceCards, jarvisCards, plugins] = await Promise.all([sync(), services(), jarvis(), pluginCards()]);
-    const domains: CommandCentreDomainCard[] = [today(), buildLoop(), connectors(), automations(), syncCard, ...serviceCards, ...jarvisCards, ...plugins];
+    const domains: CommandCentreDomainCard[] = [today(), buildLoop(), connectors(), automations(), syncCard, ...serviceCards, ...jarvisCards, ...recorder(), ...plugins];
     return { generatedAt: now(), summary: summariseDomains(domains), domains };
   }
 

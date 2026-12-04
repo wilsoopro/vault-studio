@@ -28,6 +28,25 @@ export function realpathOrUndefined(p: string): string | undefined {
   }
 }
 
+/**
+ * The checked absolute path of one allow-listed file in a trusted folder, or
+ * undefined. `name` is only ever a key of `files` (never joined from request
+ * input unchecked); the folder and the file must be real (no symlink), and
+ * the file's realpath must stay inside the folder's.
+ */
+export function allowListedFile(dir: string, name: string, files: ReadonlyMap<string, string>): string | undefined {
+  if (!files.has(name)) return undefined;
+  const dirStat = lstatOrUndefined(dir);
+  if (!dirStat || dirStat.isSymbolicLink() || !dirStat.isDirectory()) return undefined;
+  const file = path.join(dir, name);
+  const st = lstatOrUndefined(file);
+  if (!st || st.isSymbolicLink() || !st.isFile()) return undefined;
+  const realDir = realpathOrUndefined(dir);
+  const realFile = realpathOrUndefined(file);
+  if (!realDir || !realFile || !isWithin(realFile, realDir)) return undefined;
+  return realFile;
+}
+
 /** lstat (does NOT follow a final symlink), or undefined when absent. */
 export function lstatOrUndefined(p: string): fs.Stats | undefined {
   try {

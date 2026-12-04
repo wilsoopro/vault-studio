@@ -669,7 +669,16 @@ export const api = {
       `/api/builds/${encodeURIComponent(id)}/userscripts`,
     ).then((r) => r.userscripts),
   purgeCaptureEvents: () => req<{ ok: boolean }>("/api/capture/events", { method: "DELETE" }),
-  captureCandidates: () => req<{ candidates: CaptureCandidate[]; events: number; truncated: boolean }>("/api/capture/candidates"),
+  captureCandidates: () => req<{ candidates: CaptureCandidate[]; events: number; truncated: boolean; early?: CaptureCandidate[] }>("/api/capture/candidates"),
+  /** Plain words for one candidate (rules, or the user's model when one is set). */
+  explainCandidate: (id: string) =>
+    req<{ summary: string; idea: string; build: "userscript" | "desktop-script" | "shortcut" | "none"; ai: boolean }>(`/api/capture/candidates/${encodeURIComponent(id)}/explain`, { method: "POST", body: "{}" }),
+  /** The desktop sensor script as text; every call mints a NEW capture secret for that copy. */
+  async desktopSensor(): Promise<string> {
+    const res = await fetch("/api/capture/desktop-sensor", { credentials: "include" });
+    if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
+    return res.text();
+  },
   candidateAction: (id: string, action: "dismiss" | "restore" | "live" | "verify", body: Record<string, unknown> = {}) =>
     req<Record<string, unknown>>(`/api/capture/candidates/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify(body) }),
   backlogFromCapture: (id: string, projectId: string) =>
@@ -1126,6 +1135,8 @@ export const api = {
   jarvisCommand: (body: { text: string; source?: "text" | "voice"; token?: string; desktopToken?: string }) =>
     req<JarvisCommandReply>("/api/jarvis/command", { method: "POST", body: JSON.stringify(body) }),
   jarvisStatus: () => req<JarvisStatus>("/api/jarvis/status"),
+  /** Which optional HUD backdrop files exist in <home>/jarvis (none by default: the built-in glow is used). */
+  jarvisBackdrop: () => req<{ webm: boolean; mp4: boolean; poster: boolean }>("/api/assets/jarvis"),
   jarvisActions: () => req<{ intents: JarvisIntentView[]; source: "user" | "example"; problem?: string }>("/api/jarvis/actions"),
   /** Copy an actions.json (same schema as the desktop agent's) into <home>/jarvis; the path must be inside a workspace root. */
   jarvisImport: (path: string) =>
@@ -1199,6 +1210,14 @@ export interface JarvisResult {
   desktopToken?: string;
   signed?: boolean;
   unmatched?: boolean;
+  /** The understanding tier read the words as this known command. */
+  understood?: string;
+  /** The understanding tier read the words as these commands, in order (waiting for confirm). */
+  steps?: string[];
+  /** Known command phrases to offer as buttons. */
+  suggestions?: string[];
+  /** The message is the model's own sentence, not a command result. */
+  ai?: boolean;
 }
 export interface JarvisCommandReply {
   matched: { name: string; type: string; phrase: string } | null;
@@ -1211,6 +1230,8 @@ export interface JarvisStatus {
   problem?: string;
   voice: "browser";
   desktopPort: number;
+  /** The understanding tier: asked when no phrase matches (the user's default model, no tools). */
+  assist?: { state: "on"; model: string } | { state: "off" | "unavailable"; detail: string };
 }
 export interface JarvisIntentView {
   name: string;

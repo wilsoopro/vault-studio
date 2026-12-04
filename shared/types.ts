@@ -1161,7 +1161,7 @@ export const ConfigSchema = z.object({
    * Edition 3 (package B): JARVIS. `desktopAgentPort` is the Windows desktop
    * agent's port, always reached on 127.0.0.1 (loopback only). Unset = 8765.
    */
-  jarvis: z.preprocess((v) => (v === null ? undefined : v), z.object({ desktopAgentPort: z.number().int().min(1).max(65535).optional() }).optional()),
+  jarvis: z.preprocess((v) => (v === null ? undefined : v), z.object({ desktopAgentPort: z.number().int().min(1).max(65535).optional(), aiAssist: z.boolean().optional() }).optional()),
   /** Calendar Hub: sources, layers, rules, notifications; see CalendarHubConfigSchema. Empty by default. */
   calendarHub: CalendarHubConfigSchema.default(DEFAULT_CALENDAR_HUB),
   providers: z.record(ProviderConfigSchema).default({}),

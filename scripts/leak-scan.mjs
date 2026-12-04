@@ -24,7 +24,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", 
 // The lockfile is NO LONGER skipped: it previously hid the CodeArtifact mirror
 // leak (account id in every `resolved` URL). It must be scanned like any source.
 const SKIP_FILES = new Set();
-const SCAN_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".ndjson", ".md", ".html", ".css", ".txt", ".yml", ".yaml"]);
+const SCAN_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".ndjson", ".md", ".html", ".css", ".txt", ".yml", ".yaml", ".py"]);
 // Extensionless files worth scanning (license/notice/etc.).
 const SCAN_NAMES = new Set(["LICENSE", "NOTICE", ".gitignore"]);
 

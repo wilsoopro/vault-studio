@@ -45,7 +45,7 @@ export class BudgetBlockedError extends Error {
 }
 
 /** What a metered call is, for the message and the log. */
-export type MeteredCall = "chat" | "automation" | "build" | "optimizer" | "pipeline-pick" | "meeting-brief" | "brief-triage" | "subagent" | "cli-run" | "digest";
+export type MeteredCall = "chat" | "automation" | "build" | "optimizer" | "pipeline-pick" | "meeting-brief" | "brief-triage" | "subagent" | "cli-run" | "digest" | "jarvis-assist" | "capture-explain";
 
 export type GateResult = { blocked: false } | { blocked: true; message: string };
 

@@ -22,6 +22,12 @@
  *    meeting brief) gets a fixed markdown prep brief.
  *  - (Wave 7) A system prompt carrying `SLACK_DIGEST_V1` (the Slack digest)
  *    gets two fixed bullet lines counting the messages and channels.
+ *  - A system prompt carrying `JARVIS_ASSIST_V1` (JARVIS's understanding
+ *    tier) gets JSON naming the listed command whose NAME words appear in the
+ *    request (two or more names joined by "then" in the request: a plan;
+ *    "what can you" in the request: an answer; otherwise none).
+ *  - A system prompt carrying `CAPTURE_EXPLAIN_V1` (the CI Engine's plain
+ *    words for a candidate) gets fixed explanation JSON.
  */
 import type { Model, SseEvent } from "../../shared/types.js";
 import type { Provider, StreamRequest } from "./base.js";
@@ -189,6 +195,57 @@ export class MockProvider implements Provider {
         }
       }
       const reply = `- ${n} message(s) across ${channels.size} channel(s).\n- Nothing here needs a reply from the mock.`;
+      for (const d of chunk(reply, 64)) yield { type: "text", delta: d };
+      yield { type: "token_usage", in: text.length, out: reply.length };
+      return;
+    }
+
+    // JARVIS understanding-tier fixture (its system text carries
+    // JARVIS_ASSIST_V1). Reads the one-JSON-object-per-line command list and
+    // the fenced request; picks commands by NAME words found in the request.
+    // Deterministic, and it never emits a tool call.
+    if (req.system?.includes("JARVIS_ASSIST_V1")) {
+      const names: string[] = [];
+      let request = "";
+      let inRequest = false;
+      for (const line of text.split("\n")) {
+        if (line.startsWith("<<<REQUEST ")) inRequest = true;
+        else if (line.startsWith("<<<END ")) inRequest = false;
+        else if (inRequest) request += ` ${line}`;
+        else {
+          try {
+            const c = JSON.parse(line) as { name?: unknown };
+            if (typeof c.name === "string") names.push(c.name);
+          } catch {
+            /* the heading line */
+          }
+        }
+      }
+      const said = request.toLowerCase();
+      const words = new Set(said.match(/[a-z0-9]+/g) ?? []);
+      const fits = (name: string): boolean => {
+        const parts = name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && w !== "open");
+        return parts.length > 0 && parts.every((w) => words.has(w));
+      };
+      const hits = names.filter(fits).sort((a, b) => said.indexOf(a.split(/[^a-z0-9]+/i).pop()!.toLowerCase()) - said.indexOf(b.split(/[^a-z0-9]+/i).pop()!.toLowerCase()));
+      let reply: string;
+      if (said.includes("what can you")) reply = JSON.stringify({ answer: `I can run ${names.length} commands for you.`, suggest: names.slice(0, 2) });
+      else if (hits.length >= 2 && /\bthen\b/.test(said)) reply = JSON.stringify({ steps: hits.map((intent) => ({ intent, args: "" })) });
+      else if (hits.length >= 1) reply = JSON.stringify({ intent: hits[0], args: (/\babout (.+)$/.exec(request.trim()) ?? [])[1] ?? "" });
+      else reply = JSON.stringify({ none: true, suggest: names.slice(0, 1) });
+      for (const d of chunk(reply, 64)) yield { type: "text", delta: d };
+      yield { type: "token_usage", in: text.length, out: reply.length };
+      return;
+    }
+
+    // CI Engine explanation fixture (its system text carries
+    // CAPTURE_EXPLAIN_V1): fixed, well-formed explanation JSON.
+    if (req.system?.includes("CAPTURE_EXPLAIN_V1")) {
+      const reply = JSON.stringify({
+        summary: "You repeat this short routine many times a day.",
+        idea: "A small userscript could do the repeated steps in one click.",
+        build: "userscript",
+      });
       for (const d of chunk(reply, 64)) yield { type: "text", delta: d };
       yield { type: "token_usage", in: text.length, out: reply.length };
       return;

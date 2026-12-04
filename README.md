@@ -78,8 +78,11 @@ provider login or inference was verified in this audit.
   route patterns only, never page content — and the CI Engine mines them into
   candidates (repeated steps, hotspots, slow pages, tool switching) ranked by
   minutes a day. A candidate can be sent to a build backlog; it never builds
-  anything on its own. After a fix goes live, a before/after check writes a
-  plain-English time-saved note. The build list/diff viewer is the **Builds**
+  anything on its own. Each candidate has a **What does this mean?** button
+  that explains it and what could be built, and an optional Windows desktop
+  sensor adds which kind of app is in front (never window titles). The
+  recorder has its own card on the Command Centre. After a fix goes live, a
+  before/after check writes a plain-English time-saved note. The build list/diff viewer is the **Builds**
   view.
 - **Userscripts:** one place to install the capture sensor, your own scripts,
   and any userscript an accepted build made (only when it has real `@match`
@@ -168,6 +171,9 @@ provider login or inference was verified in this audit.
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
   import yours in Settings → JARVIS) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
+  When your words match no phrase and a model is configured, JARVIS asks it
+  which of your commands you meant, shows how it read you, and waits for
+  Confirm before anything that opens a link or runs on the laptop.
   Honest limits: launching desktop apps and PowerShell commands are Windows
   only. They run only when the JARVIS desktop agent is online on
   `127.0.0.1:8765` of the Studio host; otherwise JARVIS says so and runs

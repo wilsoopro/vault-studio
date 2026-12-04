@@ -80,6 +80,7 @@ import { registerCatalogRoutes } from "./catalog.js";
 import { registerSkillImportRoutes } from "./skills-import.js";
 import { createDigests, digestsConfigProblem } from "./digests.js";
 import { registerIntroAssetRoutes } from "./intro-assets.js";
+import { registerJarvisAssetRoutes } from "./jarvis-assets.js";
 import { IntroAutomationGate, registerIntroAutomationRoute } from "./intro-automations.js";
 import { connectConfiguredMcpServers } from "./mcp/stdioClient.js";
 import { createMcp, type Mcp } from "./mcp/api.js";
@@ -115,6 +116,7 @@ import { createHealth, healthConfigProblem } from "./health.js";
 import { createServices } from "./services.js";
 import { createDesktopApps } from "./desktop-apps.js";
 import { createInboxSetup } from "./inbox-setup.js";
+import { createAssist } from "./assist.js";
 import { createJarvis } from "./jarvis.js";
 import { createSlacker } from "./slacker.js";
 import { createSiteDecoderTool } from "./tools/builtins/site-decoder.js";
@@ -1323,6 +1325,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
     config,
     dir: paths.captureDir,
     backlog: { store: backlog.store, hasProject: (id) => builds.store.getProject(id) !== undefined },
+    // Plain words for a candidate: one no-tools model question, metered.
+    assist: createAssist({ config, makeProvider: (n) => makeProvider(n, "capture-explain"), budgetGate: budgetGate("capture-explain"), secrets: allSecrets, log }),
     log,
   });
 
@@ -1658,6 +1662,11 @@ export function createApp(opts: CreateAppOptions): AppContext {
     // by which time it exists.
     services: { list: () => services.list() },
     jarvisSummary: () => jarvis.cardSummary(),
+    // The workflow recorder on the hub: off / waiting / recording / patterns found.
+    recorderSummary: () => {
+      const v = capture.pipelineView();
+      return { enabled: v.enabled, events: v.events, sensors: v.sensors, newestTs: v.newestTs, candidates: v.candidates };
+    },
     log,
   });
 
@@ -2624,6 +2633,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // Wave 1 (#1): the intro video: the user's own from <home>/intro, else the
   // built-in one from <repo>/assets/intro (allow-listed names only).
   registerIntroAssetRoutes(api, paths.introDir, opts.bundledIntroDir ?? undefined);
+  // The optional JARVIS HUD backdrop: the user's own file in <home>/jarvis, nothing bundled.
+  registerJarvisAssetRoutes(api, path.join(paths.home, "jarvis"));
 
   // Review m3: the intro's first-open automations, at most once per 10
   // minutes across every tab. Job ids come from config, never the request.
@@ -2780,7 +2791,27 @@ export function createApp(opts: CreateAppOptions): AppContext {
         return { ok: true, navigate: "command-centre", message: names.length ? `Saved commands: ${names.slice(0, 12).join(", ")}.` : "No saved commands yet." };
       },
       sessions: () => ({ ok: true, navigate: "sessions", message: "Opening Sessions." }),
+      // What the workflow recorder has noticed, in one spoken-length answer.
+      recorder: () => {
+        const v = capture.pipelineView();
+        if (!v.enabled) return { ok: true, navigate: "ci-engine", message: "The workflow recorder is off, so I have nothing to suggest yet. Opening it: turn it on and install the sensor." };
+        const fresh = v.candidates.filter((c) => c.status === "new").sort((a, b) => b.minutesPerDay - a.minutesPerDay);
+        if (fresh.length === 0) {
+          return { ok: true, navigate: "ci-engine", message: `The recorder is on with ${v.events} event(s) kept, and nothing repeats often enough to suggest yet. Opening it.` };
+        }
+        const top = fresh.slice(0, 3).map((c, i) => `${i + 1}. ${c.title} (about ${c.minutesPerDay} min a day)`);
+        return { ok: true, navigate: "ci-engine", message: [`I have noticed ${fresh.length} repeated pattern(s). The biggest:`, ...top, "Opening the recorder: add one to the backlog to have it built."].join("\n") };
+      },
     },
+    // The understanding tier: one no-tools question to the user's own model
+    // when no phrase matches (metered and budget-gated as "jarvis-assist").
+    assist: createAssist({
+      config,
+      makeProvider: (n) => makeProvider(n, "jarvis-assist"),
+      budgetGate: budgetGate("jarvis-assist"),
+      secrets: allSecrets,
+      log,
+    }),
     secrets: allSecrets,
     log,
   });

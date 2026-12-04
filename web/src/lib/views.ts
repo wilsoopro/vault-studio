@@ -213,7 +213,7 @@ export function rememberView(storage: Pick<Storage, "setItem"> | undefined, v: A
  * sees only what they need. They stay reachable by link and the command
  * palette, the one in use is always shown, and "Show all tools" brings them back.
  */
-export const ADVANCED_VIEWS: readonly AppView[] = ["specs", "pipeline", "ci-engine", "userscripts", "slacker", "jarvis", "cli", "health", "services", "insights", "artifacts"];
+export const ADVANCED_VIEWS: readonly AppView[] = ["specs", "pipeline", "userscripts", "slacker", "cli", "health", "services", "insights", "artifacts"];
 export const ADVANCED_KEY = "vault-studio.show-all-tools";
 
 export function readShowAllTools(storage: Pick<Storage, "getItem"> | undefined): boolean {

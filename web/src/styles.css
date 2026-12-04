@@ -5506,3 +5506,19 @@ kbd {
 .vs-slk-setup li[data-done="true"] {
   color: var(--text-dim);
 }
+
+/* CI Engine: setup checklist, plain-words explanation, early signals. */
+.vs-cie-setup h3 { margin: 0 0 4px; }
+.vs-cie-setup-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.vs-cie-setup-step { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+.vs-cie-setup-mark { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; border: 1px solid var(--border); opacity: 0.85; }
+.vs-cie-setup-step[data-done="true"] .vs-cie-setup-mark { background: var(--accent); color: var(--bg); border-color: transparent; }
+.vs-cie-setup-step[data-done="true"] strong { opacity: 0.7; font-weight: 500; }
+.vs-cie-setup-body { margin-top: 6px; display: grid; gap: 6px; justify-items: start; }
+.vs-cie-setup-body p { margin: 0; }
+.vs-cie-why { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 6px; }
+.vs-cie-why p { margin: 0 0 6px; }
+.vs-cie-why p:last-child { margin-bottom: 0; }
+.vs-cie-early { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vs-cie-early li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; }
+.vs-cie-early-title { flex: 1 1 240px; }

@@ -34,6 +34,8 @@ invalid value fails fast with a message.
 | `capture.retentionDays` | number | `30` | Stored capture events older than this (1–365) are deleted. |
 | `capture.denyHosts` | string[] | `[]` | Extra host substrings whose events are dropped on arrival, on top of the built-in list. |
 | `capture.hourlyRate` | number | *(unset)* | Optional; when set, the before/after note puts a money figure on the time saved. |
+| `jarvis.desktopAgentPort` | number | `8765` | Loopback port of the optional JARVIS desktop agent on the Studio host (launch and PowerShell intents). |
+| `jarvis.aiAssist` | boolean | `true` | Let JARVIS ask your default model what you meant when no phrase matches (see [JARVIS understanding](#jarvis-understanding)). `false` = phrase matching only. |
 | `retention.sessionsDays` | number | `0` | Delete a chat session idle for more than this many days (0–3650; **0 = keep forever**). Pinned sessions are kept. Swept at start-up and once a day; set it in Settings → Retention (see [Retention and data](#retention-and-data)). |
 | `insights.sources` | string[] | all four | Which histories Insights reads: `kiro`, `claude`, `codex`, `gemini`. |
 | `sync.repos` | string[] | `[]` | Git checkouts the Command Centre's **Sync** card reads `git status` of (read-only). Each must be inside `workspaceRoots` (see [Command Centre](#command-centre-command-deck-and-pipeline-wave-4)). |
@@ -644,10 +646,43 @@ observed day. `POST /api/capture/candidates/:id/dismiss|restore`.
 - `POST /api/backlog/from-capture/:id { projectId }` adds a **queued** backlog
   item (`source: "capture"`) and nothing else; no build is queued or started
   (`409` if it is already in the backlog).
+- `POST /api/capture/candidates/:id/explain` answers `{ summary, idea, build, ai }`:
+  what the pattern is, what could be built for it and which kind of build
+  (`userscript`, `desktop-script`, `shortcut` or `none`). With a plain API
+  model configured it asks that model (no tools, metered as
+  `capture-explain`, only the sanitised pattern is sent); otherwise, or when
+  the reply is unusable, built-in rules answer and `ai` is `false`.
+- The same response carries `early`: up to 8 patterns that are starting to
+  show but are below the candidate thresholds. They are read-only hints and
+  cannot be sent to a backlog.
 - `POST /api/capture/candidates/:id/live { at? }`, then `…/verify`, compares
   the pattern's rate in the 14 days before go-live with the 28 days after
   (go-live day excluded) and stores a plain-English note. It refuses to score
   with no data on either side.
+
+### Desktop sensor (optional, Windows)
+
+The browser sensor cannot see time spent outside the browser. `GET
+/api/capture/desktop-sensor` (UI token; the **Download desktop sensor** button
+in the CI Engine view) returns `vault-desktop-sensor.py` with its own capture
+secret and the loopback ingest address filled in. It needs Python 3 and
+nothing else. Run it with `python vault-desktop-sensor.py`; `--once` sends one
+reading and exits; `--autostart on|off` adds or removes a logon task.
+
+What it sends: the name of the program in front, and for how long. The server
+keeps only a coarse bucket (`app:spreadsheet`, `app:mail`, `app:chat`,
+`app:editor`, …), never a window title, file name or keystroke; lock screens,
+sign-in windows and password managers are dropped, as is anything matching
+`capture.denyHosts`. Switching between desktop apps alone is never reported as
+a candidate; app time only counts where it joins up with a site you use.
+
+### Recorder on the Command Centre
+
+The Command Centre shows a **Workflow recorder** card (off, waiting for a
+sensor, collecting, or how many candidates are waiting) with a button that
+opens the CI Engine view. A fresh install sees a four-step checklist there:
+turn capture on, install the browser sensor, let it collect, add a build
+project.
 
 ### Userscripts
 
@@ -1484,6 +1519,38 @@ with the same shared validators (`isValidTimeZone`, `ScheduleConfigSchema`,
 `BriefConfigSchema`) before `POST /api/config/home`, which checks it again
 along with the folder and read-tool rules. `health` and `cliPanel` are kept by
 a provider save that does not mention them.
+
+### JARVIS understanding
+
+JARVIS matches what you type or say against the phrases in your command list
+first; that path is instant and uses no model. When nothing matches and a
+plain API model is configured (`bedrock`, `anthropic`, `openai-compatible`),
+it sends the request and the list of command names to that model and asks
+which one you meant. The model gets no tools and can only answer with a
+command from your list, a short plan of them, a one-line answer, or "none".
+
+- The reply is shown as **AI read that as: …** above the result.
+- A command that opens a link, runs on the laptop, or has more than one step
+  always waits for **Confirm**; nothing runs on a guess.
+- With no usable model, or when it times out (20 s), JARVIS falls back to
+  the closest commands by shared words and offers them as buttons.
+- Each call is metered as `jarvis-assist` and obeys the usage budget.
+- Agent CLI providers are never used for this. `jarvis.aiAssist: false`
+  turns it off.
+
+`what should I automate` (the `recorder` built-in) reads the recorder's top
+candidates aloud; `open recorder` opens the CI Engine view.
+
+### JARVIS backdrop (optional)
+
+Put your own moving or still background in `<data home>/jarvis/` and the HUD
+plays it behind the orb: `backdrop.webm`, `backdrop.mp4` or `backdrop.jpg`
+(only those three names; anything else in the folder is ignored). The clip
+speeds up and brightens while JARVIS is listening, thinking or speaking, and
+slows when idle. With "reduce motion" set in the operating system, the still
+image is shown instead (or the first frame). `GET /api/assets/jarvis` lists
+what is there; nothing ships with the repo, so a fresh install has the plain
+HUD.
 
 ## Digests, quick capture, catalogue, Matrix theme and navigation (wave 7)
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vault Capture
 // @namespace    vault-studio.capture
-// @version      1.1.0
+// @version      1.2.0
 // @description  Opt-in workflow sensor for the Vault Studio CI Engine. Records WHICH pages and known controls you use (route patterns, timestamps, dwell) and sends them to YOUR OWN Vault Studio on this machine. Never page content, search terms, ids or keystrokes.
 // @match        *://*/*
 // @grant        GM_setValue
@@ -211,7 +211,22 @@
     visibleMs = 0;
     visibleSince = document.hidden ? null : Date.now();
     hideSent = false;
+    lastEnter = Date.now();
     record("pageview");
+  }
+  // Coming BACK to a page that was already open (another tab, or another
+  // program, had focus) is a visit too. Without this, bouncing between two
+  // open tabs, or between a page and a desktop app, was invisible: only the
+  // first load of each page was ever recorded. At most one per RETURN_GAP_MS,
+  // because a tab switch fires both "visible" and "focus".
+  var RETURN_GAP_MS = 1500;
+  var lastEnter = Date.now();
+  var blurredAt = null;
+  function returnToPage() {
+    var now = Date.now();
+    if (document.hidden || now - lastEnter < RETURN_GAP_MS) return;
+    lastEnter = now;
+    record("pageview", null, currentRoute);
   }
 
   // ---------------------------------------------------------------------
@@ -259,7 +274,15 @@
         visibleSince = Date.now();
         visibleMs = 0;
         hideSent = false;
+        returnToPage();
       }
+    });
+    // The window lost focus to another program and got it back (the tab
+    // stays "visible" the whole time, so visibilitychange never fires).
+    window.addEventListener("blur", function () { blurredAt = Date.now(); });
+    window.addEventListener("focus", function () {
+      if (blurredAt !== null && Date.now() - blurredAt >= RETURN_GAP_MS) returnToPage();
+      blurredAt = null;
     });
     window.addEventListener("pagehide", function () { pageHide(); flush(); });
     // Single-page apps: watch route changes (debounced).

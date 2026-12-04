@@ -28,9 +28,11 @@ const SHOTS = process.env["VS_SHOTS_DIR"];
  * Centre budget was raised to 13 on 2026-10-24 (the owner): the page carries six
  * status cards, the kill switch and six section cards (New build, Builds,
  * Engines, Projects, Backlog, Automations), and the owner kept every card.
+ * Raised to 14 on 2026-12-04 (the owner): the workflow recorder gets its own
+ * status card so it can be found from the Command Centre.
  */
 const HOME_MAX = 5;
-const CC_MAX = 13;
+const CC_MAX = 14;
 
 interface Reading {
   count: number;

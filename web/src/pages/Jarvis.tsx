@@ -20,7 +20,7 @@
  * (components/JarvisHost.tsx). Reduced motion: the orb draws one still frame,
  * the boot screen is skipped and CSS animations are off.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { api, type JarvisIntentView, type JarvisLogEntry, type JarvisResult, type JarvisStatus } from "../api/client";
 import { isAppView } from "../lib/views";
 import {
@@ -42,6 +42,8 @@ import "../styles/jarvis.css";
 type OrbState = "idle" | "listening" | "thinking" | "speaking";
 const STATUS_TEXT: Record<OrbState, string> = { idle: "standing by", listening: "listening", thinking: "processing", speaking: "responding" };
 const TARGETS: Record<OrbState, number> = { idle: 0.25, listening: 0.85, thinking: 0.6, speaking: 1.0 };
+/** The optional backdrop video follows the orb: it speeds up while JARVIS listens, thinks or speaks. */
+const BACKDROP_RATE: Record<OrbState, number> = { idle: 0.6, listening: 1.0, thinking: 1.5, speaking: 1.2 };
 
 const reducedMotion = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -223,12 +225,27 @@ let bootedThisPage = false;
 const BOOT_HOLD_MS = 1600;
 const BOOT_LINE_MS = 110;
 
-interface Msg {
+interface MsgExtras {
+  /** "I read that as ..." (the understanding tier chose a known command). */
+  understood?: string;
+  /** The steps of a plan waiting for a signature. */
+  steps?: string[];
+  /** Known command phrases, shown as buttons that run them. */
+  suggestions?: string[];
+  /** The signing gate is armed for this message: show Confirm / Cancel. */
+  confirm?: boolean;
+  /** The text is the model's own sentence. */
+  ai?: boolean;
+}
+interface Msg extends MsgExtras {
   id: number;
   text: string;
   cls: string;
   link?: string;
 }
+
+/** A suggestion as a runnable command: "search for ..." needs the user's detail, so it is typed, not run. */
+const needsDetail = (phrase: string): boolean => phrase.endsWith(" ...");
 
 const greetingPart = (): string => {
   const h = new Date().getHours();
@@ -264,6 +281,19 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
   const [orbState, setOrbState] = useState<OrbState>("idle");
   useOrb(canvasRef, orbState);
 
+  // The user's own backdrop (<home>/jarvis/backdrop.{webm,mp4,jpg}); absent = the built-in navy field and glow.
+  const [backdrop, setBackdrop] = useState<{ webm: boolean; mp4: boolean; poster: boolean } | null>(null);
+  const backdropRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.jarvisBackdrop().then((m) => { if (live && (m.webm || m.mp4 || m.poster)) setBackdrop(m); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    const v = backdropRef.current;
+    if (v) v.playbackRate = BACKDROP_RATE[orbState];
+  }, [orbState, backdrop]);
+
   const [prefs, setPrefs] = useState(readJarvisPrefs);
   useEffect(() => {
     const on = () => setPrefs(readJarvisPrefs());
@@ -280,8 +310,9 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
 
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const nextId = useRef(1);
-  const addMsg = useCallback((text: string, cls: string, link?: string) => {
-    setMsgs((m) => [...m.slice(-199), { id: nextId.current++, text, cls, ...(link ? { link } : {}) }]);
+  const addMsg = useCallback((text: string, cls: string, link?: string, extras: MsgExtras = {}) => {
+    // Only the newest message can hold a live Confirm / Cancel.
+    setMsgs((m) => [...m.slice(-199).map((x) => (x.confirm ? { ...x, confirm: false } : x)), { id: nextId.current++, text, cls, ...(link ? { link } : {}), ...extras }]);
   }, []);
   useEffect(() => {
     const f = feedRef.current;
@@ -351,10 +382,16 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
         });
         const r = reply.result;
         const msg = r.message || (r.ok ? "Done." : "That failed with no detail.");
+        const extras: MsgExtras = {
+          ...(r.understood ? { understood: r.understood } : {}),
+          ...(r.steps && r.steps.length > 0 ? { steps: r.steps } : {}),
+          ...(r.suggestions && r.suggestions.length > 0 ? { suggestions: r.suggestions.slice(0, 4) } : {}),
+          ...(r.ai ? { ai: true } : {}),
+        };
         if (r.needsConfirm) {
           pendingToken.current = r.token;
           desktopToken.current = r.desktopToken;
-          addMsg(msg, "javas confirm");
+          addMsg(msg, "javas confirm", undefined, { ...extras, confirm: true });
           setOrbState("listening");
           say(msg);
           return;
@@ -362,7 +399,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
         pendingToken.current = undefined;
         desktopToken.current = undefined;
         const cls = r.ok ? "javas" : r.unsupported ? "javas desktop" : "javas err";
-        addMsg(msg, cls, safeOpenUrl(r.openUrl) ?? undefined);
+        addMsg(msg, cls, safeOpenUrl(r.openUrl) ?? undefined, extras);
         setOrbState("idle");
         say(r.ok || r.unsupported ? msg : `Problem. ${msg}`);
         act(r);
@@ -556,7 +593,15 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
   const voiceNote = !prefs.voice ? "Voice is off (Settings > JARVIS)." : SR === null ? VOICE_MISSING : null;
 
   return (
-    <div className="jarvis-hud" data-testid="jarvis-hud" data-overlay={overlay ? "true" : "false"}>
+    <div className="jarvis-hud" data-testid="jarvis-hud" data-overlay={overlay ? "true" : "false"} data-backdrop={backdrop ? "true" : "false"}>
+      {backdrop && (backdrop.webm || backdrop.mp4) && !reducedMotion() ? (
+        <video ref={backdropRef} className="jh-backdrop" data-testid="jarvis-backdrop" data-state={orbState} autoPlay loop muted playsInline aria-hidden="true" poster={backdrop.poster ? "/api/assets/jarvis/backdrop.jpg" : undefined}>
+          {backdrop.webm && <source src="/api/assets/jarvis/backdrop.webm" type="video/webm" />}
+          {backdrop.mp4 && <source src="/api/assets/jarvis/backdrop.mp4" type="video/mp4" />}
+        </video>
+      ) : backdrop?.poster ? (
+        <img className="jh-backdrop" data-testid="jarvis-backdrop" data-state={orbState} src="/api/assets/jarvis/backdrop.jpg" alt="" aria-hidden="true" />
+      ) : null}
       {booting && (
         <div className={`jh-boot${bootFading ? " fading" : ""}`} data-testid="jarvis-boot" aria-hidden="true">
           <div className="jh-boot-inner">
@@ -587,6 +632,20 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
           <span className={`jh-tele${voiceIn ? "" : " bad"}`} title="Browser speech recognition">
             VOICE: <b>{voiceIn ? "READY" : "TEXT ONLY"}</b>
           </span>
+          {status?.assist && (
+            <span
+              className={`jh-tele${status.assist.state === "on" ? "" : " bad"}`}
+              data-testid="jarvis-tele-ai"
+              data-state={status.assist.state}
+              title={
+                status.assist.state === "on"
+                  ? `When no command matches your words, they and your command names go to your model (${status.assist.model}) to pick one. It can only choose from your list; links, desktop commands and plans wait for your confirm.`
+                  : `Phrase matching only: ${status.assist.detail}`
+              }
+            >
+              AI: <b>{status.assist.state === "on" ? "ON" : status.assist.state === "off" ? "OFF" : "NO MODEL"}</b>
+            </span>
+          )}
           <span className={`jh-tele${linkUp === false ? " bad" : ""}`} title="The Vault Studio API">
             LINK: <b>{linkUp === null ? "..." : linkUp ? "ONLINE" : "OFFLINE"}</b>
           </span>
@@ -613,15 +672,62 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
           </section>
           <section className="jh-feed" ref={feedRef} aria-live="polite" data-testid="jarvis-feed">
             {msgs.map((m) => (
-              <div key={m.id} className={`msg ${m.cls}`} data-testid={m.cls.startsWith("you") ? "jarvis-msg-you" : "jarvis-msg"}>
-                {m.text}
-                {m.link && (
-                  <>
-                    {"\n"}
-                    <a href={m.link} target="_blank" rel="noopener noreferrer">{m.link}</a>
-                  </>
+              <Fragment key={m.id}>
+                {m.understood && (
+                  <div className="jh-read" data-testid="jarvis-understood" title="No command matched your exact words, so your model picked the closest one from your list.">
+                    AI READ THAT AS <b>{m.understood}</b>
+                  </div>
                 )}
-              </div>
+                <div className={`msg ${m.cls}`} data-testid={m.cls.startsWith("you") ? "jarvis-msg-you" : "jarvis-msg"} data-ai={m.ai ? "true" : undefined}>
+                  {m.text}
+                  {m.link && (
+                    <>
+                      {"\n"}
+                      <a href={m.link} target="_blank" rel="noopener noreferrer">{m.link}</a>
+                    </>
+                  )}
+                </div>
+                {m.steps && (
+                  <ol className="jh-steps" data-testid="jarvis-steps">
+                    {m.steps.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ol>
+                )}
+                {(m.confirm || m.suggestions) && (
+                  <div className="jh-chips" data-testid="jarvis-chips">
+                    {m.confirm && (
+                      <>
+                        <button type="button" className="jh-chip go" data-testid="jarvis-confirm" onClick={() => void sendRef.current("confirm")}>
+                          Confirm
+                        </button>
+                        <button type="button" className="jh-chip" data-testid="jarvis-cancel" onClick={() => void sendRef.current("cancel")}>
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                    {m.suggestions?.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className="jh-chip"
+                        data-testid="jarvis-suggestion"
+                        title={needsDetail(s) ? "Puts this in the command box so you can finish it" : "Run this command"}
+                        onClick={() => {
+                          if (!needsDetail(s)) return void sendRef.current(s);
+                          const el = inputRef.current;
+                          if (el) {
+                            el.value = s.slice(0, -3);
+                            el.focus();
+                          }
+                        }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
             ))}
           </section>
         </div>

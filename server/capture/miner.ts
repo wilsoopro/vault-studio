@@ -16,11 +16,25 @@
  *    variation): the signature of manual, repetitive work.
  *  - loop: ping-pong between exactly two sites within a session.
  *
+ * Desktop-app events ("app:<bucket>", from the desktop sensor) are mined with
+ * a focus-noise filter, because "you switch windows a lot" is not something a
+ * tool can fix:
+ *  - the browser and "other" buckets are ignored (the browser sensor records
+ *    the detail; an unknown program is too vague to build for);
+ *  - a sequence made only of app steps, a loop between two apps and a hotspot
+ *    on an app are never reported;
+ *  - what remains is the useful part: a site <-> app loop (copying between a
+ *    web page and a spreadsheet), a routine that mixes pages and apps, and
+ *    long uniform time in one app.
+ * An app event joins the browser session that was active at the time, so a
+ * page -> app -> page routine reads as one stream.
+ *
  * Rates are per OBSERVED day (UTC days that have any event), so gaps and
  * weekends do not dilute them. A candidate's id is a hash of its kind + key,
  * so re-mining refreshes the same candidates instead of adding new ones.
  */
 import type { CaptureCandidate, CaptureEvent, CaptureVerification } from "../../shared/types.js";
+import { APP_PREFIX, isAppTool } from "./sanitize.js";
 
 export interface MinerSettings {
   hotspotPerDay: number;
@@ -42,6 +56,29 @@ export const DEFAULT_MINER_SETTINGS: MinerSettings = {
   loop: { minBounces: 3, maxGapMs: 120_000, minRunsPerDay: 2 },
   verify: { preDays: 14, postDays: 28 },
 };
+
+/**
+ * Looser thresholds for "early signals": patterns that are starting to show
+ * but have not repeated enough to be a candidate. Shown for information
+ * only; an early signal can never be queued or built.
+ */
+export const EARLY_MINER_SETTINGS: MinerSettings = {
+  ...DEFAULT_MINER_SETTINGS,
+  hotspotPerDay: 8,
+  ngram: { minN: 3, maxN: 8, minPerDay: 2, minSessions: 2 },
+  dwell: { minVisits: 5, minMedianMs: 20_000, maxCv: 0.5 },
+  loop: { minBounces: 2, maxGapMs: 120_000, minRunsPerDay: 1 },
+};
+/** At most this many early signals are returned. */
+export const MAX_EARLY_SIGNALS = 8;
+
+/** App buckets that carry no usable signal (see the header). */
+const IGNORED_APP_TOOLS: ReadonlySet<string> = new Set([`${APP_PREFIX}browser`, `${APP_PREFIX}other`]);
+
+/** The events the miners look at: everything except the ignored app buckets. */
+function minable(events: readonly CaptureEvent[]): CaptureEvent[] {
+  return events.filter((e) => !IGNORED_APP_TOOLS.has(e.tool));
+}
 
 const DAY = 86_400_000;
 const SESSION_GAP_MS = 30 * 60 * 1000;
@@ -92,8 +129,20 @@ function sessionize(events: readonly CaptureEvent[]): { sessions: Session[]; day
   const open = new Map<string, { s: Session; last: number }>();
   const sessions: Session[] = [];
   let seq = 0;
+  // The session id of the latest SITE event: a desktop-app event joins it.
+  let lastSiteSession: string | undefined;
   for (const e of sorted) {
     days.add(utcDay(e.ts));
+    if (isAppTool(e.tool)) {
+      const host = lastSiteSession !== undefined ? open.get(lastSiteSession) : undefined;
+      if (host && e.ts - host.last <= SESSION_GAP_MS) {
+        host.s.events.push(e);
+        host.last = e.ts;
+        continue;
+      }
+    } else {
+      lastSiteSession = e.session;
+    }
     const cur = open.get(e.session);
     if (cur && e.ts - cur.last <= SESSION_GAP_MS) {
       cur.s.events.push(e);
@@ -157,6 +206,8 @@ function mineSequences(sessions: Session[], days: number, s: MinerSettings): Min
       }
     });
     for (const [key, rec] of counts) {
+      // Focus noise: a run made only of desktop-app steps is window switching.
+      if (key.split(">>").every((t) => t.startsWith(APP_PREFIX))) continue;
       if (rec.count / days >= s.ngram.minPerDay && rec.sessions.size >= s.ngram.minSessions) {
         accepted.push({ n, key, count: rec.count, sessions: rec.sessions, gaps: rec.gaps });
         for (const o of rec.occ) for (let j = o.i; j < o.i + n; j++) claimed[o.si]![j] = true;
@@ -209,6 +260,8 @@ function mineHotspots(sessions: Session[], days: number, s: MinerSettings): Mine
   }
   const out: Mined[] = [];
   for (const [key, rec] of counts) {
+    // Focus noise: "you open the spreadsheet app a lot" is not a candidate.
+    if (key.startsWith(APP_PREFIX)) continue;
     const perDay = rec.count / days;
     if (perDay < s.hotspotPerDay) continue;
     const d = dwells.get(key);
@@ -303,6 +356,8 @@ function mineLoops(sessions: Session[], days: number, s: MinerSettings): Mined[]
   }
   const out: Mined[] = [];
   for (const [pair, rec] of groups) {
+    // Focus noise: a loop between two desktop apps is alt-tabbing.
+    if (pair.split(" <-> ").every((t) => t.startsWith(APP_PREFIX))) continue;
     if (rec.runs / days < s.loop.minRunsPerDay) continue;
     const bouncesPerDay = rec.bounces / days;
     out.push({
@@ -319,17 +374,32 @@ function mineLoops(sessions: Session[], days: number, s: MinerSettings): Mined[]
   return out;
 }
 
+/** "app:spreadsheet" -> "the spreadsheet app"; a site is left as it is. */
+export function toolLabel(tool: string): string {
+  return isAppTool(tool) ? `the ${tool.slice(APP_PREFIX.length)} app` : tool;
+}
+
+/** A "<tool> <route>" key with an app tool named in plain English (an app's route is always "/"). */
+function keyLabel(key: string): string {
+  return key.startsWith(APP_PREFIX) ? toolLabel(key.split(" ")[0]!) : key;
+}
+
 /** A plain-English title for a candidate (the default backlog item title). */
 export function describeCandidate(c: Pick<CaptureCandidate, "kind" | "key" | "steps" | "occurrencesPerDay" | "minutesPerOccurrence">): string {
   const per = `${c.occurrencesPerDay}×/day`;
-  if (c.kind === "sequence") return `Automate a ${c.steps.length}-step routine on ${c.steps[0]?.split(" ")[0] ?? "a site"} (${per})`;
-  if (c.kind === "hotspot") return `Cut trips to ${c.key} (${per})`;
-  if (c.kind === "dwell") return `Speed up manual work on ${c.key} (~${Math.round(c.minutesPerOccurrence * 60)} s each, ${per})`;
-  return `Join up ${c.steps.join(" and ")} (${c.occurrencesPerDay} switches/day)`;
+  if (c.kind === "sequence") {
+    // Name the routine after its first SITE step, so a title never leads with an app.
+    const site = c.steps.map((s) => s.split(" ")[0] ?? "").find((t) => t && !isAppTool(t));
+    return `Automate a ${c.steps.length}-step routine on ${site ?? "a site"} (${per})`;
+  }
+  if (c.kind === "hotspot") return `Cut trips to ${keyLabel(c.key)} (${per})`;
+  if (c.kind === "dwell") return `Speed up manual work on ${keyLabel(c.key)} (~${Math.round(c.minutesPerOccurrence * 60)} s each, ${per})`;
+  return `Join up ${c.steps.map(toolLabel).join(" and ")} (${c.occurrencesPerDay} switches/day)`;
 }
 
 /** Mine every candidate, best (most minutes a day) first. Status is "new"; the API merges stored state. */
-export function mineCandidates(events: readonly CaptureEvent[], settings: MinerSettings = DEFAULT_MINER_SETTINGS): CaptureCandidate[] {
+export function mineCandidates(all_: readonly CaptureEvent[], settings: MinerSettings = DEFAULT_MINER_SETTINGS): CaptureCandidate[] {
+  const events = minable(all_);
   if (events.length < 2) return [];
   const { sessions, days } = sessionize(events);
   const all = [...mineSequences(sessions, days, settings), ...mineHotspots(sessions, days, settings), ...mineDwell(sessions, days, settings), ...mineLoops(sessions, days, settings)];
@@ -339,8 +409,19 @@ export function mineCandidates(events: readonly CaptureEvent[], settings: MinerS
     .slice(0, MAX_CANDIDATES);
 }
 
+/**
+ * Early signals: what the looser thresholds find that the real ones do not
+ * (`exclude` = the ids already reported as candidates). Best first, capped.
+ */
+export function mineEarlySignals(events: readonly CaptureEvent[], exclude: ReadonlySet<string>): CaptureCandidate[] {
+  return mineCandidates(events, EARLY_MINER_SETTINGS)
+    .filter((c) => !exclude.has(c.id))
+    .slice(0, MAX_EARLY_SIGNALS);
+}
+
 /** How often a candidate's pattern occurs in a slice of events (count + observed days). */
-function countOccurrences(c: CaptureCandidate, events: readonly CaptureEvent[], settings: MinerSettings): { count: number; days: number } {
+function countOccurrences(c: CaptureCandidate, all_: readonly CaptureEvent[], settings: MinerSettings): { count: number; days: number } {
+  const events = minable(all_);
   const days = new Set(events.map((e) => utcDay(e.ts))).size;
   let count = 0;
   if (c.kind === "sequence") {

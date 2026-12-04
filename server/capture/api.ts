@@ -8,7 +8,13 @@
  *   POST   /api/capture/installs          mint an install -> {id, secret} (the only time it is shown)
  *   POST   /api/capture/installs/revoke   revoke every install
  *   DELETE /api/capture/events            purge every stored event
- *   GET    /api/capture/candidates        mined friction candidates, ranked by minutes/day
+ *   GET    /api/capture/candidates        mined friction candidates, ranked by minutes/day, plus
+ *                                         `early`: patterns starting to show (information only)
+ *   POST   /api/capture/candidates/:id/explain  plain words for one candidate: {summary, idea, build, ai}.
+ *                                         Rules by default; with a plain API model configured, the
+ *                                         model rewrites it (no tools, the steps fenced as untrusted)
+ *   GET    /api/capture/desktop-sensor    the desktop sensor script (a download) carrying this server's
+ *                                         loopback ingest address and a NEW capture secret
  *   POST   /api/capture/candidates/:id/dismiss | /restore
  *   POST   /api/capture/candidates/:id/live     {at?}  mark it live (the start of the before/after check)
  *   POST   /api/capture/candidates/:id/verify   run the before/after check, store the ROI note
@@ -33,6 +39,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express, { type Express, type Request, type RequestHandler, type Response, type Router } from "express";
 import { z } from "zod/v3";
 import { BACKLOG_PRIORITY_MAX, BACKLOG_PRIORITY_MIN, CAPTURE_EXPORT_SCHEMA, CAPTURE_EXPORT_VERSION, type BacklogItem, type CaptureCandidate, type CaptureEvent, type CaptureExport, type CaptureImportResult, type CaptureStatus, type CaptureVerification, type Config } from "../../shared/types.js";
@@ -41,7 +48,12 @@ import type { BacklogStore } from "../backlog/store.js";
 import { BUILT_IN_DENY_HOSTS, sanitizeEvent, type DropReason } from "./sanitize.js";
 import { CaptureInstalls } from "./secrets.js";
 import { CaptureEventStore, MAX_STORED_EVENTS } from "./store.js";
-import { mineCandidates, verifyCandidate } from "./miner.js";
+import { mineCandidates, mineEarlySignals, verifyCandidate } from "./miner.js";
+import { buildExplainPrompt, parseExplainReply, plainExplanation, type CandidateExplanation } from "./explain.js";
+import type { Assist } from "../assist.js";
+
+/** The desktop sensor shipped in the repo; served with an address and a secret filled in. */
+const DESKTOP_SENSOR_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "sensors", "vault-desktop-sensor.py");
 
 /** Ingest body cap. The sensor batches ~200 events (~40 KB); anything larger is refused before it is parsed. */
 export const CAPTURE_BODY_CAP_BYTES = 256 * 1024;
@@ -146,6 +158,8 @@ export interface CreateCaptureDeps {
   config: Config;
   dir: string;
   backlog: { store: BacklogStore; hasProject: (id: string) => boolean };
+  /** Optional: one no-tools model question, for the plain-words explanation. Absent = rules only. */
+  assist?: Assist;
   log?: (msg: string) => void;
   now?: () => number;
 }
@@ -160,7 +174,7 @@ export interface Capture {
    * /capture/candidates report (stored events, and the merged candidate
    * list), for the Pipeline snapshot. Read-only.
    */
-  pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[] };
+  pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number };
 }
 
 export function createCapture(deps: CreateCaptureDeps): Capture {
@@ -198,8 +212,8 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
    * (or the store's own bounded read cut). Review m3: `readCut` is the read
    * cut alone, the only one that also leaves events out of an export.
    */
-  let cached: { key: string; events: CaptureEvent[]; truncated: boolean; readCut: boolean; mined: CaptureCandidate[] } | undefined;
-  function snapshot(): { events: CaptureEvent[]; truncated: boolean; readCut: boolean; mined: CaptureCandidate[] } {
+  let cached: { key: string; events: CaptureEvent[]; truncated: boolean; readCut: boolean; mined: CaptureCandidate[]; early: CaptureCandidate[] } | undefined;
+  function snapshot(): { events: CaptureEvent[]; truncated: boolean; readCut: boolean; mined: CaptureCandidate[]; early: CaptureCandidate[] } {
     let key = "absent";
     try {
       const st = fs.statSync(eventsFile);
@@ -210,7 +224,9 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     if (cached?.key === key) return cached;
     const { events, truncated } = store.read();
     const recent = events.length > MINE_MAX_EVENTS ? events.slice(-MINE_MAX_EVENTS) : events;
-    cached = { key, events, truncated: truncated || recent.length < events.length, readCut: truncated, mined: mineCandidates(recent) };
+    const mined = mineCandidates(recent);
+    const early = mineEarlySignals(recent, new Set(mined.map((c) => c.id)));
+    cached = { key, events, truncated: truncated || recent.length < events.length, readCut: truncated, mined, early };
     return cached;
   }
 
@@ -230,9 +246,9 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
   }
 
   /** Mined candidates merged with the user's decisions (a decided candidate is kept even once its events age out). */
-  function candidates(): { candidates: CaptureCandidate[]; events: number; truncated: boolean } {
+  function candidates(): { candidates: CaptureCandidate[]; events: number; truncated: boolean; early: CaptureCandidate[] } {
     maybePrune();
-    const { events, truncated, mined } = snapshot();
+    const { events, truncated, mined, early } = snapshot();
     const state = readState();
     const seen = new Set<string>();
     const merged = mined.map((c) => {
@@ -244,7 +260,9 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       if (seen.has(id) || !s.snapshot || s.status === "new") continue;
       merged.push({ ...s.snapshot, status: s.status, ...(s.backlogItemId ? { backlogItemId: s.backlogItemId } : {}), ...(s.liveAt ? { liveAt: s.liveAt } : {}), ...(s.verification ? { verification: s.verification } : {}) });
     }
-    return { candidates: merged, events: events.length, truncated };
+    // An early signal the user already decided on (it was a candidate once) is not shown twice.
+    const decided = new Set(merged.map((c) => c.id));
+    return { candidates: merged, events: events.length, truncated, early: early.filter((c) => !decided.has(c.id)) };
   }
 
   function findCandidate(id: string): CaptureCandidate | undefined {
@@ -466,6 +484,40 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       setState(c, { status });
       res.json({ ok: true, status });
     };
+    // Plain words for one candidate. The rules tier always answers; a model
+    // (when one is configured) rewrites it, and anything unusable in its
+    // reply falls back to the rules. Nothing in the reply is executed.
+    api.post("/capture/candidates/:id/explain", async (req, res) => {
+      const c = findCandidate(String(req.params["id"]));
+      if (!c) return fail(res, 404, "unknown candidate");
+      const plain = plainExplanation(c);
+      const assist = deps.assist;
+      if (!assist || !assist.available().ok) return void res.json(plain);
+      const prompt = buildExplainPrompt(c);
+      const reply = await assist.ask("capture explanation", prompt.system, prompt.user);
+      const parsed: CandidateExplanation | undefined = reply.ok ? parseExplainReply(reply.text) : undefined;
+      res.json(parsed ?? plain);
+    });
+
+    // The desktop sensor, with this server's loopback ingest address and a
+    // NEW capture secret filled in (the same idea as the served userscript).
+    // Token-gated like every route here; the secret is shown this once.
+    api.get("/capture/desktop-sensor", (_req, res) => {
+      let raw: string;
+      try {
+        raw = fs.readFileSync(DESKTOP_SENSOR_FILE, "utf8");
+      } catch {
+        return fail(res, 404, "the desktop sensor is missing from this install");
+      }
+      const minted = installs.mint();
+      log(`[capture] new capture install ${minted.id} (desktop sensor).`);
+      const text = raw.replace("__VS_INGEST_URL__", `http://127.0.0.1:${deps.config.port}/api/capture/events`).replace("__VS_CAPTURE_SECRET__", minted.secret);
+      res.setHeader("Content-Type", "text/x-python; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="vault-desktop-sensor.py"');
+      res.setHeader("Cache-Control", "no-store");
+      res.send(text);
+    });
+
     api.post("/capture/candidates/:id/dismiss", transition("dismissed"));
     api.post("/capture/candidates/:id/restore", transition("new"));
 
@@ -531,9 +583,16 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     });
   }
 
-  function pipelineView(): { enabled: boolean; events: number; candidates: CaptureCandidate[] } {
+  function pipelineView(): { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number } {
     const c = candidates();
-    return { enabled: cfg().enabled, events: c.events, candidates: c.candidates };
+    const { events } = snapshot();
+    return {
+      enabled: cfg().enabled,
+      events: c.events,
+      candidates: c.candidates,
+      newestTs: events[events.length - 1]?.ts ?? null,
+      sensors: installs.list().length,
+    };
   }
 
   return { installs, store, registerIngestRoute, registerApiRoutes, pipelineView };

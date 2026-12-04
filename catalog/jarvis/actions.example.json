@@ -11,6 +11,8 @@
     { "name": "open-files", "phrases": ["open files", "show my files"], "type": "builtin", "builtin": "open_view", "view": "files", "say_ok": "Opening Files." },
     { "name": "pipeline-status", "phrases": ["pipeline status", "how are the builds", "build status"], "type": "http", "method": "GET", "path": "/api/pipeline" },
     { "name": "brief-status", "phrases": ["brief status", "is my brief ready", "agenda"], "type": "http", "method": "GET", "path": "/api/brief" },
+    { "name": "recorder", "phrases": ["what should i automate", "what have you noticed", "automation ideas", "recorder status"], "type": "builtin", "builtin": "recorder" },
+    { "name": "open-recorder", "phrases": ["open recorder", "open the recorder", "open ci engine"], "type": "builtin", "builtin": "open_view", "view": "ci-engine", "say_ok": "Opening the workflow recorder." },
     { "name": "list-commands", "phrases": ["list my commands", "saved commands"], "type": "http", "method": "GET", "path": "/api/commands" },
     { "name": "web-search", "phrases": ["search the web for", "search for", "look up"], "type": "open_url", "url": "https://duckduckgo.com/?q={args}", "requires_args": true, "match_mode": "prefix_only", "say_ok": "Searching the web." },
     { "name": "open-notepad", "phrases": ["open notepad", "launch notepad"], "type": "launch", "command": ["notepad"], "say_ok": "Opening Notepad." },

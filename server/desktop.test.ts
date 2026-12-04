@@ -44,6 +44,15 @@ describe("desktop pure rules", () => {
     for (const h of ["localhost:5000", "evil.example:5000", "127.0.0.1:5001", "127.0.0.1", undefined]) expect(desktopRequestAllowed(h, undefined, 5000)).toBe(false);
     for (const o of ["http://evil.example", "http://localhost:5000", "null", "http://127.0.0.1:1", "https://127.0.0.1:5000"]) expect(desktopRequestAllowed("127.0.0.1:5000", o, 5000)).toBe(false);
   });
+  it("lets a userscript manager reach the sensor ingest, and only that route, with the Host rule intact", () => {
+    const ext = "chrome-extension://abcdefghijklmnop";
+    expect(desktopRequestAllowed("127.0.0.1:5000", ext, 5000, "POST", "/api/capture/events")).toBe(true);
+    expect(desktopRequestAllowed("127.0.0.1:5000", "https://app.example.com", 5000, "POST", "/api/capture/events")).toBe(true);
+    for (const [m, p] of [["GET", "/api/capture/events"], ["DELETE", "/api/capture/events"], ["POST", "/api/capture/events/"], ["POST", "/api/capture/import"], ["POST", "/api/capture/installs"], ["POST", "/api/config/home"], ["POST", "/API/CAPTURE/EVENTS"]] as const) {
+      expect(desktopRequestAllowed("127.0.0.1:5000", ext, 5000, m, p), `${m} ${p}`).toBe(false);
+    }
+    for (const h of ["evil.example:5000", "localhost:5000", "127.0.0.1:5001", undefined]) expect(desktopRequestAllowed(h, ext, 5000, "POST", "/api/capture/events")).toBe(false);
+  });
   it("forces boundary settings even if config.json tries to widen them", () => {
     const ws = path.join(os.tmpdir(), "x", "workspace");
     const cfg = buildDesktopConfig({ bindHost: "0.0.0.0", allowRemote: true, workspaceRoots: [os.homedir(), "C:\\", path.join(ws, "sub")], killSwitch: false }, ws, 5555);
@@ -179,6 +188,18 @@ describe("desktop server boot", () => {
     // wrong Host and wrong Origin refused
     expect((await get(h.port, "/api/config", { Host: `localhost:${h.port}` })).status).toBe(403);
     expect((await get(h.port, "/api/config", { Origin: "http://evil.example" })).status).toBe(403);
+    // the sensor ingest is reached from a browser extension: past the gate, then judged by its own secret check
+    const ingest = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const r = http.request({ host: "127.0.0.1", port: h!.port, path: "/api/capture/events", method: "POST", headers: { Origin: "chrome-extension://abcdefghijklmnop", "Content-Type": "application/json", Authorization: "Bearer wrong" } }, (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+      r.on("error", reject);
+      r.end(JSON.stringify({ events: [] }));
+    });
+    expect(ingest.body).not.toContain("Desktop accepts only");
+    expect([401, 403]).toContain(ingest.status);
     // unauthenticated API refused by existing auth
     expect([401, 403]).toContain((await get(h.port, "/api/config")).status);
     // bad nonce refused; good nonce signs in once
