@@ -1,0 +1,4141 @@
+[
+  {
+    "name": "@anthropic-ai/sdk",
+    "version": "0.32.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/anthropic-ai/sdk/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/node",
+    "version": "18.19.130",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/anthropic-ai/sdk/types/node/LICENSE"
+    ]
+  },
+  {
+    "name": "undici-types",
+    "version": "5.26.5",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "@aws-crypto/crc32",
+    "version": "5.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/crc32/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-crypto/sha256-browser",
+    "version": "5.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/sha256-browser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/is-array-buffer",
+    "version": "2.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/sha256-browser/smithy/is-array-buffer/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-buffer-from",
+    "version": "2.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/sha256-browser/smithy/util-buffer-from/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-utf8",
+    "version": "2.3.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/sha256-browser/smithy/util-utf8/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-crypto/sha256-js",
+    "version": "5.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/sha256-js/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-crypto/supports-web-crypto",
+    "version": "5.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/supports-web-crypto/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-crypto/util",
+    "version": "5.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/util/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/is-array-buffer",
+    "version": "2.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/util/smithy/is-array-buffer/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-buffer-from",
+    "version": "2.2.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/util/smithy/util-buffer-from/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-utf8",
+    "version": "2.3.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-crypto/util/smithy/util-utf8/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-bedrock",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-bedrock/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-bedrock-runtime",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-bedrock-runtime/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-bedrock-runtime/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-bedrock/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-sso",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sso/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-sso-oidc",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sso-oidc/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sso-oidc/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sso/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-sts",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sts/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/client-sts/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": []
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/core/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-env",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-env/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-env/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-http",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": []
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-http/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-ini",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-ini/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-ini/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-login",
+    "version": "3.972.79",
+    "license": "Apache-2.0",
+    "noticeFiles": []
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.978.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-login/aws-sdk/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-login/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-login/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-login/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-node",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-node/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-process",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-process/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-process/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-sso",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-sso/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-sso/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-web-identity",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-web-identity/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/credential-provider-web-identity/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/eventstream-handler-node",
+    "version": "3.972.35",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/eventstream-handler-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/eventstream-handler-node/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/eventstream-handler-node/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-eventstream",
+    "version": "3.972.30",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-eventstream/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-eventstream/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-eventstream/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-host-header",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-host-header/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-host-header/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-logger",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-logger/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-logger/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-recursion-detection",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-recursion-detection/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-recursion-detection/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-user-agent",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-user-agent/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-user-agent/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/middleware-websocket",
+    "version": "3.972.54",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.978.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/aws-sdk/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/fetch-http-handler",
+    "version": "5.8.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/smithy/fetch-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/middleware-websocket/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/nested-clients",
+    "version": "3.997.46",
+    "license": "Apache-2.0",
+    "noticeFiles": []
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.978.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/aws-sdk/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/fetch-http-handler",
+    "version": "5.8.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/smithy/fetch-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/node-http-handler",
+    "version": "4.12.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/smithy/node-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/nested-clients/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/region-config-resolver",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/region-config-resolver/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/region-config-resolver/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/signature-v4-multi-region",
+    "version": "3.996.47",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/signature-v4-multi-region/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/signature-v4-multi-region/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/signature-v4-multi-region/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/signature-v4-multi-region/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/token-providers",
+    "version": "3.699.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/token-providers/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/token-providers/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/types/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/util-endpoints",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-endpoints/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-endpoints/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/util-locate-window",
+    "version": "3.965.10",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-locate-window/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/util-user-agent-browser",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-user-agent-browser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-user-agent-browser/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/util-user-agent-node",
+    "version": "3.696.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-user-agent-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/util-user-agent-node/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/xml-builder",
+    "version": "3.972.41",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws-sdk/xml-builder/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws/lambda-invoke-store",
+    "version": "0.3.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/aws/lambda-invoke-store/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/code-frame",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/code-frame/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/compat-data",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/compat-data/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/core",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/generator",
+    "version": "7.29.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/generator/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-compilation-targets",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-compilation-targets/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-globals",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-globals/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-module-imports",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-module-imports/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-module-transforms",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-module-transforms/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-plugin-utils",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-plugin-utils/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-string-parser",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-string-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-validator-identifier",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-validator-identifier/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helper-validator-option",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helper-validator-option/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/helpers",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/helpers/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/parser",
+    "version": "7.29.9",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/plugin-transform-react-jsx-self",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/plugin-transform-react-jsx-self/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/plugin-transform-react-jsx-source",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/plugin-transform-react-jsx-source/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/template",
+    "version": "7.29.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/template/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/traverse",
+    "version": "7.29.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/traverse/LICENSE"
+    ]
+  },
+  {
+    "name": "@babel/types",
+    "version": "7.29.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/babel/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@esbuild/win32-x64",
+    "version": "0.23.1",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "@hono/node-server",
+    "version": "1.19.17",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/hono/node-server/LICENSE"
+    ]
+  },
+  {
+    "name": "@jridgewell/gen-mapping",
+    "version": "0.3.13",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jridgewell/gen-mapping/LICENSE"
+    ]
+  },
+  {
+    "name": "@jridgewell/remapping",
+    "version": "2.3.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jridgewell/remapping/LICENSE"
+    ]
+  },
+  {
+    "name": "@jridgewell/resolve-uri",
+    "version": "3.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jridgewell/resolve-uri/LICENSE"
+    ]
+  },
+  {
+    "name": "@jridgewell/sourcemap-codec",
+    "version": "1.6.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jridgewell/sourcemap-codec/LICENSE"
+    ]
+  },
+  {
+    "name": "@jridgewell/trace-mapping",
+    "version": "0.3.31",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jridgewell/trace-mapping/LICENSE"
+    ]
+  },
+  {
+    "name": "@modelcontextprotocol/sdk",
+    "version": "1.25.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/modelcontextprotocol/sdk/LICENSE"
+    ]
+  },
+  {
+    "name": "@opentelemetry/api",
+    "version": "1.9.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/opentelemetry/api/LICENSE"
+    ]
+  },
+  {
+    "name": "@phosphor-icons/react",
+    "version": "2.1.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/phosphor-icons/react/LICENSE"
+    ]
+  },
+  {
+    "name": "@playwright/test",
+    "version": "1.48.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/playwright/test/LICENSE",
+      "third-party-licenses/playwright/test/NOTICE"
+    ]
+  },
+  {
+    "name": "@rolldown/pluginutils",
+    "version": "1.0.0-beta.30",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/rolldown/pluginutils/LICENSE"
+    ]
+  },
+  {
+    "name": "@rollup/rollup-win32-x64-gnu",
+    "version": "4.64.0",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "@rollup/rollup-win32-x64-msvc",
+    "version": "4.64.0",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "@shikijs/core",
+    "version": "1.24.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shikijs/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@shikijs/engine-javascript",
+    "version": "1.24.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shikijs/engine-javascript/LICENSE"
+    ]
+  },
+  {
+    "name": "@shikijs/engine-oniguruma",
+    "version": "1.24.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shikijs/engine-oniguruma/LICENSE"
+    ]
+  },
+  {
+    "name": "@shikijs/types",
+    "version": "1.24.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shikijs/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@shikijs/vscode-textmate",
+    "version": "9.3.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shikijs/vscode-textmate/LICENSE.md"
+    ]
+  },
+  {
+    "name": "@smithy/abort-controller",
+    "version": "3.1.9",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/abort-controller/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/abort-controller/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/config-resolver",
+    "version": "3.0.13",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/config-resolver/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/config-resolver/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "2.5.7",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/core/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/credential-provider-imds",
+    "version": "3.2.8",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/credential-provider-imds/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/credential-provider-imds/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/eventstream-codec",
+    "version": "3.1.10",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-codec/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-codec/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/eventstream-serde-browser",
+    "version": "3.0.14",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-browser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-browser/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/eventstream-serde-config-resolver",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-config-resolver/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-config-resolver/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/eventstream-serde-node",
+    "version": "3.0.13",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-node/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/eventstream-serde-universal",
+    "version": "3.0.13",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-universal/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/eventstream-serde-universal/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/fetch-http-handler",
+    "version": "4.1.3",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/fetch-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/fetch-http-handler/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/hash-node",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/hash-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/hash-node/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/invalid-dependency",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/invalid-dependency/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/invalid-dependency/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/is-array-buffer",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/is-array-buffer/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/middleware-content-length",
+    "version": "3.0.13",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-content-length/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-content-length/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/middleware-endpoint",
+    "version": "3.2.8",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-endpoint/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-endpoint/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/middleware-retry",
+    "version": "3.0.34",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-retry/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-retry/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/middleware-serde",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-serde/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-serde/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/middleware-stack",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-stack/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/middleware-stack/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/node-config-provider",
+    "version": "3.1.12",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/node-config-provider/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/node-config-provider/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/node-http-handler",
+    "version": "3.3.3",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/node-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/node-http-handler/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/property-provider",
+    "version": "3.1.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/property-provider/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/property-provider/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/protocol-http",
+    "version": "4.1.8",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/protocol-http/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/protocol-http/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/querystring-builder",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/querystring-builder/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/querystring-builder/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/querystring-parser",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/querystring-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/querystring-parser/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/service-error-classification",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/service-error-classification/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/service-error-classification/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/shared-ini-file-loader",
+    "version": "3.1.12",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/shared-ini-file-loader/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/shared-ini-file-loader/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "4.2.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/signature-v4/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/smithy-client",
+    "version": "3.7.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/smithy-client/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/smithy-client/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "4.19.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/url-parser",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/url-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/url-parser/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-base64",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-base64/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-body-length-browser",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-body-length-browser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-body-length-node",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-body-length-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-buffer-from",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-buffer-from/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-config-provider",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-config-provider/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-defaults-mode-browser",
+    "version": "3.0.34",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-defaults-mode-browser/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-defaults-mode-browser/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-defaults-mode-node",
+    "version": "3.0.34",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-defaults-mode-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-defaults-mode-node/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-endpoints",
+    "version": "2.1.7",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-endpoints/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-endpoints/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-hex-encoding",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-hex-encoding/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-middleware",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-middleware/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-middleware/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-retry",
+    "version": "3.0.11",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-retry/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-retry/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-stream",
+    "version": "3.3.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-stream/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/types",
+    "version": "3.7.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-stream/smithy/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-uri-escape",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-uri-escape/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/util-utf8",
+    "version": "3.0.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/smithy/util-utf8/LICENSE"
+    ]
+  },
+  {
+    "name": "@strands-agents/sdk",
+    "version": "1.19.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/client-bedrock-runtime",
+    "version": "3.1147.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/client-bedrock-runtime/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.978.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-env",
+    "version": "3.972.72",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-env/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-http",
+    "version": "3.972.74",
+    "license": "Apache-2.0",
+    "noticeFiles": []
+  },
+  {
+    "name": "@aws-sdk/credential-provider-ini",
+    "version": "3.973.17",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-ini/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-node",
+    "version": "3.972.84",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-process",
+    "version": "3.972.72",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-process/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-sso",
+    "version": "3.973.16",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-sso/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/token-providers",
+    "version": "3.1138.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-sso/aws-sdk/token-providers/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/credential-provider-web-identity",
+    "version": "3.972.78",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/credential-provider-web-identity/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/token-providers",
+    "version": "3.1147.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/token-providers/LICENSE"
+    ]
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.974.6",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/aws-sdk/types/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.35.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/smithy/core/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/credential-provider-imds",
+    "version": "4.5.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/smithy/credential-provider-imds/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/fetch-http-handler",
+    "version": "5.8.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/smithy/fetch-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/node-http-handler",
+    "version": "4.12.1",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/smithy/node-http-handler/LICENSE"
+    ]
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.4",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/smithy/signature-v4/LICENSE"
+    ]
+  },
+  {
+    "name": "uuid",
+    "version": "14.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/strands-agents/sdk/uuid/LICENSE.md"
+    ]
+  },
+  {
+    "name": "@tailwindcss/node",
+    "version": "4.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tailwindcss/node/LICENSE"
+    ]
+  },
+  {
+    "name": "@tailwindcss/oxide",
+    "version": "4.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tailwindcss/oxide/LICENSE"
+    ]
+  },
+  {
+    "name": "@tailwindcss/oxide-win32-x64-msvc",
+    "version": "4.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tailwindcss/oxide-win32-x64-msvc/LICENSE"
+    ]
+  },
+  {
+    "name": "@tailwindcss/vite",
+    "version": "4.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tailwindcss/vite/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/babel__core",
+    "version": "7.20.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/babel__core/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/babel__generator",
+    "version": "7.27.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/babel__generator/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/babel__template",
+    "version": "7.4.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/babel__template/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/babel__traverse",
+    "version": "7.28.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/babel__traverse/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/body-parser",
+    "version": "1.19.6",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/body-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/connect",
+    "version": "3.4.38",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/connect/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/estree",
+    "version": "1.0.9",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/estree/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/express",
+    "version": "5.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/express/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/express-serve-static-core",
+    "version": "5.1.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/express-serve-static-core/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/hast",
+    "version": "3.0.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/hast/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/http-errors",
+    "version": "2.0.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/http-errors/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/json-schema",
+    "version": "7.0.15",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/json-schema/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/mdast",
+    "version": "4.0.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/mdast/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/node",
+    "version": "20.19.9",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/node/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/node-fetch",
+    "version": "2.6.13",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/node-fetch/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/qs",
+    "version": "6.15.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/qs/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/range-parser",
+    "version": "1.2.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/range-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/react",
+    "version": "19.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/react/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/react-dom",
+    "version": "19.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/react-dom/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/send",
+    "version": "1.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/send/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/serve-static",
+    "version": "2.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/serve-static/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/unist",
+    "version": "3.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/unist/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/uuid",
+    "version": "9.0.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/types/uuid/LICENSE"
+    ]
+  },
+  {
+    "name": "@ungap/structured-clone",
+    "version": "1.4.0",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/ungap/structured-clone/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitejs/plugin-react",
+    "version": "5.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitejs/plugin-react/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/expect",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/expect/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/pretty-format",
+    "version": "2.1.9",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/pretty-format/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/runner",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/runner/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/snapshot",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/snapshot/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/pretty-format",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/snapshot/vitest/pretty-format/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/spy",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/spy/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/utils",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/utils/LICENSE"
+    ]
+  },
+  {
+    "name": "@vitest/pretty-format",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/utils/vitest/pretty-format/LICENSE"
+    ]
+  },
+  {
+    "name": "abort-controller",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/abort-controller/LICENSE"
+    ]
+  },
+  {
+    "name": "accepts",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/accepts/LICENSE"
+    ]
+  },
+  {
+    "name": "agentkeepalive",
+    "version": "4.6.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/agentkeepalive/LICENSE"
+    ]
+  },
+  {
+    "name": "ajv",
+    "version": "8.20.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ajv/LICENSE"
+    ]
+  },
+  {
+    "name": "ajv-formats",
+    "version": "3.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ajv-formats/LICENSE"
+    ]
+  },
+  {
+    "name": "ansi-regex",
+    "version": "5.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ansi-regex/license"
+    ]
+  },
+  {
+    "name": "ansi-styles",
+    "version": "4.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ansi-styles/license"
+    ]
+  },
+  {
+    "name": "assertion-error",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/assertion-error/LICENSE"
+    ]
+  },
+  {
+    "name": "asynckit",
+    "version": "0.4.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/asynckit/LICENSE"
+    ]
+  },
+  {
+    "name": "baseline-browser-mapping",
+    "version": "2.11.27",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/baseline-browser-mapping/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "body-parser",
+    "version": "2.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/body-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "content-type",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/body-parser/content-type/LICENSE"
+    ]
+  },
+  {
+    "name": "bowser",
+    "version": "2.14.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/bowser/LICENSE"
+    ]
+  },
+  {
+    "name": "browserslist",
+    "version": "4.29.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/browserslist/LICENSE"
+    ]
+  },
+  {
+    "name": "bytes",
+    "version": "3.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/bytes/LICENSE"
+    ]
+  },
+  {
+    "name": "cac",
+    "version": "6.7.14",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/cac/LICENSE"
+    ]
+  },
+  {
+    "name": "call-bind-apply-helpers",
+    "version": "1.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/call-bind-apply-helpers/LICENSE"
+    ]
+  },
+  {
+    "name": "call-bound",
+    "version": "1.0.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/call-bound/LICENSE"
+    ]
+  },
+  {
+    "name": "caniuse-lite",
+    "version": "1.0.30001814",
+    "license": "CC-BY-4.0",
+    "noticeFiles": [
+      "third-party-licenses/caniuse-lite/LICENSE"
+    ]
+  },
+  {
+    "name": "ccount",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ccount/license"
+    ]
+  },
+  {
+    "name": "chai",
+    "version": "5.3.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/chai/LICENSE"
+    ]
+  },
+  {
+    "name": "chalk",
+    "version": "4.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/chalk/license"
+    ]
+  },
+  {
+    "name": "supports-color",
+    "version": "7.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/chalk/supports-color/license"
+    ]
+  },
+  {
+    "name": "character-entities-html4",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/character-entities-html4/license"
+    ]
+  },
+  {
+    "name": "character-entities-legacy",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/character-entities-legacy/license"
+    ]
+  },
+  {
+    "name": "check-error",
+    "version": "2.1.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/check-error/LICENSE"
+    ]
+  },
+  {
+    "name": "cliui",
+    "version": "8.0.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/cliui/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "clsx",
+    "version": "2.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/clsx/license"
+    ]
+  },
+  {
+    "name": "color-convert",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/color-convert/LICENSE"
+    ]
+  },
+  {
+    "name": "color-name",
+    "version": "1.1.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/color-name/LICENSE"
+    ]
+  },
+  {
+    "name": "combined-stream",
+    "version": "1.0.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/combined-stream/License"
+    ]
+  },
+  {
+    "name": "comma-separated-tokens",
+    "version": "2.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/comma-separated-tokens/license"
+    ]
+  },
+  {
+    "name": "concurrently",
+    "version": "9.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/concurrently/LICENSE"
+    ]
+  },
+  {
+    "name": "content-disposition",
+    "version": "1.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/content-disposition/LICENSE"
+    ]
+  },
+  {
+    "name": "content-type",
+    "version": "1.0.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/content-type/LICENSE"
+    ]
+  },
+  {
+    "name": "convert-source-map",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/convert-source-map/LICENSE"
+    ]
+  },
+  {
+    "name": "cookie",
+    "version": "0.7.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/cookie/LICENSE"
+    ]
+  },
+  {
+    "name": "cookie-signature",
+    "version": "1.2.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/cookie-signature/LICENSE"
+    ]
+  },
+  {
+    "name": "cors",
+    "version": "2.8.6",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/cors/LICENSE"
+    ]
+  },
+  {
+    "name": "cross-spawn",
+    "version": "7.0.6",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/cross-spawn/LICENSE"
+    ]
+  },
+  {
+    "name": "csstype",
+    "version": "3.2.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/csstype/LICENSE"
+    ]
+  },
+  {
+    "name": "debug",
+    "version": "4.4.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/debug/LICENSE"
+    ]
+  },
+  {
+    "name": "deep-eql",
+    "version": "5.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/deep-eql/LICENSE"
+    ]
+  },
+  {
+    "name": "delayed-stream",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/delayed-stream/License"
+    ]
+  },
+  {
+    "name": "depd",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/depd/LICENSE"
+    ]
+  },
+  {
+    "name": "dequal",
+    "version": "2.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/dequal/license"
+    ]
+  },
+  {
+    "name": "detect-libc",
+    "version": "2.1.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/detect-libc/LICENSE"
+    ]
+  },
+  {
+    "name": "devlop",
+    "version": "1.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/devlop/license"
+    ]
+  },
+  {
+    "name": "dunder-proto",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/dunder-proto/LICENSE"
+    ]
+  },
+  {
+    "name": "ee-first",
+    "version": "1.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ee-first/LICENSE"
+    ]
+  },
+  {
+    "name": "electron-to-chromium",
+    "version": "1.5.446",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/electron-to-chromium/LICENSE"
+    ]
+  },
+  {
+    "name": "emoji-regex",
+    "version": "8.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/emoji-regex/LICENSE-MIT.txt"
+    ]
+  },
+  {
+    "name": "emoji-regex-xs",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/emoji-regex-xs/LICENSE"
+    ]
+  },
+  {
+    "name": "encodeurl",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/encodeurl/LICENSE"
+    ]
+  },
+  {
+    "name": "enhanced-resolve",
+    "version": "5.26.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/enhanced-resolve/LICENSE"
+    ]
+  },
+  {
+    "name": "es-define-property",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/es-define-property/LICENSE"
+    ]
+  },
+  {
+    "name": "es-errors",
+    "version": "1.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/es-errors/LICENSE"
+    ]
+  },
+  {
+    "name": "es-module-lexer",
+    "version": "1.7.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/es-module-lexer/LICENSE"
+    ]
+  },
+  {
+    "name": "es-object-atoms",
+    "version": "1.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/es-object-atoms/LICENSE"
+    ]
+  },
+  {
+    "name": "es-set-tostringtag",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/es-set-tostringtag/LICENSE"
+    ]
+  },
+  {
+    "name": "esbuild",
+    "version": "0.23.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/esbuild/LICENSE.md"
+    ]
+  },
+  {
+    "name": "escalade",
+    "version": "3.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/escalade/license"
+    ]
+  },
+  {
+    "name": "escape-html",
+    "version": "1.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/escape-html/LICENSE"
+    ]
+  },
+  {
+    "name": "estree-walker",
+    "version": "3.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/estree-walker/LICENSE"
+    ]
+  },
+  {
+    "name": "etag",
+    "version": "1.8.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/etag/LICENSE"
+    ]
+  },
+  {
+    "name": "event-target-shim",
+    "version": "5.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/event-target-shim/LICENSE"
+    ]
+  },
+  {
+    "name": "eventsource",
+    "version": "3.0.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/eventsource/LICENSE"
+    ]
+  },
+  {
+    "name": "eventsource-parser",
+    "version": "3.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/eventsource-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "expect-type",
+    "version": "1.4.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/expect-type/LICENSE"
+    ]
+  },
+  {
+    "name": "express",
+    "version": "5.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/express/LICENSE"
+    ]
+  },
+  {
+    "name": "express-rate-limit",
+    "version": "7.5.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/express-rate-limit/license.md"
+    ]
+  },
+  {
+    "name": "fast-deep-equal",
+    "version": "3.1.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/fast-deep-equal/LICENSE"
+    ]
+  },
+  {
+    "name": "fast-uri",
+    "version": "3.1.8",
+    "license": "BSD-3-Clause",
+    "noticeFiles": [
+      "third-party-licenses/fast-uri/LICENSE"
+    ]
+  },
+  {
+    "name": "fast-xml-parser",
+    "version": "4.4.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/fast-xml-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "fdir",
+    "version": "6.5.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/fdir/LICENSE"
+    ]
+  },
+  {
+    "name": "finalhandler",
+    "version": "2.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/finalhandler/LICENSE"
+    ]
+  },
+  {
+    "name": "form-data",
+    "version": "4.0.6",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/form-data/License"
+    ]
+  },
+  {
+    "name": "form-data-encoder",
+    "version": "1.7.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/form-data-encoder/license"
+    ]
+  },
+  {
+    "name": "mime-db",
+    "version": "1.52.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/form-data/mime-db/LICENSE"
+    ]
+  },
+  {
+    "name": "mime-types",
+    "version": "2.1.35",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/form-data/mime-types/LICENSE"
+    ]
+  },
+  {
+    "name": "formdata-node",
+    "version": "4.4.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/formdata-node/license"
+    ]
+  },
+  {
+    "name": "forwarded",
+    "version": "0.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/forwarded/LICENSE"
+    ]
+  },
+  {
+    "name": "fresh",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/fresh/LICENSE"
+    ]
+  },
+  {
+    "name": "function-bind",
+    "version": "1.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/function-bind/LICENSE"
+    ]
+  },
+  {
+    "name": "gensync",
+    "version": "1.0.0-beta.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/gensync/LICENSE"
+    ]
+  },
+  {
+    "name": "get-caller-file",
+    "version": "2.0.5",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/get-caller-file/LICENSE.md"
+    ]
+  },
+  {
+    "name": "get-intrinsic",
+    "version": "1.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/get-intrinsic/LICENSE"
+    ]
+  },
+  {
+    "name": "get-proto",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/get-proto/LICENSE"
+    ]
+  },
+  {
+    "name": "get-tsconfig",
+    "version": "4.14.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/get-tsconfig/LICENSE"
+    ]
+  },
+  {
+    "name": "gopd",
+    "version": "1.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/gopd/LICENSE"
+    ]
+  },
+  {
+    "name": "graceful-fs",
+    "version": "4.2.11",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/graceful-fs/LICENSE"
+    ]
+  },
+  {
+    "name": "has-flag",
+    "version": "4.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/has-flag/license"
+    ]
+  },
+  {
+    "name": "has-symbols",
+    "version": "1.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/has-symbols/LICENSE"
+    ]
+  },
+  {
+    "name": "has-tostringtag",
+    "version": "1.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/has-tostringtag/LICENSE"
+    ]
+  },
+  {
+    "name": "hasown",
+    "version": "2.0.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/hasown/LICENSE"
+    ]
+  },
+  {
+    "name": "hast-util-to-html",
+    "version": "9.0.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/hast-util-to-html/license"
+    ]
+  },
+  {
+    "name": "hast-util-whitespace",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/hast-util-whitespace/license"
+    ]
+  },
+  {
+    "name": "hono",
+    "version": "4.13.13",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/hono/LICENSE"
+    ]
+  },
+  {
+    "name": "html-void-elements",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/html-void-elements/license"
+    ]
+  },
+  {
+    "name": "http-errors",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/http-errors/LICENSE"
+    ]
+  },
+  {
+    "name": "humanize-ms",
+    "version": "1.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/humanize-ms/LICENSE"
+    ]
+  },
+  {
+    "name": "iconv-lite",
+    "version": "0.7.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/iconv-lite/LICENSE"
+    ]
+  },
+  {
+    "name": "inherits",
+    "version": "2.0.4",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/inherits/LICENSE"
+    ]
+  },
+  {
+    "name": "ipaddr.js",
+    "version": "1.9.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ipaddr.js/LICENSE"
+    ]
+  },
+  {
+    "name": "is-fullwidth-code-point",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/is-fullwidth-code-point/license"
+    ]
+  },
+  {
+    "name": "is-promise",
+    "version": "4.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/is-promise/LICENSE"
+    ]
+  },
+  {
+    "name": "isexe",
+    "version": "2.0.0",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/isexe/LICENSE"
+    ]
+  },
+  {
+    "name": "jiti",
+    "version": "2.7.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jiti/LICENSE"
+    ]
+  },
+  {
+    "name": "jose",
+    "version": "6.2.12",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jose/LICENSE.md"
+    ]
+  },
+  {
+    "name": "js-tokens",
+    "version": "4.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/js-tokens/LICENSE"
+    ]
+  },
+  {
+    "name": "jsesc",
+    "version": "3.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/jsesc/LICENSE-MIT.txt"
+    ]
+  },
+  {
+    "name": "json-schema-traverse",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/json-schema-traverse/LICENSE"
+    ]
+  },
+  {
+    "name": "json-schema-typed",
+    "version": "8.0.2",
+    "license": "BSD-2-Clause",
+    "noticeFiles": [
+      "third-party-licenses/json-schema-typed/LICENSE.md"
+    ]
+  },
+  {
+    "name": "json5",
+    "version": "2.2.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/json5/LICENSE.md"
+    ]
+  },
+  {
+    "name": "lightningcss",
+    "version": "1.31.1",
+    "license": "MPL-2.0",
+    "noticeFiles": [
+      "third-party-licenses/lightningcss/LICENSE"
+    ]
+  },
+  {
+    "name": "lightningcss-win32-x64-msvc",
+    "version": "1.31.1",
+    "license": "MPL-2.0",
+    "noticeFiles": [
+      "third-party-licenses/lightningcss-win32-x64-msvc/LICENSE"
+    ]
+  },
+  {
+    "name": "lodash",
+    "version": "4.18.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/lodash/LICENSE"
+    ]
+  },
+  {
+    "name": "loupe",
+    "version": "3.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/loupe/LICENSE"
+    ]
+  },
+  {
+    "name": "lru-cache",
+    "version": "5.1.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/lru-cache/LICENSE"
+    ]
+  },
+  {
+    "name": "magic-string",
+    "version": "0.30.21",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/magic-string/LICENSE"
+    ]
+  },
+  {
+    "name": "marked",
+    "version": "15.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/marked/LICENSE.md"
+    ]
+  },
+  {
+    "name": "math-intrinsics",
+    "version": "1.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/math-intrinsics/LICENSE"
+    ]
+  },
+  {
+    "name": "mdast-util-to-hast",
+    "version": "13.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/mdast-util-to-hast/license"
+    ]
+  },
+  {
+    "name": "media-typer",
+    "version": "1.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/media-typer/LICENSE"
+    ]
+  },
+  {
+    "name": "merge-descriptors",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/merge-descriptors/license"
+    ]
+  },
+  {
+    "name": "micromark-util-character",
+    "version": "2.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/micromark-util-character/license"
+    ]
+  },
+  {
+    "name": "micromark-util-encode",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/micromark-util-encode/license"
+    ]
+  },
+  {
+    "name": "micromark-util-sanitize-uri",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/micromark-util-sanitize-uri/license"
+    ]
+  },
+  {
+    "name": "micromark-util-symbol",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/micromark-util-symbol/license"
+    ]
+  },
+  {
+    "name": "micromark-util-types",
+    "version": "2.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/micromark-util-types/license"
+    ]
+  },
+  {
+    "name": "mime-db",
+    "version": "1.54.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/mime-db/LICENSE"
+    ]
+  },
+  {
+    "name": "mime-types",
+    "version": "3.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/mime-types/LICENSE"
+    ]
+  },
+  {
+    "name": "ms",
+    "version": "2.1.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/ms/license.md"
+    ]
+  },
+  {
+    "name": "nanoid",
+    "version": "3.3.20",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/nanoid/LICENSE"
+    ]
+  },
+  {
+    "name": "negotiator",
+    "version": "1.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/negotiator/LICENSE"
+    ]
+  },
+  {
+    "name": "content-type",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/negotiator/content-type/LICENSE"
+    ]
+  },
+  {
+    "name": "node-domexception",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/node-domexception/LICENSE"
+    ]
+  },
+  {
+    "name": "node-fetch",
+    "version": "2.7.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/node-fetch/LICENSE.md"
+    ]
+  },
+  {
+    "name": "node-releases",
+    "version": "2.0.57",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/node-releases/LICENSE"
+    ]
+  },
+  {
+    "name": "object-assign",
+    "version": "4.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/object-assign/license"
+    ]
+  },
+  {
+    "name": "object-inspect",
+    "version": "1.13.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/object-inspect/LICENSE"
+    ]
+  },
+  {
+    "name": "on-finished",
+    "version": "2.4.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/on-finished/LICENSE"
+    ]
+  },
+  {
+    "name": "once",
+    "version": "1.4.0",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/once/LICENSE"
+    ]
+  },
+  {
+    "name": "oniguruma-to-es",
+    "version": "0.7.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/oniguruma-to-es/LICENSE"
+    ]
+  },
+  {
+    "name": "openai",
+    "version": "4.73.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/openai/LICENSE"
+    ]
+  },
+  {
+    "name": "@types/node",
+    "version": "18.19.130",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/openai/types/node/LICENSE"
+    ]
+  },
+  {
+    "name": "undici-types",
+    "version": "5.26.5",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "parseurl",
+    "version": "1.3.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/parseurl/LICENSE"
+    ]
+  },
+  {
+    "name": "path-key",
+    "version": "3.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/path-key/license"
+    ]
+  },
+  {
+    "name": "path-to-regexp",
+    "version": "8.4.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/path-to-regexp/LICENSE"
+    ]
+  },
+  {
+    "name": "pathe",
+    "version": "1.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/pathe/LICENSE"
+    ]
+  },
+  {
+    "name": "pathval",
+    "version": "2.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/pathval/LICENSE"
+    ]
+  },
+  {
+    "name": "picocolors",
+    "version": "1.1.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/picocolors/LICENSE"
+    ]
+  },
+  {
+    "name": "picomatch",
+    "version": "4.0.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/picomatch/LICENSE"
+    ]
+  },
+  {
+    "name": "pkce-challenge",
+    "version": "5.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/pkce-challenge/LICENSE"
+    ]
+  },
+  {
+    "name": "playwright",
+    "version": "1.48.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/playwright/LICENSE",
+      "third-party-licenses/playwright/NOTICE"
+    ]
+  },
+  {
+    "name": "playwright-core",
+    "version": "1.48.0",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/playwright-core/LICENSE",
+      "third-party-licenses/playwright-core/NOTICE"
+    ]
+  },
+  {
+    "name": "postcss",
+    "version": "8.5.29",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/postcss/LICENSE"
+    ]
+  },
+  {
+    "name": "property-information",
+    "version": "7.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/property-information/license"
+    ]
+  },
+  {
+    "name": "proxy-addr",
+    "version": "2.0.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/proxy-addr/LICENSE"
+    ]
+  },
+  {
+    "name": "qrcode-generator",
+    "version": "2.0.4",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "qs",
+    "version": "6.16.0",
+    "license": "BSD-3-Clause",
+    "noticeFiles": [
+      "third-party-licenses/qs/LICENSE.md"
+    ]
+  },
+  {
+    "name": "range-parser",
+    "version": "1.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/range-parser/LICENSE"
+    ]
+  },
+  {
+    "name": "raw-body",
+    "version": "3.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/raw-body/LICENSE"
+    ]
+  },
+  {
+    "name": "react",
+    "version": "19.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/react/LICENSE"
+    ]
+  },
+  {
+    "name": "react-dom",
+    "version": "19.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/react-dom/LICENSE"
+    ]
+  },
+  {
+    "name": "react-refresh",
+    "version": "0.17.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/react-refresh/LICENSE"
+    ]
+  },
+  {
+    "name": "regex",
+    "version": "5.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/regex/LICENSE"
+    ]
+  },
+  {
+    "name": "regex-recursion",
+    "version": "4.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/regex-recursion/LICENSE"
+    ]
+  },
+  {
+    "name": "regex-utilities",
+    "version": "2.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/regex-utilities/LICENSE"
+    ]
+  },
+  {
+    "name": "require-directory",
+    "version": "2.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/require-directory/LICENSE"
+    ]
+  },
+  {
+    "name": "require-from-string",
+    "version": "2.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/require-from-string/license"
+    ]
+  },
+  {
+    "name": "resolve-pkg-maps",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/resolve-pkg-maps/LICENSE"
+    ]
+  },
+  {
+    "name": "rollup",
+    "version": "4.64.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/rollup/LICENSE.md"
+    ]
+  },
+  {
+    "name": "router",
+    "version": "2.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/router/LICENSE"
+    ]
+  },
+  {
+    "name": "rxjs",
+    "version": "7.8.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/rxjs/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "safer-buffer",
+    "version": "2.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/safer-buffer/LICENSE"
+    ]
+  },
+  {
+    "name": "scheduler",
+    "version": "0.27.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/scheduler/LICENSE"
+    ]
+  },
+  {
+    "name": "semver",
+    "version": "6.3.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/semver/LICENSE"
+    ]
+  },
+  {
+    "name": "send",
+    "version": "1.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/send/LICENSE"
+    ]
+  },
+  {
+    "name": "serve-static",
+    "version": "2.2.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/serve-static/LICENSE"
+    ]
+  },
+  {
+    "name": "setprototypeof",
+    "version": "1.2.0",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/setprototypeof/LICENSE"
+    ]
+  },
+  {
+    "name": "shebang-command",
+    "version": "2.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shebang-command/license"
+    ]
+  },
+  {
+    "name": "shebang-regex",
+    "version": "3.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shebang-regex/license"
+    ]
+  },
+  {
+    "name": "shell-quote",
+    "version": "1.12.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shell-quote/LICENSE"
+    ]
+  },
+  {
+    "name": "shiki",
+    "version": "1.24.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/shiki/LICENSE"
+    ]
+  },
+  {
+    "name": "side-channel",
+    "version": "1.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/side-channel/LICENSE"
+    ]
+  },
+  {
+    "name": "side-channel-list",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/side-channel-list/LICENSE"
+    ]
+  },
+  {
+    "name": "side-channel-map",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/side-channel-map/LICENSE"
+    ]
+  },
+  {
+    "name": "side-channel-weakmap",
+    "version": "1.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/side-channel-weakmap/LICENSE"
+    ]
+  },
+  {
+    "name": "siginfo",
+    "version": "2.0.0",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/siginfo/LICENSE"
+    ]
+  },
+  {
+    "name": "source-map-js",
+    "version": "1.2.2",
+    "license": "BSD-3-Clause",
+    "noticeFiles": [
+      "third-party-licenses/source-map-js/LICENSE"
+    ]
+  },
+  {
+    "name": "space-separated-tokens",
+    "version": "2.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/space-separated-tokens/license"
+    ]
+  },
+  {
+    "name": "stackback",
+    "version": "0.0.2",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "statuses",
+    "version": "2.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/statuses/LICENSE"
+    ]
+  },
+  {
+    "name": "std-env",
+    "version": "3.10.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/std-env/LICENCE"
+    ]
+  },
+  {
+    "name": "string-width",
+    "version": "4.2.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/string-width/license"
+    ]
+  },
+  {
+    "name": "stringify-entities",
+    "version": "4.0.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/stringify-entities/license"
+    ]
+  },
+  {
+    "name": "strip-ansi",
+    "version": "6.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/strip-ansi/license"
+    ]
+  },
+  {
+    "name": "strnum",
+    "version": "1.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/strnum/LICENSE"
+    ]
+  },
+  {
+    "name": "supports-color",
+    "version": "8.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/supports-color/license"
+    ]
+  },
+  {
+    "name": "tailwindcss",
+    "version": "4.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tailwindcss/LICENSE"
+    ]
+  },
+  {
+    "name": "tapable",
+    "version": "2.3.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tapable/LICENSE"
+    ]
+  },
+  {
+    "name": "tinybench",
+    "version": "2.9.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinybench/LICENSE"
+    ]
+  },
+  {
+    "name": "tinyexec",
+    "version": "0.3.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinyexec/LICENSE"
+    ]
+  },
+  {
+    "name": "tinyglobby",
+    "version": "0.2.17",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinyglobby/LICENSE"
+    ]
+  },
+  {
+    "name": "tinypool",
+    "version": "1.1.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinypool/LICENSE"
+    ]
+  },
+  {
+    "name": "tinyrainbow",
+    "version": "1.2.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinyrainbow/LICENCE"
+    ]
+  },
+  {
+    "name": "tinyspy",
+    "version": "3.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tinyspy/LICENCE"
+    ]
+  },
+  {
+    "name": "toidentifier",
+    "version": "1.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/toidentifier/LICENSE"
+    ]
+  },
+  {
+    "name": "tr46",
+    "version": "0.0.3",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "tree-kill",
+    "version": "1.2.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tree-kill/LICENSE"
+    ]
+  },
+  {
+    "name": "trim-lines",
+    "version": "3.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/trim-lines/license"
+    ]
+  },
+  {
+    "name": "tslib",
+    "version": "2.8.1",
+    "license": "0BSD",
+    "noticeFiles": [
+      "third-party-licenses/tslib/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "tsx",
+    "version": "4.19.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/tsx/LICENSE"
+    ]
+  },
+  {
+    "name": "type-is",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/type-is/LICENSE"
+    ]
+  },
+  {
+    "name": "content-type",
+    "version": "2.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/type-is/content-type/LICENSE"
+    ]
+  },
+  {
+    "name": "typescript",
+    "version": "5.9.2",
+    "license": "Apache-2.0",
+    "noticeFiles": [
+      "third-party-licenses/typescript/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "undici-types",
+    "version": "6.21.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/undici-types/LICENSE"
+    ]
+  },
+  {
+    "name": "unist-util-is",
+    "version": "6.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unist-util-is/license"
+    ]
+  },
+  {
+    "name": "unist-util-position",
+    "version": "5.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unist-util-position/license"
+    ]
+  },
+  {
+    "name": "unist-util-stringify-position",
+    "version": "4.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unist-util-stringify-position/license"
+    ]
+  },
+  {
+    "name": "unist-util-visit",
+    "version": "5.1.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unist-util-visit/license"
+    ]
+  },
+  {
+    "name": "unist-util-visit-parents",
+    "version": "6.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unist-util-visit-parents/license"
+    ]
+  },
+  {
+    "name": "unpipe",
+    "version": "1.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/unpipe/LICENSE"
+    ]
+  },
+  {
+    "name": "update-browserslist-db",
+    "version": "1.3.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/update-browserslist-db/LICENSE"
+    ]
+  },
+  {
+    "name": "uuid",
+    "version": "9.0.1",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/uuid/LICENSE.md"
+    ]
+  },
+  {
+    "name": "vary",
+    "version": "1.1.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vary/LICENSE"
+    ]
+  },
+  {
+    "name": "vfile",
+    "version": "6.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vfile/license"
+    ]
+  },
+  {
+    "name": "vfile-message",
+    "version": "4.0.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vfile-message/license"
+    ]
+  },
+  {
+    "name": "vite",
+    "version": "7.3.7",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vite/LICENSE.md"
+    ]
+  },
+  {
+    "name": "vite-node",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vite-node/LICENSE"
+    ]
+  },
+  {
+    "name": "@esbuild/win32-x64",
+    "version": "0.21.5",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "esbuild",
+    "version": "0.21.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vite-node/esbuild/LICENSE.md"
+    ]
+  },
+  {
+    "name": "vite",
+    "version": "5.4.21",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vite-node/vite/LICENSE.md"
+    ]
+  },
+  {
+    "name": "@esbuild/win32-x64",
+    "version": "0.28.2",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "esbuild",
+    "version": "0.28.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vite/esbuild/LICENSE.md"
+    ]
+  },
+  {
+    "name": "vitest",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/LICENSE.md"
+    ]
+  },
+  {
+    "name": "@esbuild/win32-x64",
+    "version": "0.21.5",
+    "license": "MIT",
+    "noticeFiles": []
+  },
+  {
+    "name": "@vitest/mocker",
+    "version": "2.1.8",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/vitest/mocker/LICENSE"
+    ]
+  },
+  {
+    "name": "esbuild",
+    "version": "0.21.5",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/esbuild/LICENSE.md"
+    ]
+  },
+  {
+    "name": "vite",
+    "version": "5.4.21",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/vitest/vite/LICENSE.md"
+    ]
+  },
+  {
+    "name": "web-streams-polyfill",
+    "version": "4.0.0-beta.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/web-streams-polyfill/LICENSE"
+    ]
+  },
+  {
+    "name": "webidl-conversions",
+    "version": "3.0.1",
+    "license": "BSD-2-Clause",
+    "noticeFiles": [
+      "third-party-licenses/webidl-conversions/LICENSE.md"
+    ]
+  },
+  {
+    "name": "whatwg-url",
+    "version": "5.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/whatwg-url/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "which",
+    "version": "2.0.2",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/which/LICENSE"
+    ]
+  },
+  {
+    "name": "why-is-node-running",
+    "version": "2.3.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/why-is-node-running/LICENSE"
+    ]
+  },
+  {
+    "name": "wrap-ansi",
+    "version": "7.0.0",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/wrap-ansi/license"
+    ]
+  },
+  {
+    "name": "wrappy",
+    "version": "1.0.2",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/wrappy/LICENSE"
+    ]
+  },
+  {
+    "name": "y18n",
+    "version": "5.0.8",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/y18n/LICENSE"
+    ]
+  },
+  {
+    "name": "yallist",
+    "version": "3.1.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/yallist/LICENSE"
+    ]
+  },
+  {
+    "name": "yaml",
+    "version": "2.9.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/yaml/LICENSE"
+    ]
+  },
+  {
+    "name": "yargs",
+    "version": "17.7.3",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/yargs/LICENSE"
+    ]
+  },
+  {
+    "name": "yargs-parser",
+    "version": "21.1.1",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/yargs-parser/LICENSE.txt"
+    ]
+  },
+  {
+    "name": "zod",
+    "version": "4.1.12",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/zod/LICENSE"
+    ]
+  },
+  {
+    "name": "zod-to-json-schema",
+    "version": "3.25.2",
+    "license": "ISC",
+    "noticeFiles": [
+      "third-party-licenses/zod-to-json-schema/LICENSE"
+    ]
+  },
+  {
+    "name": "zustand",
+    "version": "5.0.2",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/zustand/LICENSE"
+    ]
+  },
+  {
+    "name": "zwitch",
+    "version": "2.0.4",
+    "license": "MIT",
+    "noticeFiles": [
+      "third-party-licenses/zwitch/license"
+    ]
+  }
+]

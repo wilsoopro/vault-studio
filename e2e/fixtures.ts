@@ -1,0 +1,202 @@
+/**
+ * e2e/fixtures.ts — a worker-scoped `server` fixture. It spawns e2e/boot.ts via
+ * tsx with a fresh temp VAULT_STUDIO_HOME, waits for the READY line, and exposes
+ * { baseURL, token, home, restart }. restart() stops the child and starts a new
+ * one against the SAME home (used by the "persists across restart" test). On
+ * teardown the child is killed and the temp dirs are removed.
+ */
+import { test as base, expect } from "@playwright/test";
+import { type ChildProcess, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DESTINATIONS, destinationOf, type AppView } from "../web/src/lib/views";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// tsx's CLI run through node: node_modules/.bin/tsx is a shell shim that
+// Windows cannot spawn directly (same approach as navigation-server.ts).
+const tsxCli = path.join(repoRoot, "node_modules", "tsx", "dist", "cli.mjs");
+const bootScript = path.join(repoRoot, "e2e", "boot.ts");
+
+export interface ServerHandle {
+  baseURL: string;
+  token: string;
+  home: string;
+  root: string;
+  /**
+   * Restart the server against the SAME home. By default it binds a fresh free
+   * port; `samePort: true` rebinds the current port so an already-open page
+   * (and its EventSource auto-reconnect) talks to the restarted server at the
+   * same origin.
+   */
+  restart: (opts?: { samePort?: boolean }) => Promise<{ baseURL: string; token: string }>;
+  /** Wave 1: everything the CURRENT server process wrote to stdout/stderr (e.g. "plugin rejected"). */
+  logs: () => string;
+}
+
+interface Started {
+  child: ChildProcess;
+  port: number;
+  token: string;
+  /** stdout + stderr of this child, accumulated. */
+  output: string[];
+}
+
+function startChild(home: string, root: string, port = 0): Promise<Started> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [tsxCli, bootScript], {
+      env: { ...process.env, VAULT_STUDIO_HOME: home, WORKSPACE_ROOT: root, PORT: String(port) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let buf = "";
+    const output: string[] = [];
+    const timeout = setTimeout(() => reject(new Error("server did not become ready in time")), 30_000);
+    child.stdout!.on("data", (d: Buffer) => {
+      output.push(d.toString("utf8"));
+      buf += d.toString("utf8");
+      const line = buf.split("\n").find((l) => l.startsWith("VAULT_E2E_READY "));
+      if (line) {
+        clearTimeout(timeout);
+        const info = JSON.parse(line.slice("VAULT_E2E_READY ".length)) as { port: number; token: string };
+        resolve({ child, port: info.port, token: info.token, output });
+      }
+    });
+    child.stderr!.on("data", (d: Buffer) => {
+      output.push(d.toString("utf8"));
+      process.stderr.write(`[boot] ${d.toString("utf8")}`);
+    });
+    child.on("error", (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
+    child.on("exit", (code) => {
+      if (code && code !== 0) reject(new Error(`boot exited with code ${code}`));
+    });
+  });
+}
+
+function stopChild(child: ChildProcess): Promise<void> {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode) return resolve();
+    child.once("exit", () => resolve());
+    child.kill("SIGTERM");
+    setTimeout(() => {
+      if (child.exitCode === null) child.kill("SIGKILL");
+      resolve();
+    }, 4000);
+  });
+}
+
+/**
+ * Where the per-test home and workspace root go. The folder picker (by design)
+ * never lists a hidden folder under $HOME, so a TMPDIR such as ~/.cache/… or
+ * ~/.kiro/… would make the Folders step unpickable; fall back to /tmp then.
+ */
+function e2eTmpBase(): string {
+  const t = os.tmpdir();
+  const home = os.homedir();
+  const rel = path.relative(home, t);
+  const hiddenUnderHome = rel && !rel.startsWith("..") && !path.isAbsolute(rel) && rel.split(path.sep).some((seg) => seg.startsWith("."));
+  return hiddenUnderHome && process.platform !== "win32" ? "/tmp" : t;
+}
+
+export const test = base.extend<{ server: ServerHandle }>({
+  server: async ({}, use) => {
+    const home = fs.mkdtempSync(path.join(e2eTmpBase(), "vs-e2e-home-"));
+    const root = fs.mkdtempSync(path.join(e2eTmpBase(), "vs-e2e-root-"));
+    let current = await startChild(home, root);
+
+    const handle: ServerHandle = {
+      baseURL: `http://127.0.0.1:${current.port}`,
+      token: current.token,
+      home,
+      root,
+      async restart(opts) {
+        const port = opts?.samePort ? current.port : 0;
+        await stopChild(current.child);
+        current = await startChild(home, root, port);
+        handle.baseURL = `http://127.0.0.1:${current.port}`;
+        handle.token = current.token;
+        return { baseURL: handle.baseURL, token: handle.token };
+      },
+      logs: () => current.output.join(""),
+    };
+
+    await use(handle);
+
+    await stopChild(current.child);
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+  },
+});
+
+export { expect };
+
+/**
+ * The app URL with the ?token= bootstrap. Wave 1: a fresh tab now lands on
+ * Home behind the opening intro, so by default this opens the CHAT view with
+ * the intro skipped (what every pre-wave-1 spec drives); home.spec.ts passes
+ * its own params to exercise the landing and the intro.
+ */
+export function appUrl(server: { baseURL: string; token: string }, params = "intro=skip&view=chat"): string {
+  return `${server.baseURL}/?token=${server.token}&e2e=1${params ? `&${params}` : ""}`;
+}
+
+/** Navigate to the app (chat view, no intro), authenticating via the ?token= bootstrap, and wait. */
+export async function gotoApp(
+  page: import("@playwright/test").Page,
+  server: { baseURL: string; token: string },
+): Promise<void> {
+  await page.goto(appUrl(server));
+  await page.getByTestId("sidebar").waitFor({ state: "visible" });
+}
+
+/**
+ * Phase B navigation (2026-10-24 e2e repair): Settings is a DESTINATION page
+ * (`view-settings`), not a dialog with a `settings-button` / `settings-close`
+ * pair, and the Work views (Command Centre, Builds, CI Engine, …) sit under
+ * the Work destination, which must be opened first. These helpers are what
+ * every spec uses so a future nav change is one edit here.
+ */
+export async function openSettings(page: import("@playwright/test").Page): Promise<void> {
+  await page.getByTestId("view-settings").click();
+  await page.getByTestId("settings-page").waitFor({ state: "visible" });
+}
+
+/** Leave Settings for the chat view (the page unmounts, so a reopen re-reads saved state). */
+export async function closeSettings(page: import("@playwright/test").Page): Promise<void> {
+  await page.getByTestId("view-chat").click();
+  await page.getByTestId("chat-view").waitFor({ state: "visible" });
+}
+
+/** Open a view that lives under the Work destination (command-centre, builds, ci-engine, …). */
+export async function openWorkView(page: import("@playwright/test").Page, id: string): Promise<void> {
+  await page.getByTestId("nav-dest-work").click();
+  await page.getByTestId(`view-${id}`).click();
+}
+
+/**
+ * Open ANY view by id: a single-view destination (home, chat, connections,
+ * settings) is one click on `view-<id>`; a nested view (brief, insights,
+ * builds, …) needs its destination (`nav-dest-<dest>`) opened first. The map
+ * is the app's own DESTINATIONS, so a moved view is one edit in views.ts.
+ */
+export async function openView(page: import("@playwright/test").Page, id: AppView): Promise<void> {
+  const dest = destinationOf(id);
+  if (dest.views.length === 1 && dest.overlays.length === 0) {
+    await page.getByTestId(`view-${id}`).click();
+    return;
+  }
+  const link = page.getByTestId(`view-${id}`);
+  if (!(await link.isVisible().catch(() => false))) await page.getByTestId(`nav-dest-${dest.id}`).click();
+  await link.click();
+}
+
+/** Open an overlay dialog (automations, lessons, usage): its `<id>-button` sits under its destination. */
+export async function openOverlay(page: import("@playwright/test").Page, id: "automations" | "lessons" | "usage"): Promise<void> {
+  const dest = DESTINATIONS.find((d) => d.overlays.includes(id))!;
+  const btn = page.getByTestId(`${id}-button`);
+  if (!(await btn.isVisible().catch(() => false))) await page.getByTestId(`nav-dest-${dest.id}`).click();
+  await btn.click();
+}

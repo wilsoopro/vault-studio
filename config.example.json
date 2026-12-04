@@ -1,0 +1,13 @@
+{
+  "providers": {},
+  "defaultProvider": "bedrock",
+  "approvalDefault": "ask",
+  "bindHost": "127.0.0.1",
+  "port": 5480,
+  "allowRemote": false,
+  "workspaceRoots": ["."],
+  "yolo": {
+    "durations": [15, 30, 60],
+    "defaultDuration": 30
+  }
+}

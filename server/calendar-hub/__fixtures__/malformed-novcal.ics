@@ -1,0 +1,5 @@
+BEGIN:VEVENT
+UID:x@example.com
+DTSTART:20270101T090000Z
+SUMMARY:No calendar around me
+END:VEVENT

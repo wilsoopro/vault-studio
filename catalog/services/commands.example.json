@@ -1,0 +1,41 @@
+{
+  "notes": [
+    "An example <data home>/commands.json. The server never writes this file; edit it by hand.",
+    "argv is a list run with no shell. cwd must be inside a workspace root (default: the first one).",
+    "quickLaunch: true puts a command on the quick-launch dock on Home and the Command Centre.",
+    "platforms limits a command to some operating systems; a powershell / .ps1 / .cmd command is Windows-only on its own."
+  ],
+  "commands": [
+    {
+      "id": "status",
+      "label": "Git status",
+      "description": "What changed in the first workspace root.",
+      "argv": ["git", "status", "--short"]
+    },
+    {
+      "id": "daily-notes",
+      "label": "Build today's note",
+      "description": "Run a notes script that writes today's agenda.",
+      "argv": ["python3", "scripts/daily_note.py"],
+      "cwd": "notes",
+      "timeoutSec": 300,
+      "quickLaunch": true
+    },
+    {
+      "id": "weekly-review",
+      "label": "Weekly review",
+      "description": "Write a Monday-to-Friday view into the week's note.",
+      "argv": ["node", "scripts/weekly-review.mjs"],
+      "cwd": "notes",
+      "quickLaunch": true
+    },
+    {
+      "id": "logon-services",
+      "label": "Start logon services (Windows)",
+      "description": "A PowerShell script that starts the apps you use every day.",
+      "argv": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\\autostart.ps1"],
+      "platforms": ["win32"],
+      "confirm": true
+    }
+  ]
+}

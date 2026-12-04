@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/work/demo","message":{"role":"user","content":"Summarise the open issues by label"},"timestamp":"2026-10-04T20:00:00Z"}
+{"type":"assistant","timestamp":"2026-10-04T20:40:00Z","message":{"role":"assistant","content":"Done."}}

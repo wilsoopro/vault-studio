@@ -1,0 +1,7 @@
+{"type":"runStarted","data":{"payloadSchema":"acp","acpProtocolVersion":1,"engine":"v2"}}
+{"type":"metadata","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","contextUsagePercentage":66.26,"reasoning":{"support":"unavailable","effortLevels":[]}}}
+{"type":"sessionUpdate","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"p"}}}}
+{"type":"sessionUpdate","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ong"}}}}
+{"type":"metadata","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","contextUsagePercentage":22.13,"reasoning":{"support":"unavailable","effortLevels":[]}}}
+{"type":"metadata","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","contextUsagePercentage":22.13,"meteringUsage":[{"value":0.698,"unit":"credit","unitPlural":"credits"}],"turnDurationMs":1213,"reasoning":{"support":"unavailable","effortLevels":[]}}}
+{"type":"runFinished","data":{"sessionId":"00000000-0000-4000-8000-f00000000001","status":"success","stopReason":"end_turn","finalText":"pong","finalTextTruncated":false}}

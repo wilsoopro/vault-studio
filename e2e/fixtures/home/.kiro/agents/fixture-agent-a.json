@@ -1,0 +1,7 @@
+{
+  "name": "fixture-agent-a",
+  "mcpServers": {
+    "playwright-mcp": { "command": "playwright-mcp", "args": [], "env": { "BROWSER_FIXTURE_TOKEN": "e2e-kiro-fixture-value-4417" } },
+    "my-tools": { "command": "my-tools-mcp", "args": ["serve"] }
+  }
+}

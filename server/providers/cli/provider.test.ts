@@ -1,0 +1,172 @@
+/**
+ * server/providers/cli/provider.test.ts — an agent CLI as a CHAT provider,
+ * driven against the fake CLIs. Proves the stream mapping (text deltas, the
+ * CLI's own tool runs as EXTERNAL tool_call + tool_result, token usage when
+ * reported), error / non-zero exit / timeout / abort handling, the flattened
+ * prompt, and — through the real runChat orchestrator — that an external tool
+ * call is shown read-only and NEVER executed by the app (even when its name
+ * collides with one of the app's own tools), with no approval prompt.
+ */
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { makeFakeBins, FAKE_ENV_PASSTHROUGH, type FakeBins } from "./testing.js";
+import { CliProvider, chatPrompt } from "./provider.js";
+import { CLI_ADAPTERS } from "./adapters.js";
+import type { CliId, SseEvent } from "../../../shared/types.js";
+import { runChat } from "../../sse.js";
+import { createDefaultRegistry } from "../../tools/builtins/index.js";
+import { Sandbox } from "../../tools/sandbox.js";
+import { ApprovalEngine, YoloController } from "../../approval/engine.js";
+import { BUILTIN_AGENTS } from "../../agents/loader.js";
+
+let fake: FakeBins;
+let root: string;
+beforeAll(() => {
+  fake = makeFakeBins();
+});
+afterAll(() => fake.cleanup());
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vs-cliprov-")));
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function provider(cli: CliId, scenario?: string, extra: { timeoutMs?: number } = {}) {
+  return new CliProvider(CLI_ADAPTERS[cli], {
+    binary: () => fake.bin(cli),
+    cwd: () => root,
+    baseEnv: fake.env(scenario),
+    envPassthrough: FAKE_ENV_PASSTHROUGH,
+    ...extra,
+  });
+}
+
+async function streamAll(p: CliProvider, content = "hi", signal?: AbortSignal): Promise<SseEvent[]> {
+  const out: SseEvent[] = [];
+  for await (const ev of p.stream({ messages: [{ role: "user", content }], model: "default", ...(signal ? { signal } : {}) })) out.push(ev);
+  return out;
+}
+
+describe("CliProvider", () => {
+  it("lists one 'default' model (the CLI's own configured model)", async () => {
+    const p = provider("claude");
+    expect(p.name).toBe("cli:claude");
+    const models = await p.listModels();
+    expect(models).toHaveLength(1);
+    expect(models[0]!.id).toBe("default");
+  });
+
+  it("maps claude stream-json to text, external tool cards and usage", async () => {
+    const evs = await streamAll(provider("claude"));
+    const text = evs.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta).join("");
+    expect(text).toBe("Reading the README.\n\npong");
+    expect(evs).toContainEqual({ type: "tool_call", id: "toolu_1", name: "Read", args: { file_path: "README.md" }, external: true });
+    expect(evs).toContainEqual({ type: "tool_result", id: "toolu_1", result: "# fixture", isError: false });
+    expect(evs).toContainEqual({ type: "token_usage", in: 120, out: 7, costUsd: 0.0012 });
+    expect(evs.some((e) => e.type === "error")).toBe(false);
+  });
+
+  it("streams the REAL kiro sample replay", async () => {
+    const evs = await streamAll(provider("kiro", "tool"));
+    expect(evs.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta).join("")).toBe("hello-fixture");
+    expect(evs.some((e) => e.type === "tool_call" && e.external === true && e.name === "read")).toBe(true);
+  });
+
+  it("surfaces exactly one error for a CLI error event, a non-zero exit, and a timeout", async () => {
+    for (const cli of ["claude", "gemini", "antigravity", "codex", "kiro"] as const) {
+      const errs = (await streamAll(provider(cli, "error"))).filter((e) => e.type === "error");
+      expect(errs, cli).toHaveLength(1);
+    }
+    const exit3 = (await streamAll(provider("codex", "exit3"))).filter((e) => e.type === "error");
+    expect(exit3).toHaveLength(1);
+    expect((exit3[0] as { message: string }).message).toMatch(/exited with code 3/);
+    const hung = (await streamAll(provider("gemini", "hang", { timeoutMs: 600 }))).filter((e) => e.type === "error");
+    expect(hung).toHaveLength(1);
+    expect((hung[0] as { message: string }).message).toMatch(/timed out/);
+  }, 30_000);
+
+  it("ends quietly and promptly on abort (Stop button)", async () => {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 300);
+    const started = Date.now();
+    const evs = await streamAll(provider("kiro", "hang"), "hi", ctl.signal);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(evs.some((e) => e.type === "error")).toBe(false);
+  }, 15_000);
+
+  it("reports a missing binary as an error with the install hint, never a throw", async () => {
+    const p = new CliProvider(CLI_ADAPTERS.gemini, { binary: () => path.join(root, "missing-gemini"), cwd: () => root });
+    const errs = (await streamAll(p)).filter((e) => e.type === "error");
+    expect(errs).toHaveLength(1);
+    expect((errs[0] as { message: string }).message).toMatch(/not installed|could not start/i);
+  });
+});
+
+describe("chatPrompt", () => {
+  it("passes a lone user message through and flattens history + system otherwise", () => {
+    expect(chatPrompt(undefined, [{ role: "user", content: "hello" }])).toBe("hello");
+    // A prompt can never start with "-" (it would read as a CLI flag).
+    expect(chatPrompt(undefined, [{ role: "user", content: "--help me" }]).startsWith("-")).toBe(false);
+    const p = chatPrompt("Be terse.", [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "answer one" },
+      { role: "user", content: "second" },
+    ]);
+    expect(p).toContain("Be terse.");
+    expect(p.indexOf("first")).toBeLessThan(p.indexOf("answer one"));
+    expect(p.indexOf("answer one")).toBeLessThan(p.indexOf("User: second"));
+    expect(p.trimEnd().endsWith("Reply to the last User message.")).toBe(true);
+  });
+
+  it("drops the oldest turns to stay under the argv budget", () => {
+    const big = "x".repeat(40_000);
+    const msgs = [
+      { role: "user" as const, content: `OLDEST ${big}` },
+      { role: "assistant" as const, content: big },
+      { role: "user" as const, content: big },
+      { role: "user" as const, content: "LATEST" },
+    ];
+    const p = chatPrompt(undefined, msgs, 100_000);
+    expect(p.length).toBeLessThanOrEqual(100_000);
+    expect(p).toContain("LATEST");
+    expect(p).not.toContain("OLDEST");
+  });
+});
+
+describe("runChat with an external CLI provider", () => {
+  it("shows the CLI's tool calls read-only and never runs the app's own tool of the same name", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vs-cliprov-home-"));
+    try {
+      const registry = createDefaultRegistry();
+      // gemini's recorded tool is read_file: the SAME name as an app builtin.
+      expect(registry.get("read_file")).toBeDefined();
+      const engine = new ApprovalEngine({ auditLogPath: path.join(home, "audit.log"), yolo: new YoloController() });
+      const coder = BUILTIN_AGENTS.find((a) => a.name === "coder")!;
+      const events: SseEvent[] = [];
+      for await (const ev of runChat({
+        provider: provider("gemini"),
+        registry,
+        engine,
+        toolCtx: { sandbox: new Sandbox([root]), memoryDir: path.join(home, "memory"), todos: { items: [] } },
+        agent: coder,
+        model: "default",
+        messages: [{ role: "user", content: "hi" }],
+        approvalMode: "ask",
+      })) events.push(ev);
+
+      expect(events.some((e) => e.type === "approval_request")).toBe(false);
+      const results = events.filter((e) => e.type === "tool_result");
+      // Exactly the CLI's own result, once — the app's read_file never ran.
+      expect(results).toEqual([{ type: "tool_result", id: "read_file-1", result: "# fixture", isError: false }]);
+      const resolved = events.find((e) => e.type === "approval_resolved") as { decision: { reason?: string; auto: boolean } } | undefined;
+      expect(resolved?.decision.auto).toBe(true);
+      expect(resolved?.decision.reason).toMatch(/gemini/i);
+      expect(events[events.length - 1]).toEqual({ type: "done" });
+      // One model turn only: the external call does not loop the orchestrator.
+      expect(events.filter((e) => e.type === "token_usage")).toHaveLength(1);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

@@ -1,0 +1,178 @@
+/*
+ * web/src/styles/inbox-setup.css — the Inbox's tabs and Set up steps (components/InboxSetup.tsx).
+ * Theme tokens only, so it reads on every theme.
+ */
+.vs-inbox-tabs {
+  margin: 12px 0 4px;
+}
+.vs-inbox-tab-count {
+  margin-left: 6px;
+  color: var(--text-dim);
+  font-weight: 400;
+}
+.vs-isetup {
+  margin-top: 8px;
+}
+.vs-isetup-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.vs-isetup-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.vs-isetup-head p {
+  margin: 4px 0 0;
+}
+.vs-isetup-meter {
+  height: 4px;
+  margin: 12px 0 14px;
+  border-radius: 2px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+.vs-isetup-meter span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.3s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-isetup-meter span {
+    transition: none;
+  }
+}
+.vs-isetup-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.vs-isetup-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--border);
+}
+.vs-isetup-step[data-state="done"] {
+  border-left-color: var(--ok);
+}
+.vs-isetup-step[data-state="todo"] {
+  border-left-color: var(--accent);
+}
+.vs-isetup-step[data-state="blocked"] {
+  border-left-color: var(--warn);
+}
+.vs-isetup-step[data-state="error"] {
+  border-left-color: var(--danger);
+}
+.vs-isetup-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-weight: 600;
+  font-size: 13px;
+}
+.vs-isetup-badge-done {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.vs-isetup-badge-todo {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vs-isetup-badge-blocked {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.vs-isetup-badge-error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.vs-isetup-body {
+  min-width: 0;
+}
+.vs-isetup-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vs-isetup-chip-done {
+  color: var(--ok);
+}
+.vs-isetup-chip-todo {
+  color: var(--accent);
+}
+.vs-isetup-chip-blocked {
+  color: var(--warn);
+}
+.vs-isetup-chip-error {
+  color: var(--danger);
+}
+.vs-isetup-detail {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.vs-isetup-facts {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-dim);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vs-isetup-field {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  max-width: 360px;
+}
+.vs-isetup-time {
+  width: 9em;
+}
+.vs-isetup-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.vs-isetup-days label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vs-isetup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.vs-isetup-actions:empty {
+  display: none;
+}
+.vs-isetup-note {
+  margin: 8px 0 0;
+  color: var(--ok);
+  overflow-wrap: anywhere;
+}
+.vs-isetup-note-bad {
+  color: var(--danger);
+}
+@media (max-width: 768px) {
+  .vs-isetup-step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .vs-isetup-actions .vs-btn {
+    min-height: 44px;
+  }
+}

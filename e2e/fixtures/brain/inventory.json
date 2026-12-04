@@ -1,0 +1,10 @@
+{
+  "projects": {
+    "alpha-site": { "name": "Alpha Site", "track": "work", "stack": "Static site generator", "tags": ["static-site", "ci"] },
+    "beta-tool": { "name": "Beta Tool", "track": "personal", "stack": "Python CLI", "tags": ["python", "ci"] }
+  },
+  "labels": {
+    "ci": { "label": "Built on push", "kind": "pattern" },
+    "python": { "label": "Python", "kind": "stack" }
+  }
+}

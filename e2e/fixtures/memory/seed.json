@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "kind": "note", "text": "To deploy the docs site, run the release checklist first, then publish from the main branch.", "tags": ["docs", "release"] },
+    { "kind": "preference", "text": "Prefer short status updates with the outcome first.", "tags": ["writing"], "pinned": true },
+    { "kind": "fact", "text": "The staging environment resets every Sunday night.", "tags": ["staging"] },
+    { "kind": "correction", "text": "Use the shared test fixtures under e2e/fixtures instead of inventing sample data.", "tags": ["tests"] }
+  ]
+}

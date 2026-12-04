@@ -1,0 +1,25 @@
+{
+  "messages": [
+    {
+      "id": "msg-001",
+      "from": { "name": "Sam Example", "address": "sam@example.com" },
+      "subject": "Quarterly numbers for Friday",
+      "receivedAt": "2026-10-09T06:12:00Z",
+      "body": "Hi, could you send me the quarterly numbers before Friday's review? A rough cut is fine. Thanks, Sam"
+    },
+    {
+      "id": "msg-002",
+      "from": { "name": "Riley Demo", "address": "riley@example.org" },
+      "subject": "Can we move our 1:1?",
+      "receivedAt": "2026-10-09T05:40:00Z",
+      "body": "Something came up on Thursday afternoon. Would Friday morning work for our 1:1 instead?"
+    },
+    {
+      "id": "msg-003",
+      "from": { "name": "Jordan Sample", "address": "jordan@example.net" },
+      "subject": "Design review notes",
+      "receivedAt": "2026-10-08T21:03:00Z",
+      "body": "I left three comments on the design doc. The second one needs a decision from you before we build."
+    }
+  ]
+}

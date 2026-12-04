@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/work/demo","message":{"role":"user","content":[{"type":"text","text":"Write unit tests for the date parser"}]},"timestamp":"2026-10-02T14:00:00Z"}
+{"type":"assistant","timestamp":"2026-10-02T14:15:00Z","message":{"role":"assistant","content":"Done."}}

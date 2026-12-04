@@ -1,0 +1,5508 @@
+@import "tailwindcss";
+
+/*
+ * Theme tokens. The readability rule (2026-10-06): body text is NEUTRAL
+ * (near-white on dark, near-black on light); the accent colour appears ONLY on
+ * interactive affordances — buttons and links. No accent-coloured prose.
+ */
+:root,
+[data-theme="dark"] {
+  --bg: #0e1116;
+  --bg-elevated: #161b22;
+  --bg-inset: #1c232c;
+  --border: #2b333d;
+  --text: #e6edf3; /* neutral body text */
+  --text-dim: #9aa7b4;
+  --text-faint: #6b7682;
+  --accent: #4a9eff; /* buttons + links only */
+  --accent-hover: #68b0ff;
+  --accent-contrast: #0a1420;
+  --danger: #ff6b6b;
+  --danger-bg: #3a1d1d;
+  --warn: #e3b341;
+  --warn-contrast: #1a1200; /* text ON a --warn fill (YOLO banner, active yolo) */
+  --ok: #4ec9a3;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-elevated: #f6f8fa;
+  --bg-inset: #eef1f4;
+  --border: #d4dae0;
+  --text: #1a1f24; /* neutral body text */
+  /* dim/faint/warn darkened (ui-themes) so secondary and small faint text
+     and the YOLO warning all clear WCAG AA (4.5:1) on both --bg and
+     --bg-elevated; web/src/lib/theme.test.ts enforces it. */
+  --text-dim: #57606a;
+  --text-faint: #677079;
+  --accent: #1a66cc; /* buttons + links only */
+  --accent-hover: #0f55b8;
+  --accent-contrast: #ffffff;
+  --danger: #c0392b;
+  --danger-bg: #fbe8e6;
+  --warn: #8a5a00;
+  --warn-contrast: #ffffff;
+  --ok: #1a7f5a;
+  color-scheme: light;
+}
+
+/*
+ * Additional palettes (ui-themes). Same token set and the same rule: --text is
+ * a low-chroma neutral, colour lives on --accent (buttons/links/highlights) and
+ * the status tokens. Every value is plain hex so theme.test.ts can check the
+ * WCAG contrast of each pair statically. Add a theme here AND in
+ * web/src/lib/theme.ts (THEMES); the test fails if either side is missing.
+ */
+[data-theme="solarized-light"] {
+  --bg: #fdf6e3; /* Solarized base3 */
+  --bg-elevated: #f5eedb;
+  --bg-inset: #eee8d5; /* base2 */
+  --border: #d9d0b8;
+  --text: #073642; /* base02 */
+  --text-dim: #4e5f64;
+  --text-faint: #5c6c6e; /* AA on base3 and the elevated cream */
+  --accent: #1f6ea8; /* Solarized blue, deepened for AA on cream */
+  --accent-hover: #185d8f;
+  --accent-contrast: #ffffff;
+  --danger: #b8302d;
+  --danger-bg: #f8e1d5;
+  --warn: #7f6200;
+  --warn-contrast: #ffffff;
+  --ok: #5a6b00;
+  color-scheme: light;
+}
+
+[data-theme="nord"] {
+  --bg: #2e3440; /* nord0 */
+  --bg-elevated: #3b4252; /* nord1 */
+  --bg-inset: #434c5e; /* nord2 */
+  --border: #4c566a; /* nord3 */
+  --text: #eceff4; /* nord6 */
+  --text-dim: #c9d1de;
+  --text-faint: #9aa5b8;
+  --accent: #88c0d0; /* nord8 frost */
+  --accent-hover: #8fbcbb;
+  --accent-contrast: #2e3440;
+  --danger: #f0959c; /* nord11, lightened for AA on nord0 */
+  --danger-bg: #4a3540;
+  --warn: #ebcb8b; /* nord13 */
+  --warn-contrast: #2e3440;
+  --ok: #a3be8c; /* nord14 */
+  color-scheme: dark;
+}
+
+/* High Contrast: pure black/white; body text 21:1, every secondary tone >= AA. */
+[data-theme="high-contrast"] {
+  --bg: #000000;
+  --bg-elevated: #0b0b0b;
+  --bg-inset: #161616;
+  --border: #9a9a9a; /* visible edges: borders carry structure here */
+  --text: #ffffff;
+  --text-dim: #e0e0e0;
+  --text-faint: #bdbdbd;
+  --accent: #6cc4ff;
+  --accent-hover: #9ad6ff;
+  --accent-contrast: #000000;
+  --danger: #ff8a8a;
+  --danger-bg: #2a0000;
+  --warn: #ffd75e;
+  --warn-contrast: #000000;
+  --ok: #5ff0b4;
+  color-scheme: dark;
+}
+
+/* Sepia: warm paper for long reading sessions. */
+[data-theme="sepia"] {
+  --bg: #f6efdf;
+  --bg-elevated: #efe6d0;
+  --bg-inset: #e8dcc0;
+  --border: #d2c3a2;
+  --text: #33291c;
+  --text-dim: #5c4b36;
+  --text-faint: #6c5a44; /* AA on the page and the elevated paper */
+  --accent: #93491a; /* burnt sienna */
+  --accent-hover: #7a3c14;
+  --accent-contrast: #ffffff;
+  --danger: #a3261b;
+  --danger-bg: #f3d9cc;
+  --warn: #7a5300;
+  --warn-contrast: #ffffff;
+  --ok: #3d6a29;
+  color-scheme: light;
+}
+
+/* Ocean: deep navy surfaces, soft sea-blue (not neon) accent. */
+[data-theme="ocean"] {
+  --bg: #0b1b2b;
+  --bg-elevated: #10263a;
+  --bg-inset: #163149;
+  --border: #24445f;
+  --text: #e4edf5;
+  --text-dim: #a9bccc;
+  --text-faint: #7d95a9;
+  --accent: #6cc0ea;
+  --accent-hover: #8fd0f0;
+  --accent-contrast: #04121e;
+  --danger: #ff8b8b;
+  --danger-bg: #3a1f2a;
+  --warn: #f0c05a;
+  --warn-contrast: #1a1200;
+  --ok: #62d6a8;
+  color-scheme: dark;
+}
+
+/*
+ * Matrix (wave 7, #30). The owner found an earlier Matrix theme's bright green
+ * prose hard to read, so: windows and panels are black / near-black, body
+ * text is a NEUTRAL grey, and green is the accent only (buttons, links,
+ * highlights). The digital rain is a dim canvas BEHIND the app
+ * (components/MatrixRain.tsx, capped at lib/matrix.ts RAIN_MAX_ALPHA), static
+ * under prefers-reduced-motion. wave7.test.ts checks text over the brightest
+ * rain pixel still clears 7:1.
+ */
+[data-theme="matrix"] {
+  --bg: #000000;
+  --bg-elevated: #050806;
+  --bg-inset: #0a0f0b;
+  --border: #1d3a24;
+  --text: #e2e6e3; /* neutral grey, not green */
+  --text-dim: #a5aea7;
+  --text-faint: #7a847d;
+  --accent: #3ddc68; /* buttons, links, highlights only */
+  --accent-hover: #6ae68a;
+  --accent-contrast: #001a08;
+  --danger: #ff7b72;
+  --danger-bg: #2a0b0b;
+  --warn: #e3b341;
+  --warn-contrast: #1a1200;
+  --ok: #3fb950;
+  color-scheme: dark;
+}
+
+/* Package F (§7 fixes 5-7): one radius scale, one spacing scale and a soft
+ * card edge for cards, Home and the Command Centre. The edge and shadow are
+ * mixed from each theme's own tokens, so every palette restyles them. */
+:root {
+  --vs-radius-sm: 6px;
+  --vs-radius-md: 10px;
+  --vs-radius-lg: 16px;
+  --vs-space-1: 4px;
+  --vs-space-2: 8px;
+  --vs-space-3: 12px;
+  --vs-space-4: 16px;
+  --vs-card-edge: color-mix(in srgb, var(--border) 60%, transparent);
+  --vs-card-shadow: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent), 0 6px 18px -10px color-mix(in srgb, var(--text) 14%, transparent);
+}
+/* High contrast: borders carry structure here, so they stay full strength. */
+[data-theme="high-contrast"] {
+  --vs-card-edge: var(--border);
+  --vs-card-shadow: none;
+}
+
+/* vs-anim: motion tokens. Every micro-animation reads its duration, shift
+ * and stagger from these, and each is multiplied by --vs-motion, which is 0
+ * under prefers-reduced-motion — so a rule that slips outside its
+ * `no-preference` guard still runs in zero time. Durations stay at or under
+ * 250 ms and ease out; motion never blocks input (no pointer-events games). */
+:root {
+  --vs-motion: 1;
+  --vs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --vs-dur-fast: calc(140ms * var(--vs-motion));
+  --vs-dur: calc(200ms * var(--vs-motion));
+  --vs-dur-slow: calc(250ms * var(--vs-motion));
+  --vs-stagger: calc(40ms * var(--vs-motion));
+  --vs-shift: calc(8px * var(--vs-motion));
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --vs-motion: 0;
+  }
+}
+@keyframes vs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vs-rise-in-a {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--vs-shift) / 2));
+  }
+}
+/* Identical to -a: flipping between the two names replays an entrance without a re-mount. */
+@keyframes vs-rise-in-b {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--vs-shift) / 2));
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+code,
+pre,
+.mono {
+  font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+/* ---- shared component classes (keep accent on interactive only) ---- */
+
+.vs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+  cursor: pointer;
+}
+.vs-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.vs-btn:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+.vs-btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Secondary/ghost button: neutral surface, accent text (still interactive). */
+.vs-btn-ghost {
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--border);
+}
+.vs-btn-ghost:hover {
+  background: var(--bg-inset);
+  border-color: var(--accent);
+}
+
+.vs-btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--border);
+}
+.vs-btn-danger:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+
+a,
+.vs-link {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+a:hover,
+.vs-link:hover {
+  text-decoration: underline;
+}
+
+.vs-input,
+.vs-textarea,
+.vs-select {
+  width: 100%;
+  background: var(--bg-inset);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.vs-input:focus,
+.vs-textarea:focus,
+.vs-select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+.vs-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+/* Package F (§7 fix 6): on Home and the Command Centre a card is a soft
+ * shadow and a low-alpha edge, not a hard box. Placed BEFORE the tone rules
+ * (.vs-cc-domain[data-tone], .vs-cc-kill) so their left edges still win. */
+.vs-home .vs-card,
+.vs-cc-view .vs-card {
+  border-color: var(--vs-card-edge);
+  border-radius: var(--vs-radius-md);
+  box-shadow: var(--vs-card-shadow);
+}
+
+.vs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.vs-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.vs-seg button {
+  padding: 5px 10px;
+  background: transparent;
+  color: var(--text-dim);
+  border: none;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+  font: inherit;
+}
+.vs-seg button:last-child {
+  border-right: none;
+}
+.vs-seg button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--bg-inset);
+  font-weight: 600;
+}
+.vs-seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vs-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.vs-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.vs-markdown pre {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.vs-markdown code {
+  background: var(--bg-inset);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.vs-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+.vs-markdown p {
+  margin: 0 0 8px;
+}
+
+/* Unified-diff rendering (optimiser + file edit cards). */
+.vs-diff {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.vs-diff .add {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+.vs-diff .del {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.vs-diff .meta {
+  color: var(--text-faint);
+}
+
+/* ======================================================================
+ * ui-themes: layout, chat messages, cards, composer, theme picker, phone.
+ * Everything below reads ONLY the theme tokens above, so each palette
+ * restyles it for free. Tints use color-mix() against a surface so a low
+ * percentage of colour never changes the neutral text on top of it.
+ * ====================================================================== */
+
+/* Global :focus-visible ring for anything focusable that has no own style. */
+:where(button, [href], input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vs-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---- top bar ---- */
+.vs-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.vs-brand {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.vs-topbar-nav,
+.vs-topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-topbar-spacer {
+  flex: 1;
+}
+.vs-menu-btn {
+  display: none; /* phone only, see the media query at the end */
+  padding: 8px 10px;
+}
+.vs-menu-icon {
+  display: grid;
+  gap: 3px;
+  width: 16px;
+}
+.vs-menu-icon > span {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+/* ---- sidebar (desktop: a column; phone: a drawer) ---- */
+.vs-sidebar {
+  width: 264px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+}
+.vs-session-row:hover {
+  background: var(--bg-inset);
+}
+.vs-drawer-backdrop {
+  display: none; /* only rendered usefully on a phone */
+}
+
+/* ---- pane grid: data-layout = 1 | 2 | 4 ---- */
+.vs-pane-grid {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.vs-pane-grid[data-layout="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vs-pane-grid[data-layout="4"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.vs-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.vs-pane[data-active="true"] {
+  border-color: var(--accent);
+}
+.vs-pane-head {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-dim);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--bg-elevated);
+}
+.vs-pane-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- transcript ---- */
+.vs-transcript {
+  flex: 1;
+  padding: 16px;
+}
+/* Readable measure: the conversation column caps at ~76 characters of body
+   text plus card chrome, centred in wide panes. */
+.vs-transcript-col {
+  max-width: 52rem;
+  margin: 0 auto;
+}
+
+.vs-msg {
+  margin: 14px 0;
+  display: flex;
+  flex-direction: column;
+}
+.vs-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.vs-msg-role {
+  font-weight: 600;
+  color: var(--text);
+}
+.vs-msg-time {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.vs-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text);
+}
+.vs-avatar-assistant {
+  font-size: 13px;
+  color: var(--accent); /* the one accent touch: a highlight, not prose */
+}
+.vs-msg-body {
+  border-radius: 12px;
+  padding: 10px 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* User: right-aligned bubble on a light accent tint (text stays neutral). */
+.vs-msg-user {
+  align-items: flex-end;
+}
+.vs-msg-user .vs-msg-meta {
+  justify-content: flex-end;
+}
+.vs-msg-user .vs-msg-body {
+  max-width: min(85%, 42rem);
+  white-space: pre-wrap;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-top-right-radius: 4px;
+}
+
+/* Assistant: full column width, neutral surface, a quiet left rule. */
+.vs-msg-assistant .vs-msg-body {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text-faint);
+  border-top-left-radius: 4px;
+}
+.vs-msg-assistant[aria-busy="true"] .vs-msg-body {
+  border-left-color: var(--accent);
+}
+.vs-msg-body .vs-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- markdown + code frames ---- */
+.vs-markdown h1,
+.vs-markdown h2,
+.vs-markdown h3 {
+  margin: 12px 0 6px;
+  line-height: 1.3;
+}
+.vs-markdown ul,
+.vs-markdown ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+/* Tailwind's preflight strips list markers; restore them for model prose. */
+.vs-markdown ul {
+  list-style: disc;
+}
+.vs-markdown ol {
+  list-style: decimal;
+}
+.vs-markdown blockquote {
+  margin: 0 0 8px;
+  padding: 2px 12px;
+  border-left: 3px solid var(--border);
+  color: var(--text-dim);
+}
+.vs-code {
+  margin: 8px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-inset);
+}
+.vs-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px 3px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 12px;
+}
+.vs-code-lang {
+  color: var(--text-dim);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.vs-code-copy {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.vs-code-copy:hover {
+  background: var(--bg-inset);
+  border-color: var(--accent);
+}
+/* The frame owns border/radius; the inner <pre> (plain, or shiki's with its
+   own inline background colour) just fills it. */
+.vs-markdown .vs-code pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---- chips ---- */
+.vs-chip-action {
+  cursor: pointer;
+  color: var(--accent);
+}
+.vs-chip-action:hover {
+  border-color: var(--accent);
+}
+.vs-chip-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* ---- tool cards: monospace header + status rule, clearly not a message ---- */
+.vs-item-card {
+  margin: 8px 0;
+}
+.vs-tool {
+  padding: 0;
+  margin: 6px 0;
+  border-left: 3px solid var(--border);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+/* data-status (set in ToolCallCard) picks the rule colour. */
+.vs-tool[data-status="done"] {
+  border-left-color: var(--ok);
+}
+.vs-tool[data-status="error"],
+.vs-tool[data-status="blocked"] {
+  border-left-color: var(--danger);
+}
+.vs-tool[data-status="waiting"],
+.vs-tool[data-status="running"] {
+  border-left-color: var(--warn);
+}
+.vs-tool-head {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  background: var(--bg-inset);
+}
+.vs-tool[open] > .vs-tool-head {
+  border-bottom: 1px solid var(--border);
+}
+.vs-tool-icon {
+  color: var(--text-dim);
+}
+.vs-tool-kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-tool-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.vs-tool-status {
+  margin-left: auto;
+}
+.vs-tool-body {
+  padding: 8px 12px 10px;
+}
+.vs-tool-label {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  margin: 4px 0 2px;
+}
+.vs-tool-pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.vs-tool-pre-error {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* ---- approval card: warning-tinted so it reads as "needs you" ---- */
+.vs-approval {
+  padding: 12px;
+  margin: 6px 0;
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg-elevated));
+}
+.vs-approval-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.vs-approval-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--warn-contrast);
+}
+
+/* ---- error item ---- */
+.vs-error-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-color: var(--danger);
+  border-left-width: 4px;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.vs-error-icon {
+  font-weight: 700;
+}
+.vs-error-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- empty pane ---- */
+.vs-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.vs-empty-inner {
+  text-align: center;
+  max-width: 26rem;
+}
+.vs-empty-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  margin-bottom: 10px;
+  font-size: 20px;
+  color: var(--accent);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.vs-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.vs-empty-sub {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-empty-tips {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  display: grid;
+  gap: 4px;
+}
+kbd {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+/* ---- composer ---- */
+.vs-composer {
+  border-top: 1px solid var(--border);
+  padding: 10px;
+  background: var(--bg-elevated);
+}
+.vs-composer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+.vs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vs-field-grow {
+  flex: 1 1 10rem;
+}
+.vs-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-composer-toolbar .vs-select {
+  width: auto;
+  max-width: 100%;
+  padding: 5px 8px;
+}
+.vs-field-grow .vs-select {
+  width: 100%;
+}
+.vs-mode-seg button {
+  padding: 5px 9px;
+}
+/* yolo: always in the warning colour; filled when active, so the dangerous
+   mode never looks like the routine ones. */
+.vs-mode-seg button[data-mode="yolo"] {
+  color: var(--warn);
+  font-weight: 600;
+}
+.vs-mode-seg button[data-mode="yolo"][aria-pressed="true"] {
+  background: var(--warn);
+  color: var(--warn-contrast);
+}
+.vs-yolo-confirm {
+  padding: 10px;
+  margin-bottom: 8px;
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg-elevated));
+}
+.vs-composer-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.vs-composer-row .vs-textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+.vs-composer-actions {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+/* Split panes (2 or 4): one summary line instead of the full picker row,
+   a one-line message box and small icon buttons, so the chat keeps the room. */
+.vs-composer-compact {
+  padding: 6px 8px;
+}
+.vs-composer-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vs-composer-summary:hover,
+.vs-composer-summary[aria-expanded="true"] {
+  border-color: var(--border);
+  color: var(--text);
+}
+.vs-composer-summary-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.vs-composer-summary [data-mode="yolo"] {
+  color: var(--warn);
+  font-weight: 600;
+}
+.vs-composer-compact .vs-composer-toolbar {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.vs-composer-compact .vs-composer-toolbar .vs-field-label {
+  display: none;
+}
+.vs-composer-compact .vs-composer-row .vs-textarea {
+  min-height: 34px;
+  padding: 6px 8px;
+}
+.vs-composer-compact .vs-composer-actions .vs-btn {
+  padding: 5px 8px;
+}
+
+/* ---- Settings → Appearance theme picker ---- */
+.vs-theme-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-theme-picker legend {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  padding: 0;
+}
+.vs-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
+  gap: 8px;
+}
+.vs-theme-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "radio swatch" "text text";
+  gap: 6px 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--bg);
+}
+.vs-theme-option:hover {
+  border-color: var(--text-faint);
+}
+/* :has() lets the whole card reflect its radio's state without JS. */
+.vs-theme-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.vs-theme-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.vs-theme-option input {
+  grid-area: radio;
+  margin: 0;
+  accent-color: var(--accent);
+}
+/* The swatch carries its own data-theme, so these var() reads resolve to the
+   PREVIEWED theme's tokens, not the page's. */
+.vs-theme-swatch {
+  grid-area: swatch;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.vs-theme-swatch-line {
+  height: 5px;
+  width: 80%;
+  border-radius: 3px;
+  background: var(--text);
+}
+.vs-theme-swatch-dim {
+  width: 55%;
+  background: var(--text-dim);
+}
+.vs-theme-swatch-pill {
+  height: 9px;
+  width: 34%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.vs-theme-text {
+  grid-area: text;
+  display: grid;
+}
+.vs-theme-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.vs-theme-desc {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* High Contrast: lean on borders rather than subtle tints. */
+[data-theme="high-contrast"] .vs-msg-user .vs-msg-body {
+  background: var(--bg-inset);
+  border-color: var(--accent);
+}
+[data-theme="high-contrast"] .vs-msg-assistant .vs-msg-body {
+  border-left-color: var(--text);
+}
+
+/* qr-pair: Settings > Log in my phone. The QR itself is always literal
+   black-on-white (PhonePair.tsx), so only the frame around it is themed. */
+.vs-pair-body {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.vs-pair-qr,
+.vs-pair-expired {
+  width: 220px;
+  height: 220px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  /* A thin outline so a white QR does not merge into a light theme's card. */
+  outline: 1px solid var(--border);
+}
+.vs-pair-qr {
+  display: block;
+  background: #ffffff;
+}
+.vs-pair-expired {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  background: var(--bg-inset);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.vs-pair-side {
+  flex: 1;
+  min-width: 200px;
+}
+.vs-pair-warning {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border-left: 3px solid var(--warn);
+  background: var(--bg-inset);
+  color: var(--text);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ======================================================================
+ * Phone / narrow tablet (<= 768px). The 390px target is an iPhone-class
+ * portrait width. The sidebar becomes an off-canvas drawer (Sidebar.tsx
+ * data-open), panes stack, and the composer controls wrap to fit.
+ * ====================================================================== */
+@media (max-width: 768px) {
+  /* 16px inputs stop iOS Safari zooming the page on focus. */
+  .vs-input,
+  .vs-textarea,
+  .vs-select {
+    font-size: 16px;
+  }
+
+  .vs-topbar {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 6px 8px;
+  }
+  .vs-menu-btn {
+    display: inline-flex;
+  }
+  /* Two rows. Row one: menu, brand, theme, then the tool buttons in a
+     sideways scroller that takes the remaining width (order 1). Row two: the
+     view/layout switches, also a scroller (order 2, full width). */
+  .vs-topbar-spacer {
+    display: none;
+  }
+  .vs-topbar-tools {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .vs-topbar-nav {
+    order: 2;
+    flex: 1 1 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .vs-topbar-nav > *,
+  .vs-topbar-tools > * {
+    flex-shrink: 0;
+  }
+  /* Wave 7: the views moved to the navigation rail (a drawer on a phone), so
+     the top bar keeps one row of a few controls; the chat layout picker may
+     wrap to a second row below 390 px rather than be clipped. */
+  .vs-topbar-tools {
+    flex: 0 0 auto;
+    margin-left: auto;
+    overflow: visible;
+  }
+  .vs-topbar-nav {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 6px;
+  }
+
+  /* Drawer: fixed, off-canvas, and visibility:hidden while closed so neither
+     the mouse nor Tab can reach it. */
+  .vs-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    width: min(85vw, 320px);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .vs-sidebar[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+  .vs-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  /* Panes stack: one column, each pane at least most of a screen tall, the
+     grid itself scrolls. Same for the 4-pane layout. */
+  .vs-pane-grid,
+  .vs-pane-grid[data-layout="2"],
+  .vs-pane-grid[data-layout="4"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: minmax(min(78vh, 640px), auto);
+    overflow-y: auto;
+    padding: 4px;
+    gap: 6px;
+  }
+  .vs-pane-grid[data-layout="1"] {
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  .vs-transcript {
+    padding: 10px;
+  }
+  .vs-msg-user .vs-msg-body {
+    max-width: 92%;
+  }
+
+  .vs-composer {
+    padding: 6px;
+  }
+  /* Compact composer: the three pickers share one row with their visible
+     labels hidden (each select keeps its aria-label), the approval group is
+     a full-width row, and the textarea sits beside the action buttons. */
+  .vs-composer-toolbar {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .vs-composer-toolbar .vs-field-label {
+    display: none;
+  }
+  .vs-composer-toolbar .vs-field {
+    flex: 1 1 28%;
+  }
+  .vs-composer-toolbar .vs-field:has(.vs-mode-seg) {
+    flex: 1 1 100%;
+  }
+  .vs-composer-toolbar .vs-select {
+    width: 100%;
+    padding: 4px 6px;
+  }
+  .vs-mode-seg {
+    width: 100%;
+  }
+  .vs-mode-seg button {
+    flex: 1;
+    padding: 5px 2px;
+    white-space: nowrap;
+  }
+  .vs-composer-row .vs-textarea {
+    padding: 6px 8px;
+  }
+  .vs-composer-actions {
+    gap: 4px;
+  }
+  .vs-composer-actions .vs-btn {
+    padding: 6px 8px;
+    justify-content: center;
+  }
+
+  .vs-settings-card {
+    padding: 14px !important; /* the card's desktop padding is inline */
+  }
+  /* qr-pair: the QR takes the full width on a phone, centred above the text. */
+  .vs-pair-body {
+    flex-direction: column;
+    align-items: center;
+  }
+  .vs-pair-qr,
+  .vs-pair-expired {
+    width: min(260px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .vs-pair-side {
+    min-width: 0;
+    width: 100%;
+  }
+  /* CI Engine list + detail stack (its grid template is inline, hence
+     !important). */
+  .vs-ci-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* =====================================================================
+ * Wave 1: Home view, section intros, Panels, opening intro.
+ * Built only from the theme tokens above, so every rule follows all seven
+ * themes. The hero is a deeper band (--bg-inset to --bg-elevated) with a
+ * soft accent glow and a faint accent "network" texture kept away from the
+ * text by a mask; its text uses --text/--text-dim like the rest of the app.
+ * ===================================================================== */
+
+.vs-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* ---- section intro ---- */
+.vs-section-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 72ch;
+  margin: 8px 0 14px;
+}
+.vs-section-intro p {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.vs-intro-dismiss {
+  flex-shrink: 0;
+  padding: 0 6px;
+  line-height: 22px;
+  font-size: 16px;
+}
+.vs-intro-restore {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin: 6px 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.vs-intro-restore:hover {
+  color: var(--text);
+}
+.vs-chat-intro {
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.vs-section-intro-compact {
+  max-width: none;
+  margin: 6px 0;
+}
+.vs-section-intro-compact p {
+  font-size: 13px;
+}
+
+/* ---- Home ---- */
+.vs-home {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 32px;
+}
+.vs-home-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-2);
+  padding: 10px var(--vs-space-4);
+  margin-bottom: 18px;
+  border: 1px solid var(--vs-card-edge);
+  border-radius: var(--vs-radius-md);
+  background: var(--bg-elevated);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vs-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+/* Package F (§7 fix 1): a borderless gradient band; the stats sit below it. */
+.vs-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--vs-radius-lg);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 55%),
+    linear-gradient(135deg, var(--bg-inset), var(--bg-elevated));
+}
+.vs-hero-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  /* A decorative dot/line field, right-weighted and faded out under the text. */
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--accent) 70%, transparent) 1.2px, transparent 1.6px),
+    linear-gradient(115deg, transparent 0 48%, color-mix(in srgb, var(--accent) 18%, transparent) 48.2% 48.5%, transparent 48.7%),
+    linear-gradient(160deg, transparent 0 62%, color-mix(in srgb, var(--accent) 14%, transparent) 62.2% 62.5%, transparent 62.7%);
+  background-size: 26px 26px, 100% 100%, 100% 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 25%, #000 85%);
+  mask-image: linear-gradient(90deg, transparent 25%, #000 85%);
+}
+.vs-hero-body {
+  position: relative;
+  padding: 28px 28px 26px;
+}
+/* Home's intro sits between the hero and the cards: give it room on both sides. */
+.vs-home > .vs-section-intro,
+.vs-home > .vs-intro-restore {
+  margin: 16px 0 20px;
+}
+.vs-hero h1 {
+  margin: 8px 0 0;
+  font-size: clamp(30px, 4.4vw, 48px);
+  line-height: 1.05;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.vs-hero-sub {
+  margin: 12px 0 0;
+  max-width: 62ch;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.vs-hero-sub strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.vs-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--vs-space-3);
+  margin-top: var(--vs-space-3);
+}
+.vs-ring-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--vs-space-3) var(--vs-space-4);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--vs-radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--vs-card-shadow);
+  transition: background 120ms ease;
+}
+.vs-ring-stat:hover {
+  background: var(--bg-inset);
+}
+/* High contrast keeps the structural edges the other themes drop. */
+[data-theme="high-contrast"] .vs-hero,
+[data-theme="high-contrast"] .vs-ring-stat,
+[data-theme="high-contrast"] .vs-cc-tile {
+  border: 1px solid var(--border);
+}
+.vs-ring-stat-label {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-ring-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vs-ring-stat-value {
+  display: block;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.vs-ring-stat-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vs-ring {
+  flex-shrink: 0;
+}
+.vs-ring-track,
+.vs-ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+.vs-ring-track {
+  stroke: var(--border);
+}
+.vs-ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+/* vs-anim (Home): the ring draws to its arc, and later changes glide; the
+ * hero band's accent glow drifts very slowly (paused in a hidden tab via
+ * data-drift, and not at all under reduced motion). */
+@keyframes vs-ring-draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@keyframes vs-hero-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-6%, 4%, 0);
+  }
+}
+.vs-hero::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: radial-gradient(40% 50% at 78% 30%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 70%);
+}
+[data-theme="high-contrast"] .vs-hero::before {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-ring-fill {
+    animation: vs-ring-draw var(--vs-dur-slow) var(--vs-ease-out) backwards;
+    transition: stroke-dasharray var(--vs-dur-slow) var(--vs-ease-out);
+  }
+  .vs-hero::before {
+    animation: vs-hero-drift 20s ease-in-out infinite alternate;
+  }
+  .vs-hero[data-drift="paused"]::before {
+    animation-play-state: paused;
+  }
+}
+.vs-spark {
+  width: 100%;
+  height: 18px;
+}
+.vs-spark polyline {
+  stroke: var(--accent);
+  stroke-width: 1.3;
+}
+.vs-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+/* Package F: no brief and no panels means no empty right column. */
+.vs-home-grid-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Package F (§7 fix 1): one quiet line instead of a dashed box per empty source. */
+.vs-home-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--vs-space-1) var(--vs-space-2);
+  margin: 0 0 var(--vs-space-4);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-home-setup .vs-eyebrow {
+  margin-right: var(--vs-space-1);
+}
+.vs-home-setup-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+.vs-home-err {
+  color: var(--danger);
+}
+.vs-flush-top {
+  margin-top: 0;
+}
+.vs-home-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+.vs-home-head h3 {
+  margin: 0;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.vs-home-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.vs-home-card {
+  padding: var(--vs-space-4);
+}
+.vs-home-empty {
+  border-style: dashed;
+  text-align: center;
+  padding: var(--vs-space-4);
+}
+.vs-home-empty p,
+.vs-home-dim {
+  margin: 6px 0 12px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.vs-agenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 2px solid var(--border);
+}
+.vs-agenda li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 6px 0 6px 14px;
+}
+.vs-agenda li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.vs-agenda time {
+  color: var(--text-dim);
+  min-width: 3.5em;
+}
+.vs-home-tasks {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-home-note {
+  margin-top: 12px;
+}
+.vs-home-note summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-home-panels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-home-panels li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.vs-home-panels li:last-child {
+  border-bottom: 0;
+}
+.vs-home-panels .vs-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+
+/* ---- Panels ---- */
+.vs-panel-frame {
+  display: block;
+  width: 100%;
+  height: min(70vh, 640px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+/* ---- Apps (wave 9) ---- */
+.vs-app-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.vs-app-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  border-left: 3px solid var(--border);
+}
+.vs-app-card:hover {
+  border-color: var(--accent);
+}
+.vs-app-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.vs-app-card[data-state="ok"] {
+  border-left-color: var(--ok);
+}
+.vs-app-card[data-state="warn"] {
+  border-left-color: var(--warn);
+}
+.vs-app-card[data-state="error"] {
+  border-left-color: var(--danger);
+}
+.vs-app-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vs-app-card-icon {
+  display: inline-flex;
+  font-size: 18px;
+  color: var(--accent);
+}
+.vs-app-card-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-app-card-state {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-app-card[data-state="ok"] .vs-app-card-state {
+  color: var(--ok);
+}
+.vs-app-card[data-state="warn"] .vs-app-card-state {
+  color: var(--warn);
+}
+.vs-app-card[data-state="error"] .vs-app-card-state {
+  color: var(--danger);
+}
+.vs-app-card-headline {
+  font-size: 13px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-app-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vs-app-page-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-panel-frame-full {
+  flex: 1;
+  min-height: 420px;
+  height: auto;
+}
+
+/* ---- opening intro ---- */
+.vs-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 1000; /* above every modal (z-index 50) and the drawer */
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  cursor: pointer;
+  outline: none;
+  transition: opacity 400ms ease-out;
+}
+.vs-intro[data-phase="video"],
+.vs-intro[data-phase="loading"] {
+  background: #000;
+}
+.vs-intro[data-phase="fading"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.vs-intro-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none; /* clicks reach the overlay, which skips */
+}
+.vs-intro-skip {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.vs-intro-skip:hover {
+  background: rgba(0, 0, 0, 0.7);
+}
+.vs-intro[data-phase="fallback"] .vs-intro-skip {
+  border-color: var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+/* The CSS-only "vault door" used when no video is installed: the wheel
+   turns, then the door swings open and fades into the app (1.9 s total,
+   FALLBACK_MS in VaultIntro.tsx). */
+.vs-intro-door {
+  position: relative;
+  width: min(46vmin, 360px);
+  aspect-ratio: 1;
+  perspective: 900px;
+  animation: vs-door-open 1.9s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+  transform-origin: 100% 50%;
+}
+.vs-intro-door-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bg-inset) 0 58%, var(--bg-elevated) 58% 66%, var(--border) 66% 70%, var(--bg-inset) 70%);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 48px color-mix(in srgb, var(--accent) 35%, transparent),
+    inset 0 0 40px rgba(0, 0, 0, 0.35);
+}
+.vs-intro-door-wheel {
+  position: absolute;
+  inset: 22%;
+  animation: vs-door-wheel 1.1s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+}
+.vs-intro-door-wheel span {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 9%;
+  height: 100%;
+  margin-left: -4.5%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--border), var(--text-faint), var(--border));
+  transform: rotate(45deg);
+}
+.vs-intro-door-wheel span + span {
+  transform: rotate(-45deg);
+}
+.vs-intro-door-hub {
+  position: absolute;
+  inset: 40%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--text-faint), var(--border) 60%, var(--bg-inset));
+  box-shadow: 0 0 0 3px var(--border);
+}
+@keyframes vs-door-wheel {
+  to {
+    transform: rotate(180deg);
+  }
+}
+@keyframes vs-door-open {
+  0%,
+  55% {
+    transform: rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(-75deg) scale(1.08);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .vs-home {
+    padding: 12px 12px 24px;
+  }
+  .vs-hero-body {
+    padding: 20px 16px;
+  }
+  .vs-hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .vs-ring-stat-value {
+    font-size: 22px;
+  }
+  .vs-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-home-strip span:last-child {
+    display: none;
+  }
+}
+
+/* ======================================================================
+ * Wave 2: Morning brief (#3), Home inbox (#4), Vault Brain (#5).
+ * Theme tokens only, so every palette restyles it; colour stays on chips,
+ * links and buttons, never on prose.
+ * ====================================================================== */
+.vs-page {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 32px;
+}
+.vs-page-head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vs-page-head h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.vs-page-head p {
+  margin: 4px 0 0;
+}
+.vs-page-head .vs-select {
+  width: auto;
+}
+.vs-chip-ok {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--ok) 60%, var(--border));
+  background: color-mix(in srgb, var(--ok) 14%, var(--bg-inset));
+}
+.vs-chip-warn {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--warn) 70%, var(--border));
+  background: color-mix(in srgb, var(--warn) 16%, var(--bg-inset));
+}
+.vs-chip-kind {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.vs-home-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* ---- Morning brief ---- */
+.vs-brief-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 8px;
+}
+.vs-brief-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+.vs-brief-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vs-brief-item {
+  padding: 12px 14px;
+}
+.vs-brief-item[data-category="fyi"] {
+  padding: 10px 14px;
+}
+.vs-brief-item-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+.vs-brief-from {
+  font-weight: 600;
+}
+.vs-brief-subject {
+  margin: 4px 0 2px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.vs-brief-note {
+  margin: 4px 0 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.vs-brief-draft {
+  min-height: 84px;
+  resize: vertical;
+  margin-top: 4px;
+}
+.vs-brief-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.vs-brief-warn {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg-elevated));
+  color: var(--text);
+  font-size: 13px;
+}
+.vs-brief-banners {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.vs-brief-sends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.vs-brief-send {
+  padding: 12px 14px;
+  border-color: color-mix(in srgb, var(--warn) 70%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
+}
+.vs-brief-send-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vs-brief-send-text {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.vs-brief-foot {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.vs-brief-steps {
+  display: inline-block;
+  text-align: left;
+  max-width: 60ch;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* ---- Home inbox + brief cards ---- */
+.vs-inbox-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.vs-inbox-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.vs-inbox-chip[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.vs-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.vs-inbox-row:last-child {
+  border-bottom: 0;
+}
+.vs-inbox-row-dim {
+  opacity: 0.75;
+}
+.vs-inbox-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-inbox-preview {
+  color: var(--text-dim);
+}
+.vs-inbox-due {
+  margin-left: 6px;
+}
+.vs-inbox-x {
+  padding: 2px 8px;
+  opacity: 0.7;
+}
+.vs-inbox-x:hover,
+.vs-inbox-x:focus-visible {
+  opacity: 1;
+}
+.vs-inbox-dismissed {
+  margin-top: 8px;
+}
+.vs-inbox-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+/* A source pill: a thin tint of the theme's own colours, text stays neutral. */
+.vs-src {
+  flex-shrink: 0;
+  min-width: 52px;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text);
+}
+.vs-src-email {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.vs-src-slack {
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+}
+.vs-src-asana {
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--border));
+}
+.vs-home-brief-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-home-brief-n {
+  font-size: 22px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+
+/* ---- Vault Brain ---- */
+.vs-brain-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+.vs-brain-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+.vs-brain-stat-accent {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
+}
+.vs-brain-stat-value {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.vs-brain-search {
+  margin: 0 0 12px;
+  max-width: 640px;
+}
+.vs-brain-search-row {
+  display: flex;
+  gap: 8px;
+}
+.vs-brain-hits {
+  margin: 0;
+  padding-left: 18px;
+}
+.vs-brain-hits li {
+  padding: 6px 0;
+}
+.vs-brain-hit-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.vs-brain-hit-head .mono {
+  overflow-wrap: anywhere;
+}
+.vs-brain-snippet {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-brain-snippet mark {
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.vs-brain-connections,
+.vs-brain-projects {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 10px;
+}
+.vs-brain-projects {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+.vs-brain-connection,
+.vs-brain-project {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.vs-brain-project-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-brain-headline {
+  margin: 6px 0;
+  font-size: 13px;
+}
+.vs-brain-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.vs-brain-facts dt {
+  color: var(--text-dim);
+}
+.vs-brain-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vs-brain-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.vs-brain-path {
+  margin-top: 6px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .vs-page {
+    padding: 12px 12px 24px;
+  }
+  .vs-brief-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-brain-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.vs-composer-locked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-md-image {
+  font-size: 0.9em;
+}
+
+/* ======================================================================
+ * Wave 3: CI Engine (#10b), Userscripts (#9), Insights (#11).
+ * Theme tokens only; action rows wrap instead of being clipped.
+ * ====================================================================== */
+.vs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.vs-btn-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.vs-cie-consent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.vs-cie-consent[data-enabled="true"] {
+  border-left: 3px solid var(--success, var(--accent));
+}
+.vs-cie-consent[data-enabled="false"] {
+  border-left: 3px solid var(--border-strong, var(--border));
+}
+.vs-cie-consent h3 {
+  margin: 0 0 6px;
+}
+.vs-cie-consent p {
+  margin: 0 0 6px;
+}
+.vs-cie-consent-text {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.vs-cie-consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vs-cie-privacy {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-cie-hint {
+  font-size: 11px;
+}
+.vs-cie-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.vs-cie-check {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-cie-cands,
+.vs-us-list,
+.vs-ins-skills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.vs-cie-cand {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.vs-cie-cand[data-status="dismissed"] {
+  opacity: 0.65;
+}
+.vs-cie-cand-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vs-cie-title {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-cie-minutes {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.vs-cie-evidence {
+  margin: 4px 0 6px;
+  font-size: 13px;
+}
+.vs-cie-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.vs-cie-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.vs-cie-route {
+  overflow-wrap: anywhere;
+}
+.vs-cie-tool {
+  font-size: 12px;
+}
+.vs-cie-loop {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.vs-cie-roi {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  font-size: 13px;
+}
+.vs-cie-note {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.vs-cie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.vs-cie-backlog {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+/* The project picker sizes to its content so "Add to backlog" sits beside it. */
+.vs-cie-backlog .vs-select {
+  width: auto;
+  max-width: 260px;
+}
+.vs-cie-err {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.vs-cie-data {
+  margin-top: 16px;
+}
+/* Review m6: one row per sensor install, with its own Revoke. */
+.vs-cie-installs {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.vs-cie-installs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.vs-cie-installs li .vs-home-dim {
+  flex: 1 1 200px;
+}
+.vs-us-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+}
+.vs-us-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.vs-us-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.vs-us-desc {
+  margin: 4px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vs-us-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+.vs-us-problem,
+.vs-us-meta {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+/* The action column never shrinks below its buttons; it wraps under the text instead. */
+.vs-us-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.vs-us-actions .vs-btn {
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* Package E: per-row "How to install" and the Export / Import pack toolbar. */
+.vs-us-howto {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.vs-us-howto summary {
+  cursor: pointer;
+}
+.vs-us-howto ol,
+.vs-us-howto-sites {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.vs-us-howto-sites li {
+  overflow-wrap: anywhere;
+}
+.vs-us-pack {
+  margin-bottom: 12px;
+}
+.vs-us-pack-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.vs-us-pack-preview {
+  margin-top: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.vs-us-pack-preview ul {
+  margin: 6px 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+.vs-us-foot,
+.vs-ins-foot {
+  font-size: 12px;
+  margin-top: 16px;
+}
+.vs-ins-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.vs-ins-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.vs-ins-bars li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 40px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.vs-ins-bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+.vs-ins-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.vs-ins-repeated {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.vs-ins-repeated li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}
+.vs-ins-ask {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-ins-src {
+  font-size: 12px;
+}
+.vs-ins-skill {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.vs-ins-skill p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vs-ins-skill-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vs-ins-draft {
+  margin: 10px 0 0;
+  padding: 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+@media (max-width: 768px) {
+  .vs-ins-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-ins-bars li {
+    grid-template-columns: 90px minmax(0, 1fr) 32px;
+  }
+  .vs-page-head .vs-seg {
+    flex-wrap: wrap;
+  }
+}
+
+/* ======================================================================
+ * Wave 4: Command Centre operating picture (#6), Command Deck (#7),
+ * Pipeline (#8). Theme tokens only; tone is shown by a left border and a
+ * dot as well as by colour, so it never relies on colour alone.
+ * ====================================================================== */
+.vs-cc-picture {
+  margin-bottom: 18px;
+}
+.vs-cc-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--vs-space-2);
+  margin-bottom: var(--vs-space-3);
+}
+/* Package F (§7 fix 3): the summary tiles are a filled band, not four boxes. */
+.vs-cc-tile {
+  padding: var(--vs-space-3) var(--vs-space-4);
+  border: 0;
+  background: var(--bg-inset);
+}
+.vs-cc-picture .vs-cc-tile {
+  box-shadow: none;
+}
+.vs-cc-tile-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-cc-tile-value {
+  font-size: 26px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.vs-cc-tile[data-tone="error"] .vs-cc-tile-value {
+  color: var(--danger);
+}
+.vs-cc-tile[data-tone="warn"] .vs-cc-tile-value {
+  color: var(--warn);
+}
+.vs-cc-tile[data-tone="ok"] .vs-cc-tile-value {
+  color: var(--ok);
+}
+.vs-cc-section-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.vs-cc-section-rule h3 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-cc-section-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  order: 1;
+}
+.vs-cc-section-rule button {
+  order: 2;
+}
+.vs-cc-domains {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  gap: var(--vs-space-2);
+}
+.vs-cc-domain {
+  padding: var(--vs-space-3) var(--vs-space-4);
+  border-left: 4px solid var(--border);
+  min-width: 0;
+}
+.vs-cc-domain[data-tone="error"] {
+  border-left-color: var(--danger);
+}
+.vs-cc-domain[data-tone="warn"] {
+  border-left-color: var(--warn);
+}
+.vs-cc-domain[data-tone="ok"] {
+  border-left-color: var(--ok);
+}
+.vs-cc-domain-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.vs-cc-domain-head h4 {
+  margin: 0;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-cc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: none;
+}
+.vs-cc-domain[data-tone="error"] .vs-cc-dot {
+  background: var(--danger);
+}
+.vs-cc-domain[data-tone="warn"] .vs-cc-dot {
+  background: var(--warn);
+}
+.vs-cc-domain[data-tone="ok"] .vs-cc-dot {
+  background: var(--ok);
+}
+.vs-cc-domain-status {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.vs-cc-source {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.vs-cc-domain-detail {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-cc-metrics,
+.vs-cc-domain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.vs-cc-muted {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.vs-cc-err {
+  color: var(--danger);
+  font-size: 13px;
+}
+/* Package F (§7 fix 3): saved commands are a plain section under a rule, not
+ * one more box (its rows already carry their own dividers). */
+.vs-cc-commands {
+  margin-top: var(--vs-space-4);
+  padding: 0;
+}
+.vs-cc-view .vs-cc-commands {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-theme="high-contrast"] .vs-cc-view .vs-cc-commands {
+  border-top: 1px solid var(--border);
+  padding-top: var(--vs-space-3);
+}
+.vs-cc-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vs-cc-section-head h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.vs-cc-command-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-cc-command-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.vs-cc-command-list > li:last-child {
+  border-bottom: none;
+}
+.vs-cc-command-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vs-cc-command-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.vs-cc-argv {
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-cc-command-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vs-cc-result {
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: var(--vs-radius-sm);
+  background: var(--bg-inset);
+  border-left: 3px solid var(--ok);
+  overflow-wrap: anywhere;
+}
+.vs-cc-result-bad {
+  border-left-color: var(--danger);
+}
+.vs-cc-result pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 12px;
+}
+.vs-cc-build-heading {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+
+/* ---- Package F (§7 fix 4): the Command Centre's former inline styles ---- */
+.vs-cc-view {
+  flex: 1;
+  min-height: 0;
+  padding: var(--vs-space-4);
+}
+.vs-cc-title {
+  margin-top: 0;
+}
+.vs-cc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  gap: var(--vs-space-3);
+  margin-top: var(--vs-space-3);
+}
+.vs-cc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-cc-note {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.vs-cc-grow {
+  flex: 1;
+  min-width: 0;
+}
+.vs-cc-gap-below {
+  margin: 0 0 var(--vs-space-2);
+}
+.vs-cc-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--vs-space-2);
+}
+.vs-cc-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-2);
+}
+.vs-cc-linkbtn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+}
+.vs-cc-subhead {
+  margin: 0 0 var(--vs-space-1);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.vs-cc-subhead-gap {
+  margin-top: var(--vs-space-2);
+}
+.vs-cc-item {
+  padding: 3px 0;
+}
+.vs-cc-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vs-cc-build-row,
+.vs-cc-backlog-item {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-2);
+  padding: var(--vs-space-1) 0;
+  border-bottom: 1px solid var(--vs-card-edge);
+}
+.vs-cc-build-link {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-cc-backlog-title {
+  flex: 1;
+  min-width: 0;
+}
+.vs-cc-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.vs-cc-typo-note {
+  margin: 6px 0 0;
+}
+.vs-cc-template-form {
+  margin-top: 10px;
+  padding-top: var(--vs-space-2);
+  border-top: 1px solid var(--vs-card-edge);
+}
+.vs-cc-template-lede {
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.vs-cc-inline-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.vs-cc-inline-form-gap {
+  margin-top: var(--vs-space-2);
+}
+.vs-cc-field-priority {
+  width: 90px;
+}
+.vs-cc-field-every {
+  width: 110px;
+}
+.vs-cc-form-btn {
+  margin-bottom: var(--vs-space-2);
+}
+/* The kill switch's state edge: 4px, coloured, and never colour alone (the
+ * heading says the state in words). Both states are explicit so the soft
+ * card edge above never repaints it. */
+.vs-cc-kill {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-3);
+  padding: var(--vs-space-3);
+}
+.vs-cc-kill[data-engaged="false"] {
+  border-left: 4px solid var(--ok);
+}
+.vs-cc-kill[data-engaged="true"] {
+  border-left: 4px solid var(--danger);
+}
+.vs-cc-kill-toggle {
+  font-size: 15px;
+  padding: var(--vs-space-2) var(--vs-space-4);
+}
+/* Package F (§7 fix 3): Providers / CLIs / Lessons / Usage as one line of links. */
+.vs-cc-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--vs-space-1) var(--vs-space-4);
+  margin: var(--vs-space-3) 0 0;
+  font-size: 13px;
+}
+.vs-cc-status-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+@media (max-width: 768px) {
+  .vs-cc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Command Deck: preset chips + the per-pane Deck panel ---- */
+.vs-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.vs-preset-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.vs-preset-chip:hover,
+.vs-preset-chip:focus-visible {
+  border-color: var(--accent);
+}
+.vs-pane-body-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+}
+.vs-deck-panel {
+  border-left: 1px solid var(--border);
+  background: var(--bg-elevated);
+  overflow: auto;
+  padding: 10px 12px;
+  font-size: 13px;
+  min-width: 0;
+}
+.vs-deck-panel h4 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.vs-deck-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vs-deck-head > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vs-deck-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-deck-list li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 0;
+  min-width: 0;
+}
+.vs-deck-file {
+  background: none;
+  border: none;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-deck-run-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-deck-preview pre {
+  margin: 4px 0 0;
+  padding: 8px;
+  background: var(--bg-inset);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+@media (max-width: 768px) {
+  .vs-pane-body-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .vs-deck-panel {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    max-height: 45vh;
+  }
+}
+
+/* ---- Pipeline ---- */
+.vs-pipe-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.vs-pipe-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vs-pipe-blockers {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.vs-pipe-blocker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  border-left: 4px solid var(--border);
+}
+.vs-pipe-blocker[data-tone="error"] {
+  border-left-color: var(--danger);
+}
+.vs-pipe-blocker[data-tone="warn"] {
+  border-left-color: var(--warn);
+}
+.vs-pipe-blocker-text {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.vs-pipe-badge {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  margin-right: 8px;
+}
+.vs-pipe-strip-card {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.vs-pipe-strip {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+}
+.vs-pipe-strip li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.vs-pipe-arrow {
+  color: var(--text-dim);
+}
+.vs-pipe-stage {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  min-width: 120px;
+  max-width: 200px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.vs-pipe-stage:hover,
+.vs-pipe-stage:focus-visible {
+  border-color: var(--accent);
+}
+.vs-pipe-stage-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+.vs-pipe-stage-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.vs-pipe-stage-detail {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-pipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  gap: 12px;
+}
+.vs-pipe-col {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.vs-pipe-col h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.vs-pipe-next,
+.vs-pipe-trace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-pipe-next li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.vs-pipe-next-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-pipe-picked {
+  border-color: var(--accent);
+}
+.vs-pipe-trace li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+/* ======================================================================
+ * Wave 5: Sessions (#12), Calendar (#13), Memory (#14), usage budget (#17).
+ * Theme tokens only; everything wraps or stacks on a phone.
+ * ====================================================================== */
+.vs-ses-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin: 0 4px 0 8px;
+  vertical-align: -1px;
+}
+.vs-ses-in {
+  background: var(--accent);
+}
+.vs-ses-out {
+  background: var(--warn);
+}
+.vs-ses-days {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: end;
+}
+.vs-ses-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.vs-ses-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: min(36px, 100%);
+  height: 120px;
+  background: var(--bg-inset);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.vs-ses-col span {
+  display: block;
+  width: 100%;
+}
+.vs-ses-val {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.vs-ses-date {
+  margin: 0;
+  font-size: 11px;
+}
+.vs-ses-heat {
+  display: grid;
+  gap: 2px;
+  overflow-x: auto;
+}
+.vs-ses-heat-row {
+  display: grid;
+  grid-template-columns: 34px repeat(24, minmax(8px, 1fr));
+  gap: 2px;
+  align-items: center;
+}
+.vs-ses-heat-day {
+  margin: 0;
+  font-size: 11px;
+}
+.vs-ses-hour {
+  font-size: 10px;
+}
+.vs-ses-cell {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--bg-inset);
+}
+.vs-ses-l1 {
+  background: color-mix(in srgb, var(--accent) 25%, var(--bg-inset));
+}
+.vs-ses-l2 {
+  background: color-mix(in srgb, var(--accent) 50%, var(--bg-inset));
+}
+.vs-ses-l3 {
+  background: color-mix(in srgb, var(--accent) 75%, var(--bg-inset));
+}
+.vs-ses-l4 {
+  background: var(--accent);
+}
+.vs-ses-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-ses-recent li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.vs-ses-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-cal-week {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.vs-cal-day {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.vs-cal-day[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.vs-cal-wd {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.vs-cal-dn {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vs-cal-count {
+  margin: 0;
+  font-size: 11px;
+}
+.vs-cal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: start;
+}
+.vs-cal-rail {
+  position: relative;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.vs-cal-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-faint);
+  padding: 1px 0 0 2px;
+}
+.vs-cal-free {
+  position: absolute;
+  left: 52px;
+  width: 3px;
+  background: var(--ok);
+  border-radius: 2px;
+}
+.vs-cal-event {
+  position: absolute;
+  overflow: hidden;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 1px solid var(--accent);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vs-cal-event[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg-elevated));
+}
+.vs-cal-allday {
+  margin: 0 6px 6px 0;
+  cursor: pointer;
+}
+.vs-cal-detail-title {
+  margin: 10px 0 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+/* Minutes ("10h 45m") need a wider value column than Insights' counts. */
+.vs-ses-bars li {
+  grid-template-columns: 110px minmax(0, 1fr) 64px;
+}
+.vs-ses-bars li .mono {
+  white-space: nowrap;
+}
+.vs-cal-brief h2 {
+  font-size: 14px;
+  margin: 10px 0 4px;
+}
+.vs-cal-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 13px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+  margin: 0 0 10px;
+}
+.vs-cal-brief {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.vs-cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.vs-cal-steps {
+  text-align: left;
+  display: inline-block;
+  margin: 0 0 12px;
+}
+.vs-mem-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.vs-mem-bar .vs-input {
+  flex: 1 1 260px;
+  max-width: 480px;
+}
+.vs-mem-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.vs-mem-add {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vs-mem-edit {
+  display: grid;
+  gap: 8px;
+}
+.vs-mem-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.vs-mem-edit-row .vs-input {
+  flex: 1 1 160px;
+}
+.vs-mem-edit-row .vs-select {
+  width: auto;
+}
+.vs-mem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.vs-mem-item {
+  padding: 10px 14px;
+}
+.vs-mem-pinned {
+  border-color: var(--accent);
+}
+.vs-mem-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vs-mem-head .vs-home-dim {
+  margin: 0;
+}
+.vs-mem-text {
+  margin: 8px 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vs-budget-meter {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--bg-inset);
+  overflow: hidden;
+  margin: 8px 0;
+}
+.vs-budget-meter span {
+  display: block;
+  height: 100%;
+}
+.vs-budget-meter .vs-budget-ok {
+  background: var(--ok);
+}
+.vs-budget-meter .vs-budget-warn {
+  background: var(--warn);
+}
+.vs-budget-meter .vs-budget-error {
+  background: var(--danger);
+}
+.vs-budget-label {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.vs-budget-label.vs-budget-error {
+  color: var(--danger);
+}
+/* Overhaul W1-A: the composer's month-spend chip (tone via data-tone). */
+.vs-budget-chip {
+  align-self: flex-end;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vs-budget-chip[data-tone="warn"] {
+  border-color: var(--warn);
+  color: var(--text);
+}
+.vs-budget-chip[data-tone="error"] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.vs-budget-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.vs-budget-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vs-budget-form .vs-input {
+  width: 100px;
+}
+@media (max-width: 768px) {
+  .vs-cal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-cal-week {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .vs-cal-day {
+    padding: 8px;
+  }
+  .vs-ses-col {
+    height: 80px;
+  }
+  .vs-ses-heat-row {
+    grid-template-columns: 28px repeat(24, minmax(0, 1fr));
+    gap: 1px;
+  }
+}
+
+/* ======================================================================
+ * Wave 6: Health (#18), Services (#19), CLI panel (#20).
+ * Theme tokens only; cards stack and long text wraps on a phone.
+ * ====================================================================== */
+.vs-health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.vs-health-list,
+.vs-svc-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.vs-svc-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+.vs-health-card {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--border);
+}
+.vs-health-ok {
+  border-left-color: var(--ok);
+}
+.vs-health-warning {
+  border-left-color: var(--warn);
+}
+.vs-health-error {
+  border-left-color: var(--danger);
+}
+.vs-health-glyph {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-inset);
+  color: var(--text);
+}
+.vs-health-ok .vs-health-glyph {
+  background: color-mix(in srgb, var(--ok) 25%, var(--bg-inset));
+}
+.vs-health-warning .vs-health-glyph {
+  background: color-mix(in srgb, var(--warn) 30%, var(--bg-inset));
+}
+.vs-health-error .vs-health-glyph {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.vs-health-body {
+  flex: 1;
+  min-width: 0;
+}
+.vs-health-head,
+.vs-svc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vs-health-head h3,
+.vs-svc-head h3,
+.vs-cli-h3 {
+  margin: 0;
+  font-size: 14px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-health-detail {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.vs-health-why {
+  margin: 4px 0 0;
+  font-style: italic;
+}
+.vs-health-fix {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.vs-health-cmd {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-inset);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.vs-health-err {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.vs-svc-tile {
+  padding: 14px 16px;
+  min-width: 0;
+}
+.vs-svc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-dim);
+}
+.vs-svc-dot-online {
+  background: var(--ok);
+}
+.vs-svc-dot-starting {
+  background: var(--warn);
+}
+.vs-svc-dot-invalid {
+  background: var(--danger);
+}
+.vs-svc-meta {
+  margin: 4px 0 6px;
+  overflow-wrap: anywhere;
+}
+.vs-svc-argv {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Edition 3 (package C): the old Overview tile grammar and the three groups. */
+.vs-svc-port {
+  font-size: 11px;
+  padding: 1px 7px;
+}
+.vs-svc-only-note {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.vs-svc-tile[data-state="blocked"] {
+  border-left: 3px solid color-mix(in srgb, var(--warn) 60%, var(--border));
+}
+.vs-svc-group {
+  margin: 0 0 var(--vs-space-3);
+}
+.vs-svc-group-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.vs-svc-group-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  max-width: 80ch;
+}
+/* Edition 3: the quick-launch dock. Sticky at the foot of its view's own
+ * scroll area (Home, Command Centre), so it floats over that view only and
+ * never over Chat's composer; lifted clear of a phone's home indicator. */
+.vs-dock {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 5;
+  margin: var(--vs-space-3) auto 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  /* No border (package F: no boxes inside boxes); the shadow lifts it. */
+  border: none;
+  background: var(--bg-elevated);
+  box-shadow: var(--vs-card-shadow), 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.vs-dock-label {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+.vs-dock .vs-btn {
+  border-radius: 999px;
+}
+.vs-dock-status {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+@media (max-width: 600px) {
+  .vs-dock {
+    border-radius: var(--vs-radius-sm, 10px);
+    width: auto;
+  }
+}
+[data-theme="high-contrast"] .vs-dock {
+  outline: 1px solid var(--border);
+}
+/* Edition 3 polish: nothing ends under the dock. A sticky box's `bottom` is
+ * measured from the scroll container's CONTENT box, so bottom padding on the
+ * view only lifts the dock by the same amount (it kept covering the last
+ * card's foot). Instead, while the dock is shown (QuickLaunchDock sets
+ * data-vs-dock and --vs-dock-h on <html>), the view drops its bottom padding
+ * and the dock reserves its own room: 16px above it, and a bottom margin equal
+ * to its sticky offset, so scrolled to the end it rests below the last card.
+ * scroll-padding keeps a focused or scrolled-to element clear of it too. */
+:root[data-vs-dock] .vs-home,
+:root[data-vs-dock] .vs-cc-view {
+  padding-bottom: 0;
+  scroll-padding-bottom: calc(var(--vs-dock-h, 0px) + 16px);
+}
+:root[data-vs-dock] .vs-home > .vs-dock,
+:root[data-vs-dock] .vs-cc-view > .vs-dock {
+  margin-top: 16px;
+  margin-bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* Edition 3: Automations > Legacy commands. */
+.vs-legacy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-legacy-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.vs-legacy-list > li:last-child {
+  border-bottom: none;
+}
+.vs-legacy-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.vs-legacy-text {
+  flex: 1;
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+/* S3: the Services editor (Add / Edit). */
+.vs-svc-editor {
+  padding: 14px 16px;
+  margin-bottom: var(--vs-space-3);
+  max-width: 72rem;
+}
+.vs-svc-editor h3 {
+  margin: 0 0 var(--vs-space-2);
+  font-size: 14px;
+}
+.vs-svc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 var(--vs-space-2);
+}
+.vs-svc-field {
+  margin-bottom: var(--vs-space-2);
+  min-width: 0;
+}
+.vs-svc-field > label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 2px;
+}
+.vs-svc-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: end;
+}
+.vs-svc-check > label {
+  display: inline;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.vs-svc-log,
+.vs-cli-out {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+/* Package F (§7 fix 8): an empty state is a quiet note, and the example in
+ * it is an inset block with no border of its own (no box inside a box). */
+.vs-empty-quiet {
+  max-width: 72ch;
+  padding: var(--vs-space-2) 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-empty-quiet p {
+  margin: 0 0 var(--vs-space-2);
+}
+.vs-svc-example {
+  margin: 0 0 var(--vs-space-2);
+  padding: var(--vs-space-2) var(--vs-space-3);
+  border-radius: var(--vs-radius-sm);
+  background: var(--bg-inset);
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+[data-theme="high-contrast"] .vs-svc-example {
+  outline: 1px solid var(--border);
+}
+.vs-cli-form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vs-cli-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.vs-cli-row .vs-input {
+  flex: 1;
+  min-width: 0;
+}
+.vs-cli-prompt {
+  color: var(--text-dim);
+}
+.vs-cli-term {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.vs-cli-header {
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.vs-cli-out {
+  min-height: 120px;
+  max-height: 420px;
+}
+.vs-cli-stderr {
+  color: var(--danger);
+}
+.vs-cli-notice {
+  color: var(--warn);
+}
+.vs-cli-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.vs-cli-approval {
+  border-left: 3px solid var(--warn);
+  margin-bottom: 12px;
+}
+
+/* ======================================================================
+ * Wave 7: grouped navigation rail, Matrix rain, digest templates, quick
+ * note, catalogue. Theme tokens only.
+ * ====================================================================== */
+.vs-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.vs-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+/* The rail: every destination visible, grouped, scrolls (never wraps). */
+.vs-nav-shell {
+  display: flex;
+  flex-direction: column;
+  width: 196px;
+  flex-shrink: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.vs-nav-shell[data-collapsed="true"] {
+  width: 52px;
+}
+.vs-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 6px;
+}
+.vs-nav-group + .vs-nav-group {
+  margin-top: 4px;
+}
+.vs-nav-label {
+  margin: 6px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.vs-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.vs-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  /* 25px (was 26): Files + Artifacts added two rows; the rail must fit an 800px viewport unscrolled. */
+  height: 25px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/*
+ * Wave 9 merge: the Apps group (label + one row per App) on top of Files +
+ * Artifacts no longer fits an 800px viewport. On a short window the rail
+ * tightens: rows 24px (the WCAG 2.2 minimum target size, never less) and
+ * smaller group gaps. A taller window keeps the spacing above.
+ */
+@media (max-height: 860px) {
+  .vs-nav-item {
+    height: 24px;
+  }
+  .vs-nav-label {
+    margin-top: 2px;
+  }
+  .vs-nav-group + .vs-nav-group {
+    margin-top: 2px;
+  }
+  /* Edition 3 (B): the JARVIS row; adjacent rows touch instead of a 1px gap. */
+  .vs-nav ul {
+    gap: 0;
+  }
+}
+.vs-nav-item:hover {
+  background: var(--bg-inset);
+  color: var(--text);
+  text-decoration: none;
+}
+.vs-nav-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-inset));
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.vs-nav-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 16px;
+}
+.vs-nav-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vs-nav-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.vs-nav-collapse {
+  width: auto;
+  margin: 4px 6px 6px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+/* S5: Log out, in the rail footer above Collapse (also shown in the phone drawer). */
+.vs-nav-logout {
+  width: auto;
+  margin: 4px 6px 0;
+  border-top: 1px solid var(--border);
+}
+/* Collapsed: icons only; every label stays the item's accessible name. */
+.vs-nav-shell[data-collapsed="true"] .vs-nav-label,
+.vs-nav-shell[data-collapsed="true"] .vs-nav-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.vs-nav-shell[data-collapsed="true"] .vs-nav-kbd {
+  display: none;
+}
+.vs-nav-shell[data-collapsed="true"] .vs-nav-item {
+  justify-content: center;
+  padding: 0;
+}
+.vs-nav-shell[data-collapsed="true"] .vs-nav-group + .vs-nav-group {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+.vs-nav-drawer-head,
+.vs-nav-toggle {
+  display: none;
+}
+@media (max-width: 768px) {
+  .vs-nav-toggle {
+    display: inline-flex;
+  }
+  /* The rail becomes an off-canvas drawer, hidden (visibility) while closed
+     so neither the mouse nor Tab can reach it. */
+  .vs-nav-shell,
+  .vs-nav-shell[data-collapsed="true"] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 47;
+    width: min(85vw, 300px);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .vs-nav-shell[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+  .vs-nav-backdrop {
+    z-index: 46;
+  }
+  .vs-nav-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  /* In the drawer the labels always show (collapsing is a desktop choice). */
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-label,
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    clip: auto;
+  }
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-item {
+    justify-content: flex-start;
+    padding: 0 10px;
+  }
+  .vs-nav-item {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  .vs-nav-kbd,
+  .vs-nav-collapse {
+    display: none;
+  }
+}
+
+/* Matrix (#30): the rain canvas sits under every panel; panels stay opaque. */
+.vs-matrix-rain {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* #16 templates, #26 quick note, #27 catalogue. */
+.vs-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.vs-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+.vs-tpl p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-tpl-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.vs-quick {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vs-quick .vs-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.vs-cat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.vs-cat-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+}
+.vs-cat-row p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-cat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  background: var(--bg-inset);
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+/* ======================================================================
+ * Overhaul W2-D: the Files view. Theme tokens only. Desktop: list, preview
+ * and the Import panel side by side; under 640 px the list stacks under the
+ * preview and the Import panel under both.
+ * ====================================================================== */
+.vs-files-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 1.4fr) minmax(220px, 280px);
+  grid-template-areas: "list preview import";
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+.vs-files-list {
+  grid-area: list;
+  padding: 10px;
+  min-width: 0;
+}
+.vs-files-preview {
+  grid-area: preview;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.vs-files-import {
+  grid-area: import;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vs-files-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+.vs-files-drop-hint {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.vs-files-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.vs-files-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.vs-files-crumbs .vs-btn {
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+}
+.vs-files-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.vs-files-mkdir {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 180px;
+}
+.vs-files-mkdir .vs-input {
+  flex: 1;
+  min-width: 0;
+}
+.vs-files-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.vs-files-progress progress {
+  flex: 1;
+}
+.vs-files-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-files-entries li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+.vs-files-entries li.vs-files-selected {
+  background: var(--bg-inset);
+}
+.vs-files-entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  font: inherit;
+}
+.vs-files-entry:hover,
+.vs-files-entry:focus-visible {
+  background: var(--bg-inset);
+}
+.vs-files-icon {
+  display: inline-flex;
+  flex: none;
+}
+.vs-files-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-files-meta {
+  flex: none;
+  font-size: 12px;
+}
+.vs-files-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.vs-files-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 70vh;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  background: var(--bg-inset);
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+.vs-files-import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+.vs-files-import-card h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.vs-files-import-card p {
+  margin: 0;
+  font-size: 12.5px;
+}
+.vs-files-import-card input[type="file"] {
+  max-width: 100%;
+  font-size: 12.5px;
+}
+.vs-files-result {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .vs-files-grid {
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 1.4fr);
+    grid-template-areas: "list preview" "import import";
+  }
+}
+@media (max-width: 640px) {
+  .vs-files-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview" "list" "import";
+  }
+  .vs-files-text {
+    max-height: 50vh;
+  }
+}
+
+/* ======================================================================
+ * S4: the shared file preview (components/FilePreview.tsx) and the
+ * Artifacts view. Theme tokens only. Desktop: the list and the preview side
+ * by side; under 640 px one column, preview first.
+ * ====================================================================== */
+.vs-file-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: var(--bg-inset);
+}
+.vs-file-preview-md {
+  max-height: 70vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+/* A previewed document reads as a document: headings get their size back. */
+.vs-file-preview-md .vs-markdown h1 {
+  font-size: 1.45em;
+}
+.vs-file-preview-md .vs-markdown h2 {
+  font-size: 1.25em;
+}
+.vs-file-preview-md .vs-markdown h3 {
+  font-size: 1.1em;
+}
+.vs-file-preview-none {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.vs-file-preview-none p {
+  margin: 0;
+}
+.vs-art-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.4fr);
+  grid-template-areas: "items preview";
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+.vs-art-items {
+  grid-area: items;
+  padding: 10px;
+  min-width: 0;
+}
+.vs-art-preview {
+  grid-area: preview;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.vs-art-preview > .vs-btn {
+  align-self: flex-start;
+}
+.vs-art-src {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.vs-art-thumbs {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.vs-art-thumb {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-inset);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.vs-art-thumb:hover,
+.vs-art-thumb:focus-visible,
+.vs-art-thumb-on {
+  border-color: var(--accent);
+}
+.vs-art-thumb-img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+/* vs-anim (Artifacts): thumbnails and rows rise in staggered (by --vs-i) on
+ * every load; data-anim flips between two identical keyframes so a filter
+ * change replays it without re-mounting. The preview's contents fade in on
+ * each pick (keyed in Artifacts.tsx), and an image thumbnail lifts 2% on
+ * hover / keyboard focus. */
+@media (prefers-reduced-motion: no-preference) {
+  .vs-art-items[data-anim="a"] :is(.vs-art-thumbs, .vs-files-entries) > li {
+    animation: vs-rise-in-a var(--vs-dur) var(--vs-ease-out) backwards;
+    animation-delay: calc(var(--vs-i, 0) * var(--vs-stagger));
+  }
+  .vs-art-items[data-anim="b"] :is(.vs-art-thumbs, .vs-files-entries) > li {
+    animation: vs-rise-in-b var(--vs-dur) var(--vs-ease-out) backwards;
+    animation-delay: calc(var(--vs-i, 0) * var(--vs-stagger));
+  }
+  .vs-art-preview > * {
+    animation: vs-fade-in var(--vs-dur) var(--vs-ease-out) backwards;
+  }
+  .vs-art-thumb-img {
+    transition: transform var(--vs-dur-fast) var(--vs-ease-out);
+  }
+  .vs-art-thumb:hover .vs-art-thumb-img,
+  .vs-art-thumb:focus-visible .vs-art-thumb-img {
+    transform: scale(1.02);
+  }
+}
+.vs-art-thumb-name {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-art-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vs-art-row-src {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .vs-art-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview" "items";
+  }
+}
+
+/* ======================================================================
+ * Overhaul G: multi-chat tab strip (components/TabStrip.tsx), above the
+ * pane grid. Theme tokens only. One tab per open chat: title, engine badge,
+ * spinner while replying, unread dot, close x; "+" opens a new chat.
+ * ====================================================================== */
+.vs-chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.vs-tabstrip {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-1);
+  padding: var(--vs-space-1) var(--vs-space-2) 0;
+  min-width: 0;
+}
+.vs-tablist {
+  display: flex;
+  gap: var(--vs-space-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 3px 2px; /* room for the focus ring inside the scroller */
+}
+.vs-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--vs-radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+}
+.vs-tab:hover {
+  background: var(--bg-inset);
+}
+.vs-tab[data-shown="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.vs-tab[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.vs-tab[data-drop-target="true"] {
+  border-style: dashed;
+}
+.vs-tab-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: var(--vs-radius-sm);
+}
+.vs-tab-main:focus-visible,
+.vs-tab-close:focus-visible,
+.vs-tab-new:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.vs-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-tab-engine {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+}
+.vs-tab-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.vs-tab-spinner {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  animation: vs-tab-spin 0.8s linear infinite;
+}
+@keyframes vs-tab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.vs-tab-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--vs-radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.vs-tab-close:hover {
+  background: var(--bg-inset);
+  color: var(--text);
+}
+.vs-tab-new {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--vs-radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.vs-tab-new:hover:not([disabled]) {
+  background: var(--bg-inset);
+  border-color: var(--accent);
+}
+.vs-tab-new[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* The pane-header chip naming the active tab's position ("tab 2"). */
+.vs-pane-tab-chip {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+@media (max-width: 768px) {
+  /* Phone: the strip scrolls sideways; the + stays visible at the end. */
+  .vs-tabstrip {
+    padding: 4px 4px 0;
+  }
+  .vs-tab {
+    max-width: 160px;
+  }
+  .vs-tab-main {
+    padding: 6px 4px 6px 8px;
+  }
+  .vs-tab-close,
+  .vs-tab-new {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* S2: Settings > Folders and the folder picker (a modal above Settings). */
+.vs-folder-picker-backdrop {
+  z-index: 60;
+}
+.vs-folder-picker {
+  width: min(560px, 94vw);
+  max-height: 80vh;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Fix B: the title row (with Cancel) stays pinned to the top of the card so
+ * the close control is always reachable, even on a short, narrow window. */
+.vs-folder-picker-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-elevated);
+}
+.vs-folder-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.vs-folder-crumb {
+  background: none;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+  font: inherit;
+}
+.vs-folder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 120px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.vs-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.vs-folder-row:hover,
+.vs-folder-row:focus-visible {
+  background: var(--bg-inset);
+}
+.vs-folder-roots {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vs-folder-roots li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.vs-folder-roots .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-pick-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.vs-pick-row .vs-input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  /* Fix B: keep a margin so the picker never fully hides the app, and let the
+   * inner list (not the whole window) scroll. Was width:100vw; height:100dvh;
+   * border-radius:0, which covered the entire app with no visible way back. */
+  .vs-folder-picker {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 10px;
+  }
+  .vs-folder-row {
+    padding: 12px 10px;
+  }
+}
+
+/* S7: the first-run setup wizard (above Settings, below the folder picker it opens). */
+.vs-setup-backdrop {
+  z-index: 55;
+}
+.vs-setup-card {
+  width: min(720px, 96vw);
+  max-height: 92vh;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+}
+.vs-setup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 10px 0 6px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.vs-setup-steps li[aria-current="step"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.vs-setup-steps li.vs-setup-step-past {
+  color: var(--text-dim);
+}
+.vs-setup-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+.vs-setup-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  /* vs-anim: the motion token is 0 under reduced motion, so this is instant there. */
+  transition: width var(--vs-dur-slow) var(--vs-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-setup-progress > span {
+    transition: none;
+  }
+}
+/* vs-anim (wizard): the card scales in on open, each step panel fades and
+ * slides 8 px in from the side it came from, and the Done checkmarks pop in
+ * 40 ms apart (--vs-i on each summary line). */
+@keyframes vs-setup-open {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes vs-setup-step-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(var(--vs-shift));
+  }
+}
+@keyframes vs-setup-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--vs-shift) * -1));
+  }
+}
+@keyframes vs-setup-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-setup-card {
+    animation: vs-setup-open var(--vs-dur) var(--vs-ease-out) backwards;
+  }
+  .vs-setup-panel[data-dir="forward"] {
+    animation: vs-setup-step-fwd var(--vs-dur) var(--vs-ease-out) backwards;
+  }
+  .vs-setup-panel[data-dir="back"] {
+    animation: vs-setup-step-back var(--vs-dur) var(--vs-ease-out) backwards;
+  }
+  .vs-setup-summary .vs-setup-mark {
+    display: inline-block;
+    animation: vs-setup-mark-in var(--vs-dur) var(--vs-ease-out) backwards;
+    animation-delay: calc(var(--vs-i, 0) * var(--vs-stagger));
+  }
+}
+.vs-setup-step-title {
+  font-size: 15px;
+  margin: 12px 0 6px;
+  outline: none;
+}
+.vs-setup-lead {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-setup-note {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.vs-setup-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.vs-setup-choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.vs-setup-choice[data-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.vs-setup-choice strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.vs-setup-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.vs-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.vs-setup-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.vs-setup-summary li {
+  display: grid;
+  grid-template-columns: 18px 110px minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+}
+.vs-setup-summary li[data-ok="true"] .vs-setup-mark {
+  color: var(--success, var(--accent));
+}
+.vs-setup-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  /* A phone gets the whole screen; the buttons stay at the bottom, thumb-sized. */
+  .vs-setup-card {
+    width: 100vw;
+    max-height: none;
+    height: 100dvh;
+    border-radius: 0;
+    padding: 14px;
+  }
+  .vs-setup-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-setup-summary li {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .vs-setup-summary li > span:last-child {
+    grid-column: 2;
+  }
+  .vs-setup-foot {
+    margin-top: auto;
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-elevated);
+  }
+  .vs-setup-foot .vs-btn {
+    min-height: 40px;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Edition 3 (package A): the Slacker tab (web/src/pages/Slacker.tsx).
+ * One column of the existing .vs-card; theme tokens only. The stage dot's
+ * pulse is the only animation and honours prefers-reduced-motion.
+ * ------------------------------------------------------------------ */
+.vs-slk {
+  max-width: 980px;
+}
+.vs-slk-card {
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+.vs-slk-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.vs-slk-lede {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.vs-slk-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vs-slk-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vs-slk-form {
+  display: grid;
+  gap: 10px;
+}
+.vs-slk-form textarea {
+  resize: vertical;
+}
+.vs-slk-help {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.vs-slk-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.vs-slk-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.vs-slk-free summary {
+  cursor: pointer;
+  color: var(--text-dim);
+}
+.vs-slk-free[open] {
+  display: grid;
+  gap: 8px;
+}
+.vs-slk-stages {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.vs-slk-stage {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-dim);
+}
+.vs-slk-stage-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  grid-row: span 2;
+}
+.vs-slk-stage-name {
+  font-weight: 600;
+}
+.vs-slk-stage-hint {
+  font-size: 12px;
+}
+.vs-slk-stage[data-state="active"] {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.vs-slk-stage[data-state="active"] .vs-slk-stage-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.vs-slk-stage[data-state="done"] {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--ok) 60%, var(--border));
+}
+.vs-slk-stage[data-state="done"] .vs-slk-stage-dot {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-slk-stage[data-state="active"] .vs-slk-stage-dot {
+    animation: vs-slk-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes vs-slk-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.vs-slk-log-box summary {
+  cursor: pointer;
+  color: var(--text-dim);
+}
+.vs-slk-log {
+  max-height: 360px;
+}
+.vs-slk-stderr {
+  color: var(--text-faint);
+}
+.vs-slk-tabs {
+  margin: 10px 0;
+}
+.vs-slk-panel {
+  min-height: 60px;
+}
+.vs-slk-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.vs-slk-list p {
+  margin: 4px 0 0;
+}
+.vs-slk-recipe {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.vs-slk-recipe:last-child {
+  border-bottom: none;
+}
+.vs-slk-steps {
+  margin: 8px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+}
+.vs-slk-table-wrap {
+  overflow-x: auto;
+}
+.vs-slk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.vs-slk-table th,
+.vs-slk-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.vs-slk-url {
+  overflow-wrap: anywhere;
+}
+.vs-slk-impact {
+  white-space: pre-wrap;
+  margin: 0;
+  max-width: 75ch;
+}
+.vs-slk-export {
+  margin-top: 8px;
+}
+.vs-slk-run {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.vs-slk-run:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.vs-slk-run:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.vs-slk-run-site {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vs-slk-run-goal {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .vs-slk-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vs-slk-tabs {
+    display: flex;
+    width: 100%;
+  }
+  .vs-slk-tabs button {
+    flex: 1;
+    min-height: 40px;
+  }
+  .vs-slk-card {
+    padding: 12px;
+  }
+}
+/* Site Decoder first-run setup checklist */
+.vs-slk-setup {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-left: 3px solid var(--accent, #4c8dff);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.vs-slk-setup .vs-slk-steps {
+  list-style: none;
+  padding-left: 4px;
+}
+.vs-slk-setup li[data-done="true"] {
+  color: var(--text-dim);
+}

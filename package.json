@@ -1,0 +1,72 @@
+{
+  "name": "vault-studio",
+  "version": "0.1.0",
+  "description": "Open-source, self-hosted, provider-pluggable agent workbench.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "vault-studio": "scripts/gen-token.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.web.json --noEmit && vite build",
+    "build:web": "vite build",
+    "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "tsx watch server/index.ts --dev-origins",
+    "dev:web": "vite",
+    "start": "npm run build && npm run start:api",
+    "start:api": "tsx server/index.ts",
+    "preview": "vite preview",
+    "preview:local": "node scripts/start-local.mjs",
+    "test": "vitest run && node scripts/leak-scan.mjs",
+    "test:unit": "vitest run",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "leak-scan": "node scripts/leak-scan.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "desktop": "node scripts/start-desktop.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.32.1",
+    "@aws-sdk/client-bedrock": "3.699.0",
+    "@aws-sdk/client-bedrock-runtime": "3.699.0",
+    "@modelcontextprotocol/sdk": "1.25.2",
+    "@opentelemetry/api": "1.9.1",
+    "@phosphor-icons/react": "2.1.7",
+    "@strands-agents/sdk": "1.19.0",
+    "clsx": "2.1.1",
+    "express": "5.1.0",
+    "marked": "15.0.3",
+    "openai": "4.73.0",
+    "qrcode-generator": "2.0.4",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "shiki": "1.24.0",
+    "zod": "4.1.12",
+    "zustand": "5.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.48.0",
+    "@types/express": "5.0.0",
+    "@types/node": "20.19.9",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "@vitejs/plugin-react": "5.0.0",
+    "concurrently": "9.1.0",
+    "tailwindcss": "4.2.0",
+    "@tailwindcss/vite": "4.2.0",
+    "tsx": "4.19.2",
+    "typescript": "5.9.2",
+    "vite": "7.3.7",
+    "vitest": "2.1.8"
+  },
+  "overrides": {
+    "zod": "$zod",
+    "@strands-agents/sdk": {
+      "@anthropic-ai/sdk": "$@anthropic-ai/sdk",
+      "openai": "$openai"
+    }
+  }
+}

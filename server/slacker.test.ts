@@ -1,0 +1,398 @@
+/**
+ * server/slacker.test.ts — edition 3 (package A): the Slacker routes on a
+ * real app, driving an OFFLINE fake CLI (server/__fixtures__/fake-slacker.mjs,
+ * copied into the temp root and chmod 755). Nothing reaches the network.
+ *
+ * Covers: the 503 reasons (not configured / not installed / off / env value
+ * missing) with a fix; Settings (command check, env values in secrets.json
+ * only, mask keeps, a dropped key deletes its value); the NDJSON run (start,
+ * four stage events in order, redacted output, end) with argv flags and the
+ * prompt on stdin; persistence + runs listing; 429 for a second run; abort;
+ * recipe listing and name confinement; the analysis view; export
+ * (agentic refused, programmatic exported) and add-to-mcp (DISABLED); the
+ * fail-closed audit row; the doctor line.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { npmShim } from "./providers/cli/testing.js";
+import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
+import { readAudit } from "./approval/audit.js";
+import { studioPaths } from "./config.js";
+import { slackerEnvRef } from "./slacker.js";
+import { checkSlacker } from "../scripts/doctor.mjs";
+import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
+
+const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-slacker.mjs");
+
+let h: Harness | undefined;
+afterEach(async () => {
+  if (h) {
+    const st = await h.api<SlackerStatus>("GET", "/slacker/status").catch(() => undefined);
+    if (st?.body.running) {
+      await h.api("POST", "/slacker/run/abort", {});
+      await waitFor(async () => ((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.running ? undefined : true), 8000);
+    }
+  }
+  await h?.close();
+  h = undefined;
+});
+
+const IS_WIN = process.platform === "win32";
+
+/** Where the fake CLI lives under a temp root: bin/slacker, or bin/slacker.cmd (npm shim) on Windows. */
+const slackerBin = (root: string): string => path.join(root, "bin", IS_WIN ? "slacker.cmd" : "slacker");
+
+/** Install the fake CLI at slackerBin(root): a chmod 755 script, or on Windows a stock npm shim + .mjs entry. */
+function installFake(root: string): string {
+  const bin = path.join(root, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const exe = slackerBin(root);
+  if (IS_WIN) {
+    const pkg = path.join(bin, "node_modules", "vs-fake-slacker");
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.copyFileSync(FAKE, path.join(pkg, "fake-slacker.mjs"));
+    fs.writeFileSync(exe, npmShim("node_modules\\vs-fake-slacker\\fake-slacker.mjs"));
+  } else {
+    fs.copyFileSync(FAKE, exe);
+    fs.chmodSync(exe, 0o755);
+  }
+  return exe;
+}
+
+/** A harness with the fake CLI installed at slackerBin(root). */
+async function boot(app: { slackerTimeoutMs?: number } = {}): Promise<{ h: Harness; exe: string; state: string }> {
+  h = await startHarness("vs-slacker-", { app });
+  const exe = installFake(h.fx.root);
+  return { h, exe, state: path.join(h.fx.root, "state") };
+}
+
+async function configure(env: Record<string, string | null> = {}, extra: Record<string, unknown> = {}) {
+  const { exe, state } = { exe: slackerBin(h!.fx.root), state: path.join(h!.fx.root, "state") };
+  return h!.api<SlackerSettingsView & { error?: string }>("PUT", "/slacker/settings", { enabled: true, command: exe, home: state, model: "test-model", env, ...extra });
+}
+
+async function run(body: Record<string, unknown>): Promise<{ status: number; events: SlackerRunEvent[]; json?: Record<string, unknown> }> {
+  const res = await fetch(`${h!.base}/api/slacker/run`, { method: "POST", headers: { "x-vault-token": h!.token, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const text = await res.text();
+  if (!res.headers.get("content-type")?.includes("ndjson")) return { status: res.status, events: [], json: JSON.parse(text) as Record<string, unknown> };
+  return { status: res.status, events: text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as SlackerRunEvent) };
+}
+
+const textOf = (events: SlackerRunEvent[], stream: "stdout" | "stderr") => events.map((e) => (e.stream === stream ? e.text : "")).join("");
+
+describe("Slacker status and settings", () => {
+  it("answers 503 with a plain reason and fix until it is configured, installed, on and its env is filled", async () => {
+    await boot();
+    let st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ configured: false, installed: false, ready: false, running: false });
+    expect(st.reason).toContain("no command");
+    const r = await run({ site: "https://example.test/", goal: "read it" });
+    expect(r.status).toBe(503);
+    expect(r.json).toMatchObject({ fix: "Set the Slacker command in Settings > Site Decoder." });
+
+    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ configured: true, installed: false });
+    expect(st.reason).toContain("not installed");
+
+    await configure({}, { enabled: false });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ installed: true, enabled: false, ready: false });
+    expect(st.reason).toContain("turned off");
+
+    await configure({ SLACKER_ROLE: "" });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st.missingEnv).toEqual(["SLACKER_ROLE"]);
+    expect(st.reason).toContain("SLACKER_ROLE");
+    expect((await run({ site: "https://example.test/", goal: "g" })).status).toBe(503);
+
+    await configure({ SLACKER_ROLE: "reader-role" });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ ready: true, missingEnv: [] });
+    expect(st.recipesDir).toBe("~/state/recipes");
+  });
+
+  it.skipIf(!IS_WIN)("Windows: a hand-written .cmd (not a stock npm shim) is refused at run with 503, never started through a shell", async () => {
+    await boot();
+    fs.writeFileSync(slackerBin(h!.fx.root), "@echo off\r\nnode %*\r\n");
+    await configure({});
+    const r = await run({ site: "https://example.test/", goal: "g" });
+    expect(r.status).toBe(503);
+    expect(String(r.json?.["error"])).toMatch(/npm command shim/);
+  });
+
+  it("rejects slash and normalized filesystem roots", async () => {
+    h = await startHarness("vs-slacker-roots-");
+    const root = path.parse(h.fx.root).root;
+    for (const home of ["/", "/./", "/state/..", root, root.replace(/\\/g, "/"), `${root}state${path.sep}..`]) {
+      const saved = await h.api<{ error: string }>("PUT", "/slacker/settings", { home });
+      expect(saved.status, home).toBe(400);
+      expect(saved.body.error, home).toMatch(/not the root/);
+    }
+    expect(h.ctx.config.slacker?.home).toBeUndefined();
+    expect(fs.existsSync(studioPaths(h.home).configJson)).toBe(false);
+  });
+
+  it("rejects relative state folders", async () => {
+    h = await startHarness("vs-slacker-relative-");
+    for (const home of ["state", "./state", "../state", "."]) {
+      const saved = await h.api<{ error: string }>("PUT", "/slacker/settings", { home });
+      expect(saved.status, home).toBe(400);
+      expect(saved.body.error, home).toMatch(/absolute folder/);
+    }
+    expect(h.ctx.config.slacker?.home).toBeUndefined();
+    expect(fs.existsSync(studioPaths(h.home).configJson)).toBe(false);
+  });
+
+  it("accepts safe absolute and tilde state folders", async () => {
+    h = await startHarness("vs-slacker-folder-");
+    for (const home of [path.join(h.fx.root, "state"), `${h.fx.root}/other/../state`, "~/state"]) {
+      const saved = await h.api<SlackerSettingsView>("PUT", "/slacker/settings", { home });
+      expect(saved.status, home).toBe(200);
+      expect(saved.body.home).toBe(home);
+      expect(h.ctx.config.slacker?.home).toBe(home);
+    }
+  });
+
+  it("refuses a shell as the command and keeps env values out of config.json", async () => {
+    await boot();
+    expect((await h!.api("PUT", "/slacker/settings", { command: "bash" })).status).toBe(400);
+    expect((await h!.api("PUT", "/slacker/settings", { command: "slacker --flag" })).status).toBe(400);
+    expect((await h!.api("PUT", "/slacker/settings", { home: "/" })).status).toBe(400);
+    const saved = await configure({ API_VALUE: "value-in-secrets-9271", OTHER: "other-value-1" });
+    expect(saved.status).toBe(200);
+    expect(saved.body.env).toEqual([{ key: "API_VALUE", set: true }, { key: "OTHER", set: true }]);
+    const paths = studioPaths(h!.home);
+    expect(fs.readFileSync(paths.configJson, "utf8")).not.toContain("value-in-secrets-9271");
+    expect(fs.readFileSync(paths.secretsJson, "utf8")).toContain("value-in-secrets-9271");
+    expect(JSON.stringify((await h!.api("GET", "/slacker/settings")).body)).not.toContain("value-in-secrets");
+    // The mask keeps a value; a key left out is removed with its value.
+    await configure({ API_VALUE: "__VAULT_SECRET_SET__" });
+    const secrets = JSON.parse(fs.readFileSync(paths.secretsJson, "utf8")) as { __secret_refs__: Record<string, string> };
+    expect(secrets.__secret_refs__[slackerEnvRef("API_VALUE")]).toBe("value-in-secrets-9271");
+    expect(secrets.__secret_refs__[slackerEnvRef("OTHER")]).toBeUndefined();
+    // A provider save (POST /api/config) never resets the Slacker block.
+    const cfg = (await h!.api<Record<string, unknown>>("GET", "/config")).body;
+    expect((await h!.api("POST", "/config", { ...cfg, providers: { mock: { type: "mock" } } })).status).toBe(200);
+    expect((await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body.command).toContain("slacker");
+  });
+
+  it("refuses an interpreter as the command on save (400) and at run (503), by name and by what a link resolves to", async () => {
+    const { exe } = await boot();
+    for (const command of ["python3", "python", "python3.11", "/usr/bin/node", "nodejs", "perl", "ruby", "php", "busybox", "env", "/bin/sh", "fish"]) {
+      const r = await h!.api<{ error: string }>("PUT", "/slacker/settings", { command });
+      expect(r.status, command).toBe(400);
+      expect(r.body.error, command).toMatch(/shell|interpreter|cannot be used/);
+    }
+    // A config.json edited by hand still cannot run one.
+    await configure();
+    h!.ctx.config.slacker = { ...h!.ctx.config.slacker, command: "python3" };
+    const run1 = await run({ prompt: "hi" });
+    expect(run1.status).toBe(503);
+    expect(String(run1.json?.["error"])).toContain('"python3" is a shell or script interpreter');
+    // A link named "slacker" that points at an interpreter is refused at run.
+    const link = path.join(h!.fx.root, "bin", "slacker-link");
+    fs.symlinkSync(process.execPath, link);
+    h!.ctx.config.slacker = { ...h!.ctx.config.slacker, command: link };
+    const run2 = await run({ prompt: "hi" });
+    expect(run2.status).toBe(503);
+    expect(String(run2.json?.["error"])).toMatch(/resolves to "node"/);
+    // The real program is still fine.
+    expect((await h!.api("PUT", "/slacker/settings", { command: exe })).status).toBe(200);
+  });
+
+  it("refuses a model that starts with '-' (it follows -m in argv)", async () => {
+    await boot();
+    for (const model of ["--help", "-x", ".hidden", "/abs"]) expect((await h!.api("PUT", "/slacker/settings", { model })).status, model).toBe(400);
+    expect((await h!.api("PUT", "/slacker/settings", { model: "us.vendor.model-v1:0" })).status).toBe(200);
+  });
+});
+
+describe("Slacker runs", () => {
+  it("streams start, four stages in order, redacted output and end; the prompt goes on stdin and the run is kept", async () => {
+    await boot();
+    await configure({ FAKE_SLACKER_ECHO: "echoed-secret-5521" });
+    const r = await run({ site: "example.test/reports", goal: "read the capacity table", recipeName: "demo_capacity", browser: false });
+    expect(r.status).toBe(200);
+    expect(r.events[0]).toMatchObject({ stream: "start", recipeName: "demo_capacity" });
+    expect(r.events.filter((e) => e.stream === "stage").map((e) => (e as { stage: string }).stage)).toEqual(["orient", "capture", "prove", "freeze"]);
+    const out = textOf(r.events, "stdout");
+    expect(out).toContain("## IMPACT");
+    expect(out).toContain("echo [redacted]");
+    expect(out).not.toContain("echoed-secret-5521");
+    const args = /fake-slacker args: (.*)/.exec(textOf(r.events, "stderr"))?.[1];
+    expect(JSON.parse(args!)).toEqual(["-m", "test-model", "--no-slack", "--no-browser"]);
+    const end = r.events.at(-1)!;
+    expect(end).toMatchObject({ stream: "end", code: 0 });
+    const id = (end as { id: string }).id;
+
+    const file = path.join(h!.home, "slacker-runs", `${id}.json`);
+    const rec = JSON.parse(fs.readFileSync(file, "utf8")) as SlackerRunRecord;
+    expect(rec).toMatchObject({ id, site: "https://example.test/reports", goal: "read the capacity table", recipeName: "demo_capacity", exitCode: 0, stage: "freeze", recipeBefore: [], recipeAfter: ["demo_capacity"] });
+    expect(fs.statSync(file).mode & 0o077).toBe(0);
+    const runs = (await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs;
+    expect(runs.map((x) => x.id)).toEqual([id]);
+    expect((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.lastRun?.id).toBe(id);
+    expect((await h!.api("GET", "/slacker/runs/not-an-id")).status).toBe(404);
+
+    const audit = readAudit(studioPaths(h!.home).auditLog).filter((a) => a.tool === "slacker-run");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.mode).toBe("human");
+
+    // The analysis: screens + APIs from the log and the recipe, the recipe summary, the Impact text.
+    const a = (await h!.api<SlackerAnalysis>("GET", `/slacker/analysis/${id}`)).body;
+    expect(a.uiMap.map((s) => s.path)).toContain("/reports/capacity");
+    expect(a.apis).toContainEqual({ method: "GET", url: "https://example.test/api/capacity?date=today", source: "log" });
+    expect(a.apis).toContainEqual({ method: "POST", url: "https://example.test/api/capacity/query", source: "recipe" });
+    expect(a.recipe).toMatchObject({ name: "demo_capacity", type: "programmatic", exportable: true, steps: 2 });
+    expect(a.impact).toContain("writes nothing");
+  });
+
+  it("refuses a bad body (400), a second run (429), and aborts the running one", async () => {
+    await boot();
+    await configure({ FAKE_SLACKER_DELAY_MS: "800" });
+    expect((await run({ site: "ftp://x", goal: "g" })).status).toBe(400);
+    expect((await run({ site: "https://x.test/" })).status).toBe(400);
+    expect((await run({ site: "https://x.test/", goal: "g", recipeName: "../up" })).status).toBe(400);
+    expect((await run({ goal: "g", importCookies: true, browser: false, prompt: "hi" })).status).toBe(400);
+    expect((await run({})).status).toBe(400);
+
+    const first = run({ prompt: "free prompt please" });
+    const running = await waitFor(async () => {
+      const st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+      return st.running ? st : undefined;
+    });
+    const second = await run({ prompt: "again" });
+    expect(second.status).toBe(429);
+    // While it runs, the run is readable (the page re-attaches this way).
+    const live = (await h!.api<{ run: SlackerRunRecord; running: boolean }>("GET", `/slacker/runs/${running.runningId}`)).body;
+    expect(live.running).toBe(true);
+    expect((await h!.api("POST", "/slacker/run/abort", {})).body).toMatchObject({ aborting: true });
+    const done = await first;
+    expect(done.events.at(-1)).toMatchObject({ stream: "end", aborted: true });
+    expect((await h!.api("POST", "/slacker/run/abort", {})).status).toBe(409);
+    const runs = (await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs;
+    expect(runs[0]).toMatchObject({ goal: "free prompt please", aborted: true });
+  });
+
+  it("refuses a recipe name that starts with '-' on run (400)", async () => {
+    await boot();
+    await configure();
+    for (const recipeName of ["--help", "-x", "--no-browser"]) {
+      const r = await run({ site: "https://x.test/", goal: "g", recipeName });
+      expect(r.status, recipeName).toBe(400);
+      expect(String(r.json?.["error"])).toContain("not starting with -");
+    }
+  });
+
+  it("refuses an export while a run holds the slot (429)", async () => {
+    const { state } = await boot();
+    await configure({ FAKE_SLACKER_DELAY_MS: "800" });
+    fs.mkdirSync(path.join(state, "recipes"), { recursive: true });
+    fs.writeFileSync(path.join(state, "recipes", "prog_one.json"), JSON.stringify({ name: "prog_one", type: "programmatic", steps: [] }));
+    const first = run({ prompt: "slow one" });
+    await waitFor(async () => ((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.running ? true : undefined));
+    const ex = await h!.api<{ error: string }>("POST", "/slacker/export", { names: ["prog_one"] });
+    expect(ex.status).toBe(429);
+    expect(ex.body.error).toContain("already in progress");
+    await h!.api("POST", "/slacker/run/abort", {});
+    await first;
+    expect(fs.existsSync(path.join(state, "exports", "prog_one_mcp.py"))).toBe(false);
+  });
+
+  it("stops a run that passes its time cap and says so", async () => {
+    await boot({ slackerTimeoutMs: 200 });
+    await configure({ FAKE_SLACKER_DELAY_MS: "5000" });
+    const started = Date.now();
+    const r = await run({ prompt: "never finishes in time" });
+    expect(Date.now() - started).toBeLessThan(5000);
+    const err = r.events.find((e) => e.stream === "error");
+    expect(err && "text" in err ? err.text : "").toContain("Stopped: the run took longer than");
+    expect(textOf(r.events, "stderr")).toContain("[vault-studio] stopped after");
+    const end = r.events.at(-1)!;
+    expect(end).toMatchObject({ stream: "end" });
+    expect((end as { code: number }).code).not.toBe(0);
+    expect((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.running).toBe(false);
+  });
+});
+
+describe("Slacker recipes and export", () => {
+  async function seedRecipes(state: string) {
+    const dir = path.join(state, "recipes");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "agentic_one.json"), JSON.stringify({ name: "agentic_one", description: "needs a model", steps: [{ tool: "t", intent: "i" }] }));
+    fs.writeFileSync(path.join(dir, "prog_one.json"), JSON.stringify({ name: "prog_one", type: "programmatic", steps: [] }));
+  }
+
+  it("lists recipes with their type and confines the name", async () => {
+    const { state } = await boot();
+    await configure();
+    await seedRecipes(state);
+    const list = (await h!.api<{ recipes: SlackerRecipeSummary[] }>("GET", "/slacker/recipes")).body.recipes;
+    expect(list.map((r) => [r.name, r.exportable])).toEqual([["agentic_one", false], ["prog_one", true]]);
+    expect((await h!.api("GET", "/slacker/recipes/prog_one")).body).toMatchObject({ summary: { name: "prog_one" }, recipe: { type: "programmatic" } });
+    expect((await h!.api("GET", "/slacker/recipes/bad.name")).status).toBe(400);
+    expect((await h!.api("GET", "/slacker/recipes/%2e%2e%2fconfig")).status).toBe(400);
+    expect((await h!.api("GET", "/slacker/recipes/missing")).status).toBe(404);
+  });
+
+  it("refuses to export an agentic recipe, exports a programmatic one and adds it to MCP disabled", async () => {
+    const { state } = await boot();
+    await configure();
+    await seedRecipes(state);
+    const agentic = await h!.api<{ error: string; fix: string }>("POST", "/slacker/export", { names: ["agentic_one"] });
+    expect(agentic.status).toBe(400);
+    expect(agentic.body.error).toContain("agentic");
+    expect((await h!.api("POST", "/slacker/export", { names: ["../x"] })).status).toBe(400);
+    for (const flag of ["--help", "-x", "--no-browser"]) {
+      const r = await h!.api<{ error: string }>("POST", "/slacker/export", { names: ["prog_one", flag] });
+      expect(r.status, flag).toBe(400);
+      expect(r.body.error).toContain("not starting with -");
+    }
+    const ok = await h!.api<{ created: { name: string }[]; mcpServers: Record<string, { args: string[] }> }>("POST", "/slacker/export", { names: ["prog_one"] });
+    expect(ok.status).toBe(200);
+    expect(ok.body.created.map((c) => c.name)).toEqual(["prog_one_mcp.py"]);
+    expect(ok.body.mcpServers["slacker-prog_one_mcp"]!.args[0]).toBe("~/state/exports/prog_one_mcp.py");
+    expect((await h!.api("POST", "/slacker/export/add-to-mcp", { file: "../../x.py" })).status).toBe(400);
+    const added = await h!.api<{ server: { id: string; enabled: boolean } }>("POST", "/slacker/export/add-to-mcp", { file: "prog_one_mcp.py" });
+    expect(added.status).toBe(201);
+    expect(added.body.server).toMatchObject({ id: "slacker-prog-one-mcp", enabled: false });
+    expect((await h!.api("POST", "/slacker/export/add-to-mcp", { file: "prog_one_mcp.py" })).status).toBe(409);
+  });
+});
+
+describe("plugin presets", () => {
+  it("lists a data-home plugin's slackerPresets (prefixed with its id) and drops malformed ones", async () => {
+    const plugin = [
+      "export default {",
+      '  title: "Preset demo",',
+      "  slackerPresets() {",
+      '    return [{ id: "mine", label: "Use my install", command: "~/bin/slacker", env: { ROLE: "" } }, { id: "Bad Id", label: "x" }];',
+      "  },",
+      "};",
+      "",
+    ].join("\n");
+    h = await startHarness("vs-slacker-preset-", { homeFiles: { "plugins/preset-demo/plugin.mjs": plugin } });
+    const view = (await h.api<SlackerSettingsView>("GET", "/slacker/settings")).body;
+    expect(view.presets).toEqual([{ id: "preset-demo/mine", label: "Use my install", command: "~/bin/slacker", env: { ROLE: "" } }]);
+  });
+});
+
+describe("doctor line", () => {
+  it("reports Slacker as optional when unset, else installed / configured / recipe count", () => {
+    expect(checkSlacker(undefined)).toMatchObject({ level: "PASS", detail: expect.stringContaining("not set up") });
+    expect(checkSlacker({ command: "/nonexistent/slacker", enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, not configured (command + model), on, 0 recipe(s)" });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-doctor-slacker-"));
+    try {
+      fs.mkdirSync(path.join(dir, "recipes"));
+      fs.writeFileSync(path.join(dir, "recipes", "a.json"), "{}");
+      const exe = installFake(dir);
+      expect(checkSlacker({ command: exe, model: "m", home: dir, enabled: true })).toEqual({ level: "PASS", label: "slacker", detail: "Site Decoder: installed, configured, on, 1 recipe(s)" });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

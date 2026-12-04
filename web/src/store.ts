@@ -1,0 +1,1567 @@
+/**
+ * web/src/store.ts — the single app store (zustand).
+ *
+ * It owns: bootstrap/auth, config/agents/providers/models, the session list,
+ * per-pane composer selections + draft, the split-pane layout, theme, the YOLO
+ * grant lifecycle, and the per-session chat runtime (SSE event application).
+ *
+ * Each open session has one EventSource; incoming SseEvents are folded into a
+ * list of render-ready ChatItems. The store is the only place that talks to the
+ * api client, so components stay declarative.
+ */
+import { create } from "zustand";
+import type { AgentSpec, ApprovalMode, AutomationJob, AutomationRun, EvolveConfig, EvolveProposal, Lesson, LessonExport, LessonHealth, LessonImportResult, Model, Observation, SessionMeta, SetupStatus, SkillListing, SseEvent, UsageReport, Webhook } from "@shared/types";
+import { AUTOMATION_STREAM } from "@shared/types";
+import { applyTheme, browserThemeEnv, persistTheme, resolveInitialTheme, type ThemeId } from "./lib/theme";
+import { persistRainEnabled, readRainEnabled } from "./lib/matrix";
+import { initialView, persistNavCollapsed, readNavCollapsed, rememberView, viewHref, type AppView } from "./lib/views";
+import { appHref, initialApp } from "./lib/apps";
+import { dismissedIntros, restoreAllIntros, setIntroDismissed } from "./lib/section-intro";
+import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
+import { SETUP_LATER_KEY } from "./lib/setup-wizard";
+import { addTab, canOpenTab, markSeen, markUnread, moveTab, neighbourAfterClose, persistTabs, readStoredTabs, restoreTabs, type Tab } from "./lib/tabs";
+import {
+  api,
+  login,
+  subscribeSession,
+  type EvolveConfigInput,
+  type JobInput,
+  type LessonInput,
+  type OptimizeResult,
+  type PublicConfig,
+  type SaveConfigBody,
+  type ProviderInput,
+  type TestConnectionResult,
+  type WebhookInput,
+} from "./api/client";
+
+/** A Settings section Settings scrolls to when it opens (see settingsFocus). */
+/** "mcp-import": Settings > MCP with the "Import from Kiro" panel open (Tools board shortcut). */
+export type SettingsFocus = "providers" | "slacker" | "mcp-import";
+
+/* ----------------------------- chat item model ---------------------------- */
+
+export interface ToolItem {
+  kind: "tool";
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  result?: string;
+  isError?: boolean;
+  /** Fix3 (review W2 NEW 1): the shell tool ran with no OS sandbox (an "unconfined" badge). */
+  unconfined?: boolean;
+  approvalPending?: boolean;
+  decision?: { decision: string; auto: boolean; reason?: string };
+}
+/*
+ * ui-themes: `at` (epoch ms) is display-only, for the message timestamp. It is
+ * the persisted turn's `ts` on reload, or the browser clock for a live turn.
+ */
+export type ChatItem =
+  | { kind: "user"; text: string; at?: number }
+  | { kind: "assistant"; text: string; streaming?: boolean; lessonsApplied?: string[]; at?: number }
+  | ToolItem
+  | { kind: "diff"; path: string; unified: string }
+  | { kind: "error"; message: string; live?: boolean };
+
+export interface ChatState {
+  items: ChatItem[];
+  streaming: boolean;
+  usage?: { in: number; out: number; costUsd?: number };
+  /**
+   * Item 3: the lesson ids re-injected into the in-flight run (from the
+   * `lessons_applied` SSE event). Carried onto each assistant item created for
+   * this run so the "lessons applied" chip renders live; the reload equivalent
+   * is read from the persisted turn's `lessonsApplied` (see itemsFromTurns).
+   */
+  pendingLessons?: string[];
+  close?: () => void;
+  /** Resolves once the SSE connection is open (avoids a send/subscribe race). */
+  ready?: Promise<void>;
+  /**
+   * Overhaul G: the saved transcript was loaded into `items` (openInPane). A
+   * tab only subscribed in the background (boot restore) has live events but
+   * no history, so it must still be loaded when it is first shown.
+   */
+  loaded?: boolean;
+}
+
+export interface Pane {
+  id: string;
+  sessionId?: string;
+  provider?: string;
+  model?: string;
+  agent?: string;
+  approvalMode: ApprovalMode;
+  draft: string;
+}
+
+export interface OptimizeModalState {
+  paneId: string;
+  original: string;
+  result: OptimizeResult;
+}
+
+type Layout = 1 | 2 | 4;
+
+/**
+ * Phase 3: the top-level view. "chat" is the split-pane workspace; the others
+ * are full-height views. Overlays (Settings, Automations, …) open on top of
+ * whichever view is active. Wave 1 adds Home (first; where a new tab lands)
+ * and Panels; the list lives in lib/views.ts so it can be unit-tested.
+ */
+export { APP_VIEWS, type AppView } from "./lib/views";
+
+/** sessionStorage/localStorage, or undefined outside a browser (unit tests). */
+function browserStorage(kind: "session" | "local"): Storage | undefined {
+  try {
+    if (typeof window === "undefined") return undefined;
+    return kind === "session" ? window.sessionStorage : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface StoreState {
+  ready: boolean;
+  authError?: string;
+  config?: PublicConfig;
+  agents: AgentSpec[];
+  providers: string[];
+  modelsByProvider: Record<string, Model[]>;
+
+  /** ui-themes: one of THEMES (web/src/lib/theme.ts); persisted per browser. */
+  theme: ThemeId;
+  /** Overhaul W3-H: Matrix theme rain on/off; persisted per browser (lib/matrix.ts). */
+  rainEnabled: boolean;
+  /** ui-themes: phone layout only: whether the sidebar drawer is open. */
+  sidebarOpen: boolean;
+  /** Wave 7: phone layout only: whether the navigation drawer is open. */
+  navOpen: boolean;
+  /** Wave 7: desktop only: the navigation rail shows icons only (persisted per browser). */
+  navCollapsed: boolean;
+  layout: Layout;
+  /** The active top-level view (Home | Chat | Command Centre | Builds | Panels | … | CI Engine | Userscripts | Insights). */
+  view: AppView;
+  /** Wave 1: the plugin the Panels view shows (set by Home's panel links). */
+  panelId?: string | undefined;
+  /** Wave 9: the Panels view shows `panelId` full-page as an App (no panel tab row). */
+  appView: boolean;
+  /** Wave 1 (#2): the views whose SectionIntro the user dismissed (localStorage). */
+  introDismissed: AppView[];
+  /** Item 7: the build the Builds view shows (set by "Open" in the Command Centre). */
+  ciBuildId?: string | undefined;
+  /** S4: the file the Files view opens next ("Open in Files" from Artifacts); taken once. */
+  filesFocus?: { root: string; path: string } | undefined;
+  panes: Pane[];
+  activePaneId: string;
+  /**
+   * Overhaul G (multi-chat): every open chat session, in strip order. Panes
+   * still pick their own session; the tabs are the navigator over all open
+   * sessions and each stays subscribed, so it streams in the background.
+   */
+  tabs: Tab[];
+  /** The tab shown in the active pane (undefined when that pane is empty). */
+  activeTabId?: string;
+  paletteOpen: boolean;
+  settingsOpen: boolean;
+  /**
+   * qr-pair: set by the Cmd-K "Log in my phone" entry; Settings' phone
+   * section makes a fresh code and clears it (works whether or not Settings
+   * was already open). Holds no code itself.
+   */
+  phonePairPending: boolean;
+  /**
+   * S1 onboarding: a section Settings / Usage should scroll to when it opens
+   * ("Set up a provider" -> providers; "Set a monthly budget" -> budget).
+   * The section clears it once it has scrolled.
+   */
+  settingsFocus?: SettingsFocus | undefined;
+  usageFocus?: "budget" | undefined;
+  /** S1 onboarding: the "Set a monthly budget" prompt was dismissed in this browser (localStorage). */
+  budgetPromptDismissed: boolean;
+  /**
+   * S7: the setup wizard overlay. Opened at load when GET /api/setup/status
+   * says it was never finished (unless "Finish later" was chosen in this tab
+   * session, or forced by ?setup=1), and from Settings > Run setup again.
+   */
+  setupOpen: boolean;
+  setupStatus?: SetupStatus | undefined;
+  automationsOpen: boolean;
+  lessonsOpen: boolean;
+  usageOpen: boolean;
+  overlayErrors: Partial<Record<"automations" | "lessons" | "usage", string | undefined>>;
+  optimizeModal?: OptimizeModalState;
+
+  sessions: SessionMeta[];
+  chats: Record<string, ChatState>;
+
+  /** Automations state: jobs, webhooks, and run history keyed by "<kind>:<id>". */
+  jobs: AutomationJob[];
+  webhooks: Webhook[];
+  runsByOwner: Record<string, AutomationRun[]>;
+
+  /** Learning system: the lessons shown in the Lessons panel. */
+  lessons: Lesson[];
+  /** Learning system (item 6): per-lesson derived health, keyed by lesson id. */
+  lessonHealth: LessonHealth[];
+  /**
+   * VS-M3: the status line for the lesson import/export + Activate-all flow.
+   * Lifted to the store (not local component state) so "Activate all" — rendered
+   * separately from the Import/Export controls — can replace the stale "… not
+   * applied until you activate them" line with a confirmation. Cleared when the
+   * Lessons panel opens.
+   */
+  lessonTransferStatus?: { ok: boolean; text: string };
+
+  /** Learning system: the observations shown in the Observations tab. */
+  observations: Observation[];
+
+  /** Learning system (item 4): the evolve config + staged proposals. */
+  evolveConfig?: EvolveConfig;
+  proposals: EvolveProposal[];
+  /** Review round 1: the skill files and whether each is accepted (injected). */
+  skills: SkillListing[];
+
+  /** Item 8: the usage/cost report shown in the Usage view. */
+  usageReport?: UsageReport;
+
+  yolo: { active: boolean; remainingSec: number; previousMode: ApprovalMode };
+
+  bootstrap: () => Promise<void>;
+  setTheme: (t: ThemeId) => void;
+  setRainEnabled: (on: boolean) => void;
+  setSidebarOpen: (open: boolean) => void;
+  /** Wave 7: open/close the phone navigation drawer. */
+  setNavOpen: (open: boolean) => void;
+  /** Wave 7: collapse/expand the desktop navigation rail. */
+  setNavCollapsed: (collapsed: boolean) => void;
+  setLayout: (n: Layout) => void;
+  setView: (v: AppView) => void;
+  /** Wave 1: open the Panels view on one plugin's panel. */
+  openPanel: (id: string) => void;
+  /** Wave 9: open one App (a plugin with nav.section "Apps") full-page. */
+  openApp: (id: string) => void;
+  /** Wave 1 (#2): hide (true) or show again (false) one view's intro. */
+  setIntroDismissed: (v: AppView, dismissed: boolean) => void;
+  /** Wave 1 (#2): show every view's intro again (Settings → Home). */
+  restoreIntros: () => void;
+  /** Item 7: show one build in the Builds view (switches to that view). Undefined clears the selection. */
+  openBuild: (id: string | undefined) => void;
+  /** S4: switch to the Files view on one file of a workspace root (by root id). */
+  openInFiles: (root: string, path: string) => void;
+  /** S4: the Files view took the focus. */
+  clearFilesFocus: () => void;
+  setActivePane: (id: string) => void;
+  setPalette: (open: boolean) => void;
+  setSettings: (open: boolean) => void;
+  /** qr-pair: open Settings and make a phone-pairing code (Cmd-K entry). */
+  openPhonePair: () => void;
+  /** qr-pair: the phone section took the pending request. */
+  clearPhonePairPending: () => void;
+  /** S1 onboarding: open Settings scrolled to Providers. */
+  openProviderSetup: () => void;
+  /** Edition 3 polish: open Settings scrolled to one section (the Slacker chip's "Open Settings"). */
+  openSettingsAt: (section: SettingsFocus) => void;
+  /** S1 onboarding: open Usage on the budget form. */
+  openBudgetSetup: () => void;
+  /** S1 onboarding: the focused section has scrolled into view. */
+  clearOverlayFocus: () => void;
+  /** S1 onboarding: hide the budget prompt for good (this browser). */
+  dismissBudgetPrompt: () => void;
+  /** S7: read the setup status; open the wizard when it was never finished (see setupOpen). */
+  loadSetup: () => Promise<void>;
+  /** S7: open the wizard (Settings > Run setup again). */
+  openSetup: () => void;
+  /** S7: close it; `later` = "Finish later" (stays closed for this tab session, setup.json untouched). */
+  closeSetup: (later?: boolean) => void;
+  setAutomations: (open: boolean) => void;
+  setLessons: (open: boolean) => void;
+  setUsage: (open: boolean) => void;
+
+  refreshAutomations: () => Promise<void>;
+  saveJob: (body: JobInput, id?: string) => Promise<void>;
+  deleteJob: (id: string) => Promise<void>;
+  runJobNow: (id: string) => Promise<AutomationRun>;
+  toggleJob: (job: AutomationJob, enabled: boolean, acknowledgeUnsandboxed?: boolean) => Promise<void>;
+  saveWebhook: (body: WebhookInput, id?: string) => Promise<string | undefined>;
+  rotateWebhookSecret: (id: string) => Promise<string>;
+  deleteWebhook: (id: string) => Promise<void>;
+  loadRuns: (ownerKind: "job" | "webhook", id: string) => Promise<void>;
+  openRunSession: (sessionId: string) => Promise<void>;
+
+  refreshLessons: () => Promise<void>;
+  saveLesson: (body: LessonInput, id?: string) => Promise<void>;
+  confirmLesson: (id: string) => Promise<void>;
+  contradictLesson: (id: string) => Promise<void>;
+  deleteLesson: (id: string) => Promise<void>;
+  /** Item 7: fetch the redacted, schema-versioned export of all lessons. */
+  exportLessons: () => Promise<LessonExport>;
+  /** Item 7: import an export document; returns the created/skipped counts. */
+  importLessons: (doc: unknown) => Promise<LessonImportResult>;
+  /** VS-M3: preview an import (nothing is written). */
+  previewLessonImport: (doc: unknown) => Promise<LessonImportResult>;
+  /** VS-M3: activate one pending (imported, unreviewed) lesson. */
+  activateLesson: (id: string) => Promise<void>;
+  /** VS-M3: activate every pending lesson. */
+  activatePendingLessons: () => Promise<void>;
+  /** VS-M3: set/clear the import/export + Activate-all status line. */
+  setLessonTransferStatus: (status: { ok: boolean; text: string } | undefined) => void;
+
+  refreshObservations: () => Promise<void>;
+  clearObservations: () => Promise<void>;
+
+  refreshEvolve: () => Promise<void>;
+  saveEvolveConfig: (body: EvolveConfigInput) => Promise<void>;
+  runEvolveNow: () => Promise<void>;
+  acceptProposal: (id: string) => Promise<void>;
+  rejectProposal: (id: string) => Promise<void>;
+  /** Review round 1: remove a skill (file + manifest entry). */
+  removeSkill: (name: string) => Promise<void>;
+
+  /** Item 8: load the usage/cost report for the Usage view. */
+  refreshUsage: () => Promise<void>;
+
+  refreshSessions: () => Promise<void>;
+  refreshAgents: () => Promise<void>;
+  saveAgent: (spec: AgentSpec) => Promise<void>;
+  deleteAgent: (name: string) => Promise<void>;
+  newSession: (paneId: string) => Promise<void>;
+  openInPane: (paneId: string, sessionId: string) => Promise<void>;
+  /** Overhaul G: show a tab (focus the pane showing it, else open it in the active pane). */
+  activateTab: (id: string) => Promise<void>;
+  /** Overhaul G: open a session as a tab (same as activateTab; adds the tab when new). */
+  openTab: (sessionId: string) => Promise<void>;
+  /** Overhaul G: stop listening to a tab's session and forget it locally (never deletes the session). */
+  closeTab: (id: string) => void;
+  /** Overhaul G: move a tab within the strip. */
+  reorderTabs: (from: number, to: number) => void;
+  /** Overhaul G: a new chat as a new tab, in the active pane. No-op when the strip is full of busy tabs. */
+  newTab: () => Promise<void>;
+  renameSession: (id: string, title: string) => Promise<void>;
+  pinSession: (id: string, pinned: boolean) => Promise<void>;
+  forkSession: (id: string) => Promise<void>;
+  deleteSession: (id: string) => Promise<void>;
+  /** Explicitly end a session (POST /api/sessions/:id/end); refreshes the list. */
+  endSession: (id: string) => Promise<void>;
+
+  patchPane: (paneId: string, patch: Partial<Pane>) => void;
+  loadModels: (provider: string) => Promise<void>;
+  reloadModels: (provider: string) => Promise<Model[]>;
+  saveConfig: (body: SaveConfigBody) => Promise<void>;
+  /** W1-B: re-read GET /api/config (after a route other than /api/config changed providers). */
+  refreshConfig: () => Promise<void>;
+  testProvider: (name: string, provider?: ProviderInput) => Promise<TestConnectionResult>;
+
+  send: (paneId: string, text: string) => Promise<void>;
+  stop: (paneId: string) => void;
+  retryLast: (paneId: string) => Promise<void>;
+  resolveApproval: (
+    sessionId: string,
+    id: string,
+    decision: "approve" | "approve-session" | "deny",
+    editedArgs?: Record<string, unknown>,
+  ) => Promise<void>;
+
+  activateYolo: (durationSec: number) => Promise<void>;
+  stopYolo: () => Promise<void>;
+
+  optimizeDraft: (paneId: string) => Promise<void>;
+  acceptOptimized: () => void;
+  closeOptimize: () => void;
+}
+
+let yoloTimer: ReturnType<typeof setInterval> | undefined;
+
+function newPane(partial?: Partial<Pane>): Pane {
+  return { id: crypto.randomUUID(), approvalMode: "ask", draft: "", ...partial };
+}
+
+/** Overhaul G: the session ids shown in a pane right now. */
+function shownSessions(panes: Pane[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of panes) if (p.sessionId) out.add(p.sessionId);
+  return out;
+}
+
+/**
+ * Overhaul G: tabs the 12-tab cap must never evict: shown in a pane (other
+ * than `exceptPaneId`, whose session is about to be replaced) or streaming.
+ */
+function busyTabs(state: Pick<StoreState, "panes" | "chats">, exceptPaneId?: string): Set<string> {
+  const out = shownSessions(state.panes.filter((p) => p.id !== exceptPaneId));
+  for (const [id, chat] of Object.entries(state.chats)) if (chat.streaming) out.add(id);
+  return out;
+}
+
+/** Overhaul G: whether the strip can take one more tab in the active pane (the + button / Alt+Shift+T). */
+export function tabsHaveRoom(state: Pick<StoreState, "tabs" | "panes" | "chats" | "activePaneId">): boolean {
+  return canOpenTab(state.tabs, busyTabs(state, state.activePaneId));
+}
+
+/** Build initial ChatItems from a loaded session's persisted turns. */
+function itemsFromTurns(
+  turns: {
+    /** Turn timestamp (epoch ms); shown as the message time (ui-themes). */
+    ts?: number;
+    message: {
+      role: string;
+      content: string;
+      toolCallId?: string;
+      toolName?: string;
+      toolArgs?: Record<string, unknown>;
+      isError?: boolean;
+      unconfined?: boolean;
+      decision?: { decision: string; auto: boolean; reason?: string };
+      lessonsApplied?: string[];
+    };
+  }[],
+): ChatItem[] {
+  const items: ChatItem[] = [];
+  for (const t of turns) {
+    const m = t.message;
+    if (m.role === "user") items.push({ kind: "user", text: m.content, ...(t.ts !== undefined ? { at: t.ts } : {}) });
+    else if (m.role === "assistant") {
+      // Item 3: carry any applied-lesson ids onto the assistant item so the
+      // "lessons applied" chip survives a reload (persisted on the turn).
+      if (m.content.trim().length > 0)
+        items.push({
+          kind: "assistant",
+          text: m.content,
+          ...(m.lessonsApplied && m.lessonsApplied.length > 0 ? { lessonsApplied: m.lessonsApplied } : {}),
+          ...(t.ts !== undefined ? { at: t.ts } : {}),
+        });
+    } else if (m.role === "tool") {
+      // B1: reconstruct the full tool card from the enriched tool turn so a
+      // reloaded card renders identically to the live one (name + args + result
+      // + approval decision). Older saved sessions have none of these extra
+      // fields, so fall back to the previous placeholders — they still load,
+      // just without the name/args, exactly as before.
+      const tool: ToolItem = {
+        kind: "tool",
+        id: m.toolCallId ?? crypto.randomUUID(),
+        name: m.toolName ?? "tool",
+        args: m.toolArgs ?? {},
+        result: m.content,
+        ...(m.isError !== undefined ? { isError: m.isError } : {}),
+        ...(m.unconfined ? { unconfined: true } : {}),
+        ...(m.decision ? { decision: m.decision } : {}),
+      };
+      items.push(tool);
+    } else if (m.role === "error") {
+      // Round S1 (A2): a saved run error replays as the same red error box the
+      // live `error` event showed, so it survives a reload / session switch.
+      items.push({ kind: "error", message: m.content });
+    }
+  }
+  return items;
+}
+
+/**
+ * The most recent persisted token usage (the last turn that carried it), used
+ * to restore the chat-level token chip after a session reload (D3). Live runs
+ * set chat.usage from the token_usage SSE event; this is the reload equivalent.
+ */
+function usageFromTurns(
+  turns: { message: { usage?: { in: number; out: number; costUsd?: number } } }[],
+): ChatState["usage"] {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const u = turns[i]?.message.usage;
+    if (u) return u;
+  }
+  return undefined;
+}
+
+export const useStore = create<StoreState>((set, get) => {
+  const overlayRequests = { automations: 0, lessons: 0, usage: 0 };
+  function setOverlayError(key: "automations" | "lessons" | "usage", error?: unknown): void {
+    set((state) => ({ overlayErrors: { ...state.overlayErrors, [key]: error === undefined ? undefined : error instanceof Error ? error.message : String(error) } }));
+  }
+  function refreshOverlay(key: "automations" | "lessons" | "usage", refresh: () => Promise<void>): void {
+    setOverlayError(key);
+    const pending = refresh();
+    const request = overlayRequests[key];
+    void pending.catch((error: unknown) => {
+      if (request === overlayRequests[key]) setOverlayError(key, error);
+    });
+  }
+
+  function applyEvent(sessionId: string, ev: SseEvent): void {
+    set((state) => {
+      const prev = state.chats[sessionId] ?? { items: [], streaming: false };
+      const items = prev.items.slice();
+      const chat: ChatState = { ...prev, items };
+      const yolo = state.yolo;
+
+      const findTool = (id: string): ToolItem | undefined => {
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          if (it && it.kind === "tool" && it.id === id) return it;
+        }
+        return undefined;
+      };
+
+      switch (ev.type) {
+        case "text": {
+          const last = items[items.length - 1];
+          if (last && last.kind === "assistant" && last.streaming) {
+            items[items.length - 1] = { ...last, text: last.text + ev.delta };
+          } else {
+            items.push({ kind: "assistant", text: ev.delta, streaming: true, at: Date.now(), ...(chat.pendingLessons && chat.pendingLessons.length > 0 ? { lessonsApplied: chat.pendingLessons } : {}) });
+          }
+          chat.streaming = true;
+          break;
+        }
+        case "tool_call":
+          items.push({ kind: "tool", id: ev.id, name: ev.name, args: ev.args });
+          break;
+        case "approval_request": {
+          const t = findTool(ev.id);
+          if (t) {
+            const idx = items.indexOf(t);
+            items[idx] = { ...t, approvalPending: true };
+          } else {
+            items.push({ kind: "tool", id: ev.id, name: ev.toolCall.name, args: ev.toolCall.args, approvalPending: true });
+          }
+          break;
+        }
+        case "approval_resolved": {
+          const t = findTool(ev.id);
+          if (t) {
+            const idx = items.indexOf(t);
+            items[idx] = {
+              ...t,
+              approvalPending: false,
+              decision: { decision: ev.decision.decision, auto: ev.decision.auto, ...(ev.decision.reason ? { reason: ev.decision.reason } : {}) },
+            };
+          }
+          break;
+        }
+        case "tool_result": {
+          const t = findTool(ev.id);
+          if (t) {
+            const idx = items.indexOf(t);
+            items[idx] = { ...t, result: ev.result, isError: ev.isError, ...(ev.unconfined ? { unconfined: true } : {}), approvalPending: false };
+          }
+          break;
+        }
+        case "diff":
+          items.push({ kind: "diff", path: ev.path, unified: ev.unified });
+          break;
+        case "token_usage":
+          chat.usage = { in: ev.in, out: ev.out, ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) };
+          break;
+        case "lessons_applied":
+          // Item 3: remember the applied lesson ids for this run; the next
+          // assistant item (and the live chip) picks them up. The ids are also
+          // persisted server-side, so a reload restores the chip from the turn.
+          chat.pendingLessons = ev.ids;
+          break;
+        case "yolo":
+          if (yolo.active) return { yolo: { ...yolo, remainingSec: ev.remainingSec }, chats: { ...state.chats, [sessionId]: chat } };
+          break;
+        case "error":
+          // live: true marks an error that just happened in this tab, so the
+          // transcript announces it (role="alert"); errors replayed from saved
+          // turns (itemsFromTurns) carry no flag and stay silent on load.
+          items.push({ kind: "error", message: ev.message, live: true });
+          chat.streaming = false;
+          break;
+        case "done": {
+          const last = items[items.length - 1];
+          if (last && last.kind === "assistant") items[items.length - 1] = { ...last, streaming: false };
+          chat.streaming = false;
+          // Overhaul G: a run that finished in a tab no pane shows gets the
+          // unread dot (cleared when the tab is next shown).
+          if (!state.panes.some((p) => p.sessionId === sessionId)) {
+            const tabs = markUnread(state.tabs, sessionId);
+            if (tabs !== state.tabs) return { tabs, chats: { ...state.chats, [sessionId]: chat } };
+          }
+          break;
+        }
+      }
+      return { chats: { ...state.chats, [sessionId]: chat } };
+    });
+  }
+
+  /**
+   * Re-read a session's persisted transcript and replace its rendered items.
+   * Used on a `resync`, when live events were lost and cannot be replayed; the
+   * persisted transcript is authoritative. The subscription (close/ready) is
+   * kept. A run still streaming keeps its `streaming` flag so later live events
+   * continue to append; anything streamed but not yet persisted before the gap
+   * is unrecoverable either way.
+   */
+  async function reloadTranscript(sessionId: string): Promise<void> {
+    let record;
+    try {
+      record = await api.loadSession(sessionId);
+    } catch {
+      return; // deleted or unreachable — leave the pane as it is
+    }
+    set((state) => {
+      const prev = state.chats[sessionId];
+      if (!prev) return {};
+      return {
+        chats: {
+          ...state.chats,
+          [sessionId]: { ...prev, items: itemsFromTurns(record.turns), usage: usageFromTurns(record.turns) },
+        },
+      };
+    });
+  }
+
+  function ensureStream(sessionId: string): void {
+    const existing = get().chats[sessionId];
+    if (existing?.close) return;
+    // One shared EventSource per tab fans events out to each session's
+    // listener; `ready` resolves once the stream is open AND this session is
+    // subscribed server-side, so a send never races ahead of its events.
+    const sub = subscribeSession(
+      sessionId,
+      (ev) => applyEvent(sessionId, ev),
+      // The server could not replay events this tab missed (buffer overflow,
+      // server restart, or the stream was GC'd): reload the transcript.
+      () => void reloadTranscript(sessionId),
+    );
+    set((state) => ({
+      chats: {
+        ...state.chats,
+        [sessionId]: { ...existing, items: existing?.items ?? [], streaming: existing?.streaming ?? false, close: sub.close, ready: sub.ready },
+      },
+    }));
+  }
+
+  /**
+   * Overhaul G: rebuild the tab strip from sessionStorage at boot. Only ids
+   * the server still lists come back; each is subscribed (background stream)
+   * and the active one opens in the first pane. Best-effort: a failure here
+   * leaves the strip empty and never blocks the app from loading.
+   */
+  async function restoreOpenTabs(): Promise<void> {
+    const { tabs, active } = restoreTabs(readStoredTabs(browserStorage("session")), get().sessions, Date.now());
+    if (tabs.length === 0) return;
+    set({ tabs });
+    for (const t of tabs) ensureStream(t.sessionId);
+    const pane = get().panes[0];
+    if (!active || !pane) return;
+    try {
+      await get().openInPane(pane.id, active);
+    } catch {
+      get().closeTab(active);
+    }
+  }
+
+  return {
+    ready: false,
+    agents: [],
+    providers: [],
+    modelsByProvider: {},
+    // Stored choice, else prefers-color-scheme, else dark (resolveInitialTheme).
+    theme: resolveInitialTheme(browserThemeEnv().storage, browserThemeEnv().prefersDark),
+    rainEnabled: readRainEnabled(browserThemeEnv().storage),
+    sidebarOpen: false,
+    navOpen: false,
+    navCollapsed: readNavCollapsed(browserStorage("local")),
+    layout: 1,
+    view: initialView(typeof window === "undefined" ? "" : window.location.search, browserStorage("session")),
+    // Wave 9: `?view=panels&app=<id>` opens that App full-page.
+    ...initialApp(typeof window === "undefined" ? "" : window.location.search),
+    introDismissed: dismissedIntros(browserStorage("local")),
+    panes: [newPane()],
+    activePaneId: "",
+    tabs: [],
+    paletteOpen: false,
+    settingsOpen: false,
+    phonePairPending: false,
+    budgetPromptDismissed: budgetPromptDismissed(browserStorage("local")),
+    setupOpen: false,
+    overlayErrors: {},
+    automationsOpen: false,
+    lessonsOpen: false,
+    usageOpen: false,
+    sessions: [],
+    chats: {},
+    jobs: [],
+    webhooks: [],
+    runsByOwner: {},
+    lessons: [],
+    lessonHealth: [],
+    observations: [],
+    proposals: [],
+    skills: [],
+    yolo: { active: false, remainingSec: 0, previousMode: "ask" },
+
+    async bootstrap() {
+      const url = new URL(window.location.href);
+      const token = url.searchParams.get("token");
+      if (token) {
+        await login(token);
+        url.searchParams.delete("token");
+        window.history.replaceState({}, "", url.toString());
+      }
+      try {
+        const [config, agents, providers] = await Promise.all([api.getConfig(), api.getAgents(), api.getProviders()]);
+        const defaultAgent = agents[0]?.name;
+        const approvalDefault = (config.approvalDefault as ApprovalMode) ?? "ask";
+        set((state) => {
+          const panes = state.panes.map((p) => ({
+            ...p,
+            provider: p.provider ?? config.defaultProvider,
+            model: p.model ?? config.defaultModel ?? undefined,
+            agent: p.agent ?? defaultAgent,
+            approvalMode: approvalDefault,
+          }));
+          return {
+            ready: true,
+            config,
+            agents,
+            providers: providers.providers,
+            panes,
+            activePaneId: panes[0]!.id,
+            yolo: { ...state.yolo, previousMode: approvalDefault },
+          };
+        });
+        // S7: the setup wizard opens over the app when setup was never finished.
+        void get().loadSetup();
+        await get().refreshSessions();
+        await get().loadModels(config.defaultProvider);
+        // Overhaul G: reopen this browser tab's chat tabs (sessionStorage) whose
+        // sessions still exist; each is subscribed so it streams in the
+        // background, and the active one is shown in the first pane.
+        await restoreOpenTabs();
+        // Subscribe the tab's shared SSE stream to the automations pseudo-session
+        // so a run start/finish refreshes the open run-history list.
+        subscribeSession(
+          AUTOMATION_STREAM,
+          (ev) => {
+            if (ev.type !== "automation") return;
+            const run = ev.run as unknown as AutomationRun;
+            void get().loadRuns(run.ownerKind, run.ownerId);
+          },
+          // Missed automation nudges cannot be replayed: re-read every run
+          // history the view has loaded (keys are "<kind>:<id>").
+          () => {
+            for (const key of Object.keys(get().runsByOwner)) {
+              const [kind, id] = key.split(":");
+              if ((kind === "job" || kind === "webhook") && id) void get().loadRuns(kind, id);
+            }
+          },
+        );
+      } catch (err) {
+        set({ ready: true, authError: (err as Error).message });
+      }
+    },
+
+    setTheme(t) {
+      applyTheme(document.documentElement, t);
+      // Per-browser persistence; a blocked storage just means it won't stick.
+      persistTheme(browserThemeEnv().storage, t);
+      set({ theme: t });
+    },
+
+    setRainEnabled(on) {
+      persistRainEnabled(browserThemeEnv().storage, on);
+      set({ rainEnabled: on });
+    },
+
+    setSidebarOpen(open) {
+      set({ sidebarOpen: open });
+    },
+
+    setNavOpen(open) {
+      set({ navOpen: open });
+    },
+
+    setNavCollapsed(collapsed) {
+      persistNavCollapsed(browserStorage("local"), collapsed);
+      set({ navCollapsed: collapsed });
+    },
+
+    setLayout(n) {
+      set((state) => {
+        const panes = state.panes.slice(0, n);
+        while (panes.length < n) {
+          const base = state.config;
+          panes.push(
+            newPane({
+              provider: base?.defaultProvider,
+              model: base?.defaultModel ?? undefined,
+              agent: state.agents[0]?.name,
+              approvalMode: (base?.approvalDefault as ApprovalMode) ?? "ask",
+            }),
+          );
+        }
+        const activePaneId = panes.some((p) => p.id === state.activePaneId) ? state.activePaneId : panes[0]!.id;
+        return { layout: n, panes, activePaneId, activeTabId: panes.find((p) => p.id === activePaneId)?.sessionId };
+      });
+    },
+
+    setActivePane(id) {
+      set((state) => ({ activePaneId: id, activeTabId: state.panes.find((p) => p.id === id)?.sessionId }));
+    },
+    setPalette(open) {
+      set({ paletteOpen: open });
+    },
+    setSettings(open) {
+      set({ settingsOpen: open });
+    },
+    openPhonePair() {
+      set({ settingsOpen: true, phonePairPending: true });
+    },
+    clearPhonePairPending() {
+      set({ phonePairPending: false });
+    },
+    openProviderSetup() {
+      set({ settingsOpen: true, settingsFocus: "providers" });
+    },
+    openSettingsAt(section) {
+      set({ settingsOpen: true, settingsFocus: section });
+    },
+    openBudgetSetup() {
+      set({ usageFocus: "budget" });
+      get().setUsage(true);
+    },
+    clearOverlayFocus() {
+      set({ settingsFocus: undefined, usageFocus: undefined });
+    },
+    dismissBudgetPrompt() {
+      dismissBudgetPrompt(browserStorage("local"));
+      set({ budgetPromptDismissed: true });
+    },
+    async loadSetup() {
+      try {
+        const status = await api.getSetupStatus();
+        const force = new URLSearchParams(window.location.search).get("setup") === "1";
+        let later = false;
+        try {
+          later = browserStorage("session")?.getItem(SETUP_LATER_KEY) === "1";
+        } catch {
+          /* blocked storage: the wizard just opens */
+        }
+        set((s) => ({ setupStatus: status, setupOpen: s.setupOpen || force || (!status.complete && !later) }));
+      } catch {
+        // No status (an older server, a network blip): never block the app on the wizard.
+      }
+    },
+    openSetup() {
+      set({ setupOpen: true, settingsOpen: false });
+    },
+    closeSetup(later = false) {
+      if (later) {
+        try {
+          browserStorage("session")?.setItem(SETUP_LATER_KEY, "1");
+        } catch {
+          /* blocked storage: it may open again on reload */
+        }
+      }
+      set({ setupOpen: false });
+    },
+    setAutomations(open) {
+      set({ automationsOpen: open });
+      if (open) refreshOverlay("automations", get().refreshAutomations);
+      else {
+        ++overlayRequests.automations;
+        setOverlayError("automations");
+      }
+    },
+
+    setLessons(open) {
+      set({ lessonsOpen: open });
+      // A freshly opened panel starts with no transfer status line.
+      if (open) {
+        set({ lessonTransferStatus: undefined });
+        refreshOverlay("lessons", get().refreshLessons);
+      } else {
+        ++overlayRequests.lessons;
+        setOverlayError("lessons");
+      }
+    },
+
+    setUsage(open) {
+      set({ usageOpen: open });
+      if (open) refreshOverlay("usage", get().refreshUsage);
+      else {
+        ++overlayRequests.usage;
+        setOverlayError("usage");
+      }
+    },
+
+    setView(v) {
+      // Remembered per TAB (sessionStorage): a reload returns here, a new tab opens Home.
+      rememberView(browserStorage("session"), v);
+      // Wave 7: the address bar follows the view (`?view=<id>`, other
+      // parameters kept), so the URL a user copies deep-links to it.
+      if (typeof window !== "undefined") {
+        try {
+          window.history.replaceState(window.history.state, "", viewHref(window.location.search, v) + window.location.hash);
+        } catch {
+          /* a sandboxed frame may refuse; the view still changes */
+        }
+      }
+      set({ view: v, appView: false });
+    },
+
+    openPanel(id) {
+      rememberView(browserStorage("session"), "panels");
+      // Wave 9: leaving an App for the Panels view drops `app=` from the URL,
+      // so a reload does not reopen the App full-page.
+      if (typeof window !== "undefined") {
+        try {
+          window.history.replaceState(window.history.state, "", viewHref(window.location.search, "panels") + window.location.hash);
+        } catch {
+          /* a sandboxed frame may refuse; the panel still opens */
+        }
+      }
+      set({ panelId: id, view: "panels", appView: false });
+    },
+    openApp(id) {
+      rememberView(browserStorage("session"), "panels");
+      if (typeof window !== "undefined") {
+        try {
+          window.history.replaceState(window.history.state, "", appHref(window.location.search, id) + window.location.hash);
+        } catch {
+          /* a sandboxed frame may refuse; the app still opens */
+        }
+      }
+      set({ panelId: id, view: "panels", appView: true });
+    },
+    setIntroDismissed(v, dismissed) {
+      set({ introDismissed: setIntroDismissed(browserStorage("local"), v, dismissed) });
+    },
+    restoreIntros() {
+      restoreAllIntros(browserStorage("local"));
+      set({ introDismissed: [] });
+    },
+    openBuild(id) {
+      // Wave 3: the build viewer is the "Builds" view now.
+      if (id) rememberView(browserStorage("session"), "builds");
+      set(id ? { ciBuildId: id, view: "builds" } : { ciBuildId: undefined });
+    },
+    openInFiles(root, path) {
+      set({ filesFocus: { root, path } });
+      get().setView("files");
+    },
+    clearFilesFocus() {
+      set({ filesFocus: undefined });
+    },
+
+    async refreshAutomations() {
+      const request = ++overlayRequests.automations;
+      const [jobs, webhooks] = await Promise.all([api.listJobs(), api.listWebhooks()]);
+      if (request !== overlayRequests.automations) return;
+      set({ jobs, webhooks });
+      setOverlayError("automations");
+    },
+
+    async saveJob(body, id) {
+      if (id) await api.updateJob(id, body);
+      else await api.createJob(body);
+      await get().refreshAutomations();
+    },
+
+    async deleteJob(id) {
+      await api.deleteJob(id);
+      await get().refreshAutomations();
+    },
+
+    async runJobNow(id) {
+      const run = await api.runJob(id);
+      // The run is async server-side; give it a moment then refresh history.
+      await get().loadRuns("job", id);
+      return run;
+    },
+
+    async toggleJob(job, enabled, acknowledgeUnsandboxed) {
+      await api.updateJob(job.id, {
+        name: job.name,
+        prompt: job.prompt,
+        ...(job.agent ? { agent: job.agent } : {}),
+        ...(job.provider ? { provider: job.provider } : {}),
+        ...(job.model ? { model: job.model } : {}),
+        schedule: job.schedule,
+        approvalMode: job.approvalMode,
+        enabled,
+        ...(acknowledgeUnsandboxed ? { acknowledgeUnsandboxed: true } : {}),
+      });
+      await get().refreshAutomations();
+    },
+
+    async saveWebhook(body, id) {
+      if (id) {
+        await api.updateWebhook(id, body);
+        await get().refreshAutomations();
+        return undefined;
+      }
+      const { secret } = await api.createWebhook(body);
+      await get().refreshAutomations();
+      return secret;
+    },
+
+    async rotateWebhookSecret(id) {
+      const secret = await api.rotateWebhook(id);
+      await get().refreshAutomations();
+      return secret;
+    },
+
+    async deleteWebhook(id) {
+      await api.deleteWebhook(id);
+      await get().refreshAutomations();
+    },
+
+    async loadRuns(ownerKind, id) {
+      const runs = ownerKind === "job" ? await api.jobRuns(id) : await api.webhookRuns(id);
+      set((state) => ({ runsByOwner: { ...state.runsByOwner, [`${ownerKind}:${id}`]: runs } }));
+    },
+
+    async openRunSession(sessionId) {
+      // The run's session may be new; refresh the list so it appears, then open
+      // it in the active pane (closing Automations so the chat is visible).
+      // 24 Oct 2026: also switch to the Chat view. Automations opens as an
+      // overlay above whatever view is behind it (usually Work), and the pane
+      // only shows inside Chat, so without this the session opened unseen.
+      await get().refreshSessions();
+      set({ automationsOpen: false });
+      if (get().view !== "chat") get().setView("chat");
+      await get().openInPane(get().activePaneId, sessionId);
+    },
+
+    async refreshLessons() {
+      // Item 6: load the lessons and their derived health together, so the
+      // "Needs review" list and the per-lesson health chip stay in sync.
+      const request = ++overlayRequests.lessons;
+      const [lessons, lessonHealth] = await Promise.all([api.listLessons(), api.getLessonsHealth()]);
+      if (request !== overlayRequests.lessons) return;
+      set({ lessons, lessonHealth });
+      setOverlayError("lessons");
+    },
+
+    async saveLesson(body, id) {
+      if (id) await api.updateLesson(id, body);
+      else await api.createLesson(body);
+      await get().refreshLessons();
+    },
+
+    async confirmLesson(id) {
+      await api.confirmLesson(id);
+      await get().refreshLessons();
+    },
+
+    async contradictLesson(id) {
+      await api.contradictLesson(id);
+      await get().refreshLessons();
+    },
+
+    async deleteLesson(id) {
+      await api.deleteLesson(id);
+      await get().refreshLessons();
+    },
+
+    async exportLessons() {
+      return api.exportLessons();
+    },
+
+    async importLessons(doc) {
+      const result = await api.importLessons(doc);
+      // New lessons (and their health) may have landed — refresh the panel.
+      await get().refreshLessons();
+      return result;
+    },
+
+    async previewLessonImport(doc) {
+      return api.importLessons(doc, true);
+    },
+
+    async activateLesson(id) {
+      await api.activateLesson(id);
+      await get().refreshLessons();
+    },
+
+    async activatePendingLessons() {
+      try {
+        const lessons = await api.activatePendingLessons();
+        await get().refreshLessons();
+        // Replace the stale "… not applied until you activate them" import line
+        // (set by the Import flow) with a short confirmation naming the count.
+        set({ lessonTransferStatus: { ok: true, text: `Activated ${lessons.length} lesson(s).` } });
+      } catch (e) {
+        // On failure keep an error on the same status line.
+        set({ lessonTransferStatus: { ok: false, text: (e as Error).message } });
+        throw e;
+      }
+    },
+
+    setLessonTransferStatus(status) {
+      set({ lessonTransferStatus: status });
+    },
+
+    async refreshObservations() {
+      const observations = await api.listObservations();
+      set({ observations });
+    },
+    async clearObservations() {
+      await api.clearObservations();
+      await get().refreshObservations();
+    },
+
+    async refreshEvolve() {
+      // Review round 2: the Accepted skills list is loaded alongside, but a
+      // failed /api/skills call must not take the whole Evolve tab down — the
+      // config and proposals still show and the last known list is kept.
+      const [{ config }, proposals] = await Promise.all([api.getEvolve(), api.listProposals()]);
+      set({ evolveConfig: config, proposals });
+      try {
+        set({ skills: await api.listSkills() });
+      } catch (e) {
+        console.warn(`[evolve] could not load the skills list: ${(e as Error).message}`);
+      }
+    },
+    async saveEvolveConfig(body) {
+      const config = await api.saveEvolveConfig(body);
+      set({ evolveConfig: config });
+    },
+    async runEvolveNow() {
+      await api.runEvolve();
+      await get().refreshEvolve();
+    },
+    async acceptProposal(id) {
+      await api.acceptProposal(id);
+      await get().refreshEvolve();
+      await get().refreshLessons();
+    },
+    async rejectProposal(id) {
+      await api.rejectProposal(id);
+      await get().refreshEvolve();
+    },
+    async removeSkill(name) {
+      await api.removeSkill(name);
+      await get().refreshEvolve();
+    },
+
+    async refreshUsage() {
+      const request = ++overlayRequests.usage;
+      const usageReport = await api.getUsageReport();
+      if (request !== overlayRequests.usage) return;
+      set({ usageReport });
+      setOverlayError("usage");
+    },
+
+    async refreshSessions() {
+      const sessions = await api.listSessions();
+      // Overhaul G: tab titles follow renames (and the server's auto-title).
+      set((state) => {
+        const byId = new Map(sessions.map((s) => [s.id, s]));
+        let changed = false;
+        const tabs = state.tabs.map((t) => {
+          const title = byId.get(t.id)?.title;
+          if (title === undefined || title === t.title) return t;
+          changed = true;
+          return { ...t, title };
+        });
+        return changed ? { sessions, tabs } : { sessions };
+      });
+    },
+
+    async refreshAgents() {
+      const agents = await api.getAgents();
+      set({ agents });
+    },
+
+    async saveAgent(spec) {
+      await api.saveAgent(spec);
+      await get().refreshAgents();
+    },
+
+    async deleteAgent(name) {
+      await api.deleteAgent(name);
+      await get().refreshAgents();
+    },
+
+    async newSession(paneId) {
+      // Round S1 (A1): the new session takes the pane's current provider /
+      // model / agent as its own, so it keeps them in whichever pane opens it.
+      // Round S2 (#5): the server refuses (400) a provider / agent it does not
+      // know, so only one it lists is sent. A pane can hold a stale value (a
+      // provider removed since, or the first-run default with no provider
+      // configured); the session then simply has none of its own.
+      const { panes, providers, agents } = get();
+      const pane = panes.find((p) => p.id === paneId);
+      const provider = pane?.provider && providers.includes(pane.provider) ? pane.provider : undefined;
+      const meta = await api.createSession({
+        title: "New session",
+        ...(provider ? { provider } : {}),
+        ...(provider && pane?.model ? { model: pane.model } : {}),
+        ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
+      });
+      await get().refreshSessions();
+      await get().openInPane(paneId, meta.id);
+    },
+
+    async openInPane(paneId, sessionId) {
+      const record = await api.loadSession(sessionId);
+      // Round S1 (A1): the pane adopts the session's stored provider / model /
+      // agent. A field the session does not carry (a session saved before S1)
+      // or a provider / agent that no longer exists leaves the pane's own
+      // value unchanged — today's behaviour. A stored model is only taken with
+      // a provider the pane can use.
+      const { providers, agents } = get();
+      const meta = record.meta;
+      const adopt: Partial<Pane> = {};
+      if (meta.provider && providers.includes(meta.provider)) {
+        adopt.provider = meta.provider;
+        // A session that names a provider but no model gets the Composer's
+        // usual preselect (model cleared), not the previous provider's model.
+        adopt.model = meta.model;
+      }
+      if (meta.agent && agents.some((a) => a.name === meta.agent)) adopt.agent = meta.agent;
+      let evictedClose: (() => void) | undefined;
+      set((state) => {
+        const panes = state.panes.map((p) => (p.id === paneId ? { ...p, ...adopt, sessionId } : p));
+        const prev = state.chats[sessionId];
+        // Overhaul G: a session still streaming in the background (an open tab)
+        // keeps its live items; the saved transcript does not yet hold the
+        // in-flight reply, so reloading would drop what has streamed so far.
+        // Only for a chat whose history was loaded: a tab restored at boot is
+        // subscribed but empty, so it loads (and stays marked streaming).
+        const chat: ChatState = prev?.streaming && prev.close && prev.loaded
+          ? prev
+          : { items: itemsFromTurns(record.turns), streaming: prev?.streaming ?? false, usage: usageFromTurns(record.turns), close: prev?.close, ...(prev?.ready ? { ready: prev.ready } : {}), loaded: true };
+        // Overhaul G: the session becomes (or stays) a tab. At the 12-tab cap
+        // the least recently seen idle tab not in a pane is evicted (and
+        // unsubscribed below); when every tab is busy the cap is exceeded
+        // rather than refuse to open what the user asked for.
+        const pane = panes.find((p) => p.id === paneId);
+        const tab: Tab = { id: sessionId, sessionId, title: meta.title, ...(pane?.provider ? { provider: pane.provider } : {}), unread: false, lastSeenAt: Date.now() };
+        const added = addTab(state.tabs, tab, busyTabs({ panes, chats: state.chats }));
+        const tabs = markSeen(added.ok ? added.tabs : [...state.tabs, tab], shownSessions(panes), Date.now());
+        const chats = { ...state.chats, [sessionId]: chat };
+        if (added.ok && added.evicted) {
+          evictedClose = chats[added.evicted.id]?.close;
+          delete chats[added.evicted.id];
+        }
+        const activeTabId = panes.find((p) => p.id === state.activePaneId)?.sessionId;
+        return { panes, chats, tabs, activeTabId };
+      });
+      evictedClose?.();
+      if (adopt.provider) void get().loadModels(adopt.provider);
+      ensureStream(sessionId);
+    },
+
+    async activateTab(id) {
+      const { panes } = get();
+      const shown = panes.find((p) => p.id === get().activePaneId && p.sessionId === id) ?? panes.find((p) => p.sessionId === id);
+      if (shown) {
+        get().setActivePane(shown.id);
+        return;
+      }
+      try {
+        await get().openInPane(get().activePaneId, id);
+      } catch {
+        // The session is gone (deleted elsewhere) or unreachable: drop its tab.
+        get().closeTab(id);
+      }
+    },
+
+    openTab(sessionId) {
+      return get().activateTab(sessionId);
+    },
+
+    closeTab(id) {
+      const state = get();
+      if (!state.tabs.some((t) => t.id === id)) return;
+      // Closing is not deleting: the run (if any) stops updating here and the
+      // session is unsubscribed; the server still saves whatever it finishes.
+      const close = state.chats[id]?.close;
+      // Each pane that showed it falls back to the next open tab not already
+      // in another pane (right neighbour first), else becomes empty.
+      const taken = shownSessions(state.panes.filter((p) => p.sessionId !== id));
+      const fallbacks: { paneId: string; sessionId: string }[] = [];
+      for (const p of state.panes) {
+        if (p.sessionId !== id) continue;
+        const next = neighbourAfterClose(state.tabs, id, taken);
+        if (next) {
+          taken.add(next.id);
+          fallbacks.push({ paneId: p.id, sessionId: next.id });
+        }
+      }
+      set((s) => {
+        const chats = { ...s.chats };
+        delete chats[id];
+        const panes = s.panes.map((p) => (p.sessionId === id ? { ...p, sessionId: undefined } : p));
+        return { tabs: s.tabs.filter((t) => t.id !== id), chats, panes, activeTabId: panes.find((p) => p.id === s.activePaneId)?.sessionId };
+      });
+      close?.();
+      for (const f of fallbacks) void get().openInPane(f.paneId, f.sessionId).catch(() => undefined);
+    },
+
+    reorderTabs(from, to) {
+      set((s) => {
+        const tabs = moveTab(s.tabs, from, to);
+        return tabs === s.tabs ? {} : { tabs };
+      });
+    },
+
+    async newTab() {
+      if (!tabsHaveRoom(get())) return;
+      await get().newSession(get().activePaneId);
+    },
+
+    async renameSession(id, title) {
+      await api.renameSession(id, title);
+      await get().refreshSessions();
+    },
+    async pinSession(id, pinned) {
+      await api.pinSession(id, pinned);
+      await get().refreshSessions();
+    },
+    async forkSession(id) {
+      const meta = await api.forkSession(id);
+      await get().refreshSessions();
+      await get().openInPane(get().activePaneId, meta.id);
+    },
+    async deleteSession(id) {
+      await api.deleteSession(id);
+      // Overhaul G: a deleted session's tab goes too (and is unsubscribed).
+      const close = get().chats[id]?.close;
+      set((state) => {
+        const panes = state.panes.map((p) => (p.sessionId === id ? { ...p, sessionId: undefined } : p));
+        if (!state.tabs.some((t) => t.id === id)) return { panes };
+        const chats = { ...state.chats };
+        delete chats[id];
+        return { panes, chats, tabs: state.tabs.filter((t) => t.id !== id), activeTabId: panes.find((p) => p.id === state.activePaneId)?.sessionId };
+      });
+      close?.();
+      await get().refreshSessions();
+    },
+
+    async endSession(id) {
+      await api.endSession(id);
+      await get().refreshSessions();
+    },
+
+    patchPane(paneId, patch) {
+      const before = get().panes.find((p) => p.id === paneId);
+      set((state) => ({
+        panes: state.panes.map((p) => (p.id === paneId ? { ...p, ...patch } : p)),
+        // Overhaul G: the tab's engine badge follows the pane's provider.
+        ...(patch.provider && before?.sessionId
+          ? { tabs: state.tabs.map((t) => (t.id === before.sessionId ? { ...t, provider: patch.provider } : t)) }
+          : {}),
+      }));
+      // Round S1 (A1): a provider / model / agent change in a pane that shows a
+      // session is saved ON THAT SESSION, so the session keeps it when another
+      // pane opens it. Drafts and approval mode stay pane-only. Best-effort: a
+      // failed save leaves the pane as chosen (the send carries it anyway).
+      const sessionId = before?.sessionId;
+      if (!sessionId || !before) return;
+      const settings: { provider?: string; model?: string | null; agent?: string } = {};
+      if (patch.provider && patch.provider !== before.provider) {
+        settings.provider = patch.provider;
+        // A provider switch always sends the model too: null (clear) when the
+        // new provider's list has not supplied one yet, so the session never
+        // keeps the previous provider's model.
+        settings.model = patch.model ?? null;
+      } else if ("model" in patch && patch.model !== before.model) {
+        settings.model = patch.model ?? null;
+      }
+      if (patch.agent && patch.agent !== before.agent) settings.agent = patch.agent;
+      if (Object.keys(settings).length > 0) void api.setSessionSettings(sessionId, settings).catch(() => undefined);
+    },
+
+    async loadModels(provider) {
+      if (get().modelsByProvider[provider]) return;
+      try {
+        const models = await api.getModels(provider);
+        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: models } }));
+      } catch {
+        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: [] } }));
+      }
+    },
+
+    // Always re-fetch (unlike loadModels, which is cache-first) — used after a
+    // provider's connection settings change, when the cached list is stale.
+    async reloadModels(provider) {
+      try {
+        const models = await api.getModels(provider);
+        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: models } }));
+        return models;
+      } catch {
+        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: [] } }));
+        return [];
+      }
+    },
+
+    async saveConfig(body) {
+      const { config } = await api.saveConfig(body);
+      set((state) => ({
+        config,
+        providers: Object.keys(config.providers),
+        // If a pane pointed at a provider that no longer exists, fall back to
+        // the (possibly new) default so the composer stays usable.
+        panes: state.panes.map((p) => ({
+          ...p,
+          provider: p.provider && config.providers[p.provider] ? p.provider : config.defaultProvider,
+        })),
+      }));
+      if (config.providers[config.defaultProvider]) await get().reloadModels(config.defaultProvider);
+    },
+
+    async refreshConfig() {
+      const config = await api.getConfig();
+      set((state) => ({
+        config,
+        providers: Object.keys(config.providers),
+        // Same fallback as saveConfig: a pane on a removed provider moves to the default.
+        panes: state.panes.map((p) => ({
+          ...p,
+          provider: p.provider && config.providers[p.provider] ? p.provider : config.defaultProvider,
+        })),
+      }));
+    },
+
+    testProvider(name, provider) {
+      return api.testProvider(name, provider);
+    },
+
+    async send(paneId, text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      let pane = get().panes.find((p) => p.id === paneId);
+      if (!pane) return;
+      if (!pane.sessionId) {
+        await get().newSession(paneId);
+        pane = get().panes.find((p) => p.id === paneId)!;
+      }
+      const sessionId = pane.sessionId!;
+      ensureStream(sessionId);
+      // Wait (bounded) for the SSE connection so we don't miss early events.
+      const ready = get().chats[sessionId]?.ready;
+      if (ready) await Promise.race([ready, new Promise<void>((r) => setTimeout(r, 2000))]);
+      set((state) => {
+        const chat = state.chats[sessionId] ?? { items: [], streaming: false };
+        return {
+          chats: {
+            ...state.chats,
+            [sessionId]: { ...chat, items: [...chat.items, { kind: "user", text: trimmed, at: Date.now() }], streaming: true },
+          },
+          panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)),
+        };
+      });
+      try {
+        await api.send({
+          session: sessionId,
+          content: trimmed,
+          ...(pane.agent ? { agent: pane.agent } : {}),
+          ...(pane.provider ? { provider: pane.provider } : {}),
+          ...(pane.model ? { model: pane.model } : {}),
+          approvalMode: get().yolo.active ? "yolo" : pane.approvalMode,
+        });
+      } catch (err) {
+        applyEvent(sessionId, { type: "error", message: (err as Error).message });
+      }
+    },
+
+    async stop(paneId) {
+      const pane = get().panes.find((p) => p.id === paneId);
+      if (!pane?.sessionId) return;
+      const sessionId = pane.sessionId;
+      try {
+        await api.cancelChat(sessionId);
+        applyEvent(sessionId, { type: "done" });
+      } catch (err) {
+        const message = `Stop failed: ${(err as Error).message}. The run may still be active.`;
+        set((state) => {
+          const chat = state.chats[sessionId];
+          if (!chat) return {};
+          return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, { kind: "error", message }] } } };
+        });
+      }
+    },
+
+    async retryLast(paneId) {
+      const pane = get().panes.find((p) => p.id === paneId);
+      if (!pane?.sessionId) return;
+      const chat = get().chats[pane.sessionId];
+      const lastUser = [...(chat?.items ?? [])].reverse().find((i) => i.kind === "user") as { text: string } | undefined;
+      if (lastUser) await get().send(paneId, lastUser.text);
+    },
+
+    async resolveApproval(sessionId, id, decision, editedArgs) {
+      set((state) => {
+        const chat = state.chats[sessionId];
+        if (!chat) return {};
+        const items = chat.items.map((i) => (i.kind === "tool" && i.id === id ? { ...i, approvalPending: false } : i));
+        return { chats: { ...state.chats, [sessionId]: { ...chat, items } } };
+      });
+      await api.resolveApproval(id, decision, editedArgs);
+    },
+
+    async activateYolo(durationSec) {
+      const pane = get().panes.find((p) => p.id === get().activePaneId);
+      const previousMode = (pane?.approvalMode ?? get().config?.approvalDefault ?? "ask") as ApprovalMode;
+      await api.yolo("activate", { durationSec, previousMode });
+      if (yoloTimer) clearInterval(yoloTimer);
+      set((state) => ({
+        yolo: { active: true, remainingSec: durationSec, previousMode },
+        panes: state.panes.map((p) => ({ ...p, approvalMode: "yolo" as ApprovalMode })),
+      }));
+      yoloTimer = setInterval(() => {
+        const y = get().yolo;
+        const remainingSec = y.remainingSec - 1;
+        if (remainingSec <= 0) void get().stopYolo();
+        else set({ yolo: { ...y, remainingSec } });
+      }, 1000);
+    },
+
+    async stopYolo() {
+      if (yoloTimer) {
+        clearInterval(yoloTimer);
+        yoloTimer = undefined;
+      }
+      const previousMode = get().yolo.previousMode;
+      try {
+        await api.yolo("stop");
+      } catch {
+        /* best-effort; local revert still happens */
+      }
+      set((state) => ({
+        yolo: { active: false, remainingSec: 0, previousMode },
+        panes: state.panes.map((p) => (p.approvalMode === "yolo" ? { ...p, approvalMode: previousMode } : p)),
+      }));
+    },
+
+    async optimizeDraft(paneId) {
+      const pane = get().panes.find((p) => p.id === paneId);
+      if (!pane || !pane.draft.trim()) return;
+      const result = await api.optimize({
+        prompt: pane.draft,
+        ...(pane.provider ? { provider: pane.provider } : {}),
+        ...(pane.model ? { model: pane.model } : {}),
+      });
+      set({ optimizeModal: { paneId, original: pane.draft, result } });
+    },
+
+    acceptOptimized() {
+      const modal = get().optimizeModal;
+      if (!modal) return;
+      set((state) => ({
+        panes: state.panes.map((p) => (p.id === modal.paneId ? { ...p, draft: modal.result.optimized } : p)),
+        optimizeModal: undefined,
+      }));
+    },
+
+    closeOptimize() {
+      set({ optimizeModal: undefined });
+    },
+  };
+});
+
+// Overhaul G: keep this browser tab's open chat tabs (ids, order, active) in
+// sessionStorage, so a reload reopens them (bootstrap -> restoreOpenTabs).
+// Written only after bootstrap, so the empty boot state never wipes the saved
+// list before it is read.
+useStore.subscribe((state, prev) => {
+  if (!state.ready) return;
+  if (state.tabs === prev.tabs && state.activeTabId === prev.activeTabId) return;
+  persistTabs(browserStorage("session"), state.tabs, state.activeTabId);
+});

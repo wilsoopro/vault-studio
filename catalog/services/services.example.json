@@ -1,0 +1,43 @@
+{
+  "notes": [
+    "An example <data home>/services.json. Copy it there and edit, or use Services > Add service.",
+    "Each entry is probed on 127.0.0.1 only. argv is a list (never a shell string); cwd is relative to the first workspace root.",
+    "platforms limits an entry to some operating systems (process.platform values: linux, darwin, win32). On another one its tile says so and Start is off.",
+    "An entry with no argv is probe-only: a tile with an online dot and an Open link for an app something else starts."
+  ],
+  "services": [
+    {
+      "id": "notes-app",
+      "label": "Notes app (dev server)",
+      "description": "A Node dev server started from its own folder.",
+      "port": 5173,
+      "argv": ["npm", "run", "dev"],
+      "cwd": "notes-app",
+      "startTimeoutSec": 30
+    },
+    {
+      "id": "price-bot",
+      "label": "Price bot (paper)",
+      "description": "A Python bot with its own small web page; it reads its port from a flag.",
+      "port": 8090,
+      "argv": ["python3", "bot.py", "--port", "8090"],
+      "cwd": "price-bot",
+      "confirm": true
+    },
+    {
+      "id": "desktop-helper",
+      "label": "Desktop helper (Windows)",
+      "description": "Started by a PowerShell script, so it can only start on a Windows computer.",
+      "port": 8700,
+      "argv": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\\start-helper.ps1"],
+      "cwd": "desktop-helper",
+      "platforms": ["win32"]
+    },
+    {
+      "id": "notes-rest",
+      "label": "Notes editor REST API",
+      "description": "Probe only: an editor plugin that serves a local REST API while the editor is open.",
+      "port": 27200
+    }
+  ]
+}

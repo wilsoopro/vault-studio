@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Vault Studio//Synthetic e2e feed//EN
+BEGIN:VEVENT
+UID:e2e-soon-1@example.com
+DTSTAMP:20260101T000000Z
+DTSTART:{{SOON}}
+DTEND:{{SOON_END}}
+SUMMARY:Safety walk with the day team
+LOCATION:Dock area
+ORGANIZER;CN=Sam Example:mailto:sam@example.com
+DESCRIPTION:Bring boots. ![remote](https://example.com/tracker.png) <img src
+ ="https://example.com/pixel.png">
+END:VEVENT
+BEGIN:VEVENT
+UID:e2e-allday-1@example.com
+DTSTAMP:20260101T000000Z
+DTSTART;VALUE=DATE:{{TODAY}}
+DTEND;VALUE=DATE:{{TOMORROW}}
+SUMMARY:Sample public holiday
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,47 @@
+/* Settings > Tools & connections board and the grouped Settings layout.
+   Theme variables only, so every theme (light, dark, matrix) keeps contrast. */
+
+.vs-settings-index {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; flex-wrap: wrap; gap: 4px 14px;
+  padding: 8px 0; margin-bottom: 12px;
+  background: var(--bg); color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+.vs-settings-index a { color: var(--accent); text-decoration: none; font-size: 13px; min-height: 28px; display: inline-flex; align-items: center; }
+.vs-settings-index a:hover, .vs-settings-index a:focus-visible { text-decoration: underline; }
+
+.vs-settings-group { scroll-margin-top: 52px; margin-bottom: 28px; }
+.vs-settings-group-title {
+  font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-dim); margin: 0 0 10px; padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.vs-settings-group > section { scroll-margin-top: 52px; }
+
+.vs-tools-board { margin-bottom: 18px; }
+.vs-tools-board-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.vs-tools-board-head > div { flex: 1; min-width: 220px; }
+.vs-tools-board-head h3 { font-size: 15px; margin: 0 0 4px; }
+.vs-tools-board-head .vs-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.vs-tool-group h4 { font-size: 13px; margin: 12px 0 6px; color: var(--text-dim); }
+.vs-tool-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: start; }
+.vs-tool-tile {
+  border: 1px solid var(--border); border-radius: 6px; padding: 10px;
+  background: var(--bg-elevated, var(--bg)); color: var(--text);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 132px;
+}
+.vs-tool-tile-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.vs-tool-tile-head .vs-connection-status { margin-top: 0; }
+.vs-tool-blurb { margin: 0; font-size: 12px; color: var(--text-dim); }
+.vs-tool-facts { margin: 0; font-size: 12px; color: var(--text-faint, var(--text-dim)); overflow-wrap: anywhere; }
+.vs-tool-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.vs-tool-actions .vs-btn { font-size: 12px; padding: 4px 10px; }
+.vs-tool-help { border-top: 1px dashed var(--border); margin-top: 6px; padding-top: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.vs-tool-help p { margin: 0; }
+.vs-tool-help-dim { font-size: 12px; color: var(--text-dim); margin: 0; }
+.vs-tool-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+.vs-flash-target { outline: 2px solid var(--accent); outline-offset: 3px; transition: outline-color 0.4s; }
+@media (prefers-reduced-motion: reduce) { .vs-flash-target { transition: none; } }

@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/work/demo","message":{"role":"user","content":"Review the error handling in the upload route"},"timestamp":"2026-10-06T18:00:00Z"}
+{"type":"assistant","timestamp":"2026-10-06T18:20:00Z","message":{"role":"assistant","content":"Done."}}

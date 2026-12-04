@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/work/demo","message":{"role":"user","content":"Add pagination to the users endpoint"},"timestamp":"2026-10-05T09:30:00Z"}
+{"type":"assistant","timestamp":"2026-10-05T10:00:00Z","message":{"role":"assistant","content":"Done."}}

@@ -1,0 +1,97 @@
+/**
+ * web/src/components/PaneGrid.tsx — the split-pane workspace. Panes are laid out
+ * in a 1 / 2 / 4 grid; each pane hosts its own live session (transcript +
+ * composer). Clicking a pane makes it active (sidebar actions target it).
+ *
+ * Wave 4 (#7): a "Deck" button in the pane header opens the session's
+ * artifacts, runs and "Save to vault" beside the transcript.
+ *
+ * Overhaul G: the pane header names the tab it shows ("tab N"); the tab strip
+ * (TabStrip.tsx) above the grid lists every open chat.
+ */
+import { useState } from "react";
+import { useStore, type Pane } from "../store";
+import { Transcript } from "./Transcript";
+import { Composer } from "./Composer";
+import { DeckPanel } from "./DeckPanel";
+
+function ChatPane({ pane }: { pane: Pane }) {
+  const activePaneId = useStore((s) => s.activePaneId);
+  const setActivePane = useStore((s) => s.setActivePane);
+  const sessions = useStore((s) => s.sessions);
+  const endSession = useStore((s) => s.endSession);
+  const [deckOpen, setDeckOpen] = useState(false);
+  const title = pane.sessionId ? (sessions.find((s) => s.id === pane.sessionId)?.title ?? "Session") : "Empty pane";
+  const active = pane.id === activePaneId;
+  // Overhaul G: which tab of the strip this pane shows (1-based).
+  const tabIndex = useStore((s) => (pane.sessionId ? s.tabs.findIndex((t) => t.id === pane.sessionId) : -1));
+
+  return (
+    <section
+      data-testid="chat-pane"
+      data-pane-id={pane.id}
+      data-active={active}
+      className="vs-pane"
+      onMouseDownCapture={() => setActivePane(pane.id)}
+    >
+      <header className="vs-pane-head">
+        <span className="vs-pane-title">{title}</span>
+        {tabIndex >= 0 && (
+          <span className="vs-chip vs-pane-tab-chip" data-testid="pane-tab-chip" title="The tab this pane shows">
+            tab {tabIndex + 1}
+          </span>
+        )}
+        {active && <span className="vs-chip">active</span>}
+        {pane.sessionId && (
+          <button
+            type="button"
+            className="vs-btn-ghost vs-btn"
+            data-testid="deck-toggle"
+            aria-pressed={deckOpen}
+            title="Artifacts, runs and Save to vault"
+            onClick={() => setDeckOpen(!deckOpen)}
+          >
+            Deck
+          </button>
+        )}
+        {pane.sessionId && (
+          <button
+            type="button"
+            className="vs-btn-ghost vs-btn"
+            data-testid="end-session-button"
+            title="End this session"
+            onClick={() => void endSession(pane.sessionId!)}
+          >
+            End session
+          </button>
+        )}
+      </header>
+      {deckOpen && pane.sessionId ? (
+        <div className="vs-pane-body-split">
+          <Transcript sessionId={pane.sessionId} paneId={pane.id} />
+          <DeckPanel key={pane.sessionId} sessionId={pane.sessionId} onClose={() => setDeckOpen(false)} />
+        </div>
+      ) : (
+        <Transcript sessionId={pane.sessionId} paneId={pane.id} />
+      )}
+      <Composer pane={pane} />
+    </section>
+  );
+}
+
+export function PaneGrid() {
+  const panes = useStore((s) => s.panes);
+  const layout = useStore((s) => s.layout);
+  // Inert behind the open phone drawer (a modal); see App.tsx / Sidebar.tsx.
+  const sidebarOpen = useStore((s) => s.sidebarOpen);
+  // ui-themes: the 1 / 2 / 4 grid is now driven by data-layout in styles.css
+  // (.vs-pane-grid), so a media query can stack panes on a phone; inline grid
+  // templates would out-rank the media query.
+  return (
+    <div data-testid="pane-grid" data-layout={layout} className="vs-pane-grid" inert={sidebarOpen}>
+      {panes.map((p) => (
+        <ChatPane key={p.id} pane={p} />
+      ))}
+    </div>
+  );
+}

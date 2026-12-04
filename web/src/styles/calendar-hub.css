@@ -1,0 +1,71 @@
+/* Calendar Hub: the two-column layout, layer dots and the agenda rows.
+   Theme variables throughout, except one fixed colour for the People dot
+   (no theme variable is free for it); the dots also carry text labels. */
+.vs-hub-grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vs-hub-side, .vs-hub-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 900px) {
+  .vs-hub-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.vs-hub-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--text-dim); }
+.vs-hub-dot-work { background: var(--accent); }
+.vs-hub-dot-personal { background: var(--ok); }
+.vs-hub-dot-people { background: #c678dd; }
+.vs-hub-dot-tasks { background: var(--warn); }
+.vs-hub-dot-site { background: var(--danger); }
+
+.vs-hub-layer-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.vs-hub-layer { cursor: pointer; min-height: 28px; }
+.vs-hub-layer[aria-pressed="false"] { opacity: 0.55; text-decoration: line-through; }
+.vs-hub-layer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.vs-hub-source-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.vs-hub-source { border-top: 1px solid var(--border); padding-top: 8px; min-width: 0; overflow-wrap: anywhere; }
+.vs-hub-source:first-child { border-top: none; padding-top: 0; }
+.vs-hub-source p { margin: 2px 0; }
+.vs-hub-source-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vs-hub-warnings { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+.vs-hub-chooser { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.vs-hub-setup { margin-top: 10px; }
+.vs-hub-setup h4 { margin: 0 0 6px; font-size: 14px; }
+.vs-hub-steps { margin: 0 0 8px; padding-left: 20px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.vs-hub-steps li { margin-bottom: 4px; }
+.vs-hub-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 13px; }
+.vs-hub-links a { color: var(--accent); }
+.vs-hub-form { display: flex; flex-direction: column; gap: 8px; }
+.vs-hub-form-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.vs-hub-form-row > .vs-field { flex: 1 1 8rem; }
+.vs-hub-pattern { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.vs-hub-pattern legend { font-size: 13px; color: var(--text-dim); padding: 0 4px; }
+.vs-hub-pattern .vs-seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.vs-hub-days { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+.vs-hub-day-pick { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
+
+.vs-hub-day { margin-top: 10px; }
+.vs-hub-day-head { margin: 0 0 4px; font-size: 13px; color: var(--text-dim); }
+.vs-hub-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vs-hub-event {
+  width: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-align: left;
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-inset); color: var(--text); font: inherit; cursor: pointer; min-width: 0;
+}
+.vs-hub-event[aria-pressed="true"] { border-color: var(--accent); }
+.vs-hub-event:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vs-hub-time { min-width: 4.5em; color: var(--text-dim); font-size: 12px; }
+.vs-hub-title { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.vs-hub-canceled { text-decoration: line-through; color: var(--text-dim); }
+.vs-hub-badge-high { border-color: var(--danger); color: var(--danger); }
+.vs-hub-badge-low { color: var(--text-faint); }
+.vs-hub-reminder-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+
+.vs-hub-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.vs-hub-detail-head h3 { margin: 0; overflow-wrap: anywhere; }
+.vs-hub-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0; font-size: 13px; }
+.vs-hub-fields dt { color: var(--text-dim); }
+.vs-hub-fields dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Drafts: the agenda row's Draft link sits beside the row button; the draft view wraps long lines. */
+.vs-hub-events > li:has(> .vs-hub-draft-link) { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vs-hub-draft-link { flex: 0 0 auto; }
+.vs-hub-draft-view { overflow-wrap: anywhere; min-width: 0; margin: 8px 0; }

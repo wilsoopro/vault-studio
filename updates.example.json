@@ -1,0 +1,4 @@
+{
+  "_comment": "Copy to updates.json and set manifestUrl to an https URL you control. That URL returns {\"version\":\"0.2.0\",\"downloadUrl\":\"https://.../vault-studio-0.2.0.zip\",\"notes\":\"What changed\"}. Studio only shows the link; it never downloads or installs.",
+  "manifestUrl": "https://example.com/vault-studio/latest.json"
+}

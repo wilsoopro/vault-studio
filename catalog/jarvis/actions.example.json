@@ -1,0 +1,20 @@
+{
+  "comment": "JARVIS intent map (same schema as the desktop agent's actions.json). Matched longest-phrase-first, case-insensitive; text after the phrase becomes {args}. Copy to <home>/jarvis/actions.json (or import yours from Settings > JARVIS). \"confirm\": true = JARVIS reads the action back and waits for confirm / cancel (25 s).",
+  "intents": [
+    { "name": "time", "phrases": ["what time is it", "what's the time", "time", "date", "what day is it"], "type": "builtin", "builtin": "time" },
+    { "name": "status", "phrases": ["status", "system status", "are you online", "jarvis status"], "type": "builtin", "builtin": "status" },
+    { "name": "open-home", "phrases": ["open home", "go home", "open dashboard"], "type": "builtin", "builtin": "open_view", "view": "home", "say_ok": "Opening Home." },
+    { "name": "open-chat", "phrases": ["open chat", "start a chat"], "type": "builtin", "builtin": "open_view", "view": "chat", "say_ok": "Opening Chat." },
+    { "name": "open-brief", "phrases": ["open brief", "open morning brief", "show morning brief"], "type": "builtin", "builtin": "open_view", "view": "brief", "say_ok": "Opening the Morning brief." },
+    { "name": "open-command-centre", "phrases": ["open command centre", "open command center", "command centre"], "type": "builtin", "builtin": "open_view", "view": "command-centre", "say_ok": "Opening the Command Centre." },
+    { "name": "open-pipeline", "phrases": ["open pipeline", "show pipeline"], "type": "builtin", "builtin": "open_view", "view": "pipeline", "say_ok": "Opening the Pipeline." },
+    { "name": "open-files", "phrases": ["open files", "show my files"], "type": "builtin", "builtin": "open_view", "view": "files", "say_ok": "Opening Files." },
+    { "name": "pipeline-status", "phrases": ["pipeline status", "how are the builds", "build status"], "type": "http", "method": "GET", "path": "/api/pipeline" },
+    { "name": "brief-status", "phrases": ["brief status", "is my brief ready", "agenda"], "type": "http", "method": "GET", "path": "/api/brief" },
+    { "name": "list-commands", "phrases": ["list my commands", "saved commands"], "type": "http", "method": "GET", "path": "/api/commands" },
+    { "name": "web-search", "phrases": ["search the web for", "search for", "look up"], "type": "open_url", "url": "https://duckduckgo.com/?q={args}", "requires_args": true, "match_mode": "prefix_only", "say_ok": "Searching the web." },
+    { "name": "open-notepad", "phrases": ["open notepad", "launch notepad"], "type": "launch", "command": ["notepad"], "say_ok": "Opening Notepad." },
+    { "name": "plan", "phrases": ["these are my actions", "here are my actions", "do these", "run these"], "type": "builtin", "builtin": "plan", "requires_args": true },
+    { "name": "help", "phrases": ["help", "what can you do", "commands"], "type": "builtin", "builtin": "help" }
+  ]
+}

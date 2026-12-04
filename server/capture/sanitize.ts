@@ -1,0 +1,268 @@
+/**
+ * server/capture/sanitize.ts — the server's OWN privacy pass over every
+ * captured event (wave 3, #10a; tightened in review M3).
+ *
+ * The browser sensor already reduces a URL to a route pattern, but the server
+ * never trusts that: a hand-written client, an older sensor or a bug in the
+ * page could send anything. So on arrival every event is rebuilt from an
+ * allow-list of fields, and:
+ *
+ * Route (sanitizeRoute):
+ *  - the query string and the fragment are dropped (search terms never land);
+ *  - percent-encoding is decoded first, so an encoded "@" or digit is caught;
+ *  - a segment with an "@" becomes {email}; a segment with ANY digit, a
+ *    UUID, or one longer than 40 characters becomes {id} (numbers are never
+ *    kept, even when that over-strips a "v2");
+ *  - review M3, NO NAMES OR SLUGS:
+ *     - after a profile prefix (in, u, user, users, profile, people, …) or
+ *       an "@handle" segment, the rest of the path is dropped and one {slug}
+ *       stands for it ("/in/jane-doe/details" -> "/in/{slug}");
+ *     - on a code host (github.com, gitlab.com, …) the first two segments
+ *       are the owner and the repository: both become {slug};
+ *     - any other segment is kept ONLY when it is a word from a short
+ *       generic allowlist of app vocabulary ("orders", "settings", …);
+ *       everything else (hyphenated words, mixed slugs, names) is {slug};
+ *  - at most 4 segments are kept, lower-cased.
+ *
+ * Site (siteKey): host[:port], lower-cased, "www." dropped, then reduced to
+ * the registrable domain when the subdomain could name a tenant or a person
+ * ("acme-corp.slack.com" -> "slack.com"). A generic subdomain ("app.",
+ * "docs.", "wiki.", …) is kept. The deny list is checked on the FULL host
+ * first, so "login.acme.example.com" is still denied.
+ *
+ * Control: only an id from the fixed CONTROL_VOCABULARY (and [a-z-]{1,24})
+ * is kept; anything a page made up is dropped to null.
+ *
+ * Unknown fields (page text, user names, anything) are dropped by
+ * construction, because the stored event is built field by field.
+ */
+import { CaptureActionSchema, type CaptureEvent } from "../../shared/types.js";
+import { TWO_LABEL_SUFFIXES, sharedPlatformOf } from "../public-suffixes.js";
+
+/**
+ * Host substrings whose events are dropped on arrival, whatever the sensor
+ * did. Same idea as the sensor's own list (banking, payments, password
+ * managers, government and health sites, sign-in pages). The user adds more
+ * in capture.denyHosts.
+ */
+export const BUILT_IN_DENY_HOSTS: readonly string[] = [
+  "bank",
+  "paypal",
+  "stripe.com",
+  "wise.com",
+  "lastpass",
+  "1password",
+  "bitwarden",
+  "dashlane",
+  "keeper",
+  "accounts.google.com",
+  "login",
+  "signin",
+  "auth",
+  "sso",
+  "gov",
+  "health",
+  "medicare",
+];
+
+/** The longest dwell the server records (30 minutes); a longer value is clamped. */
+export const DWELL_CAP_MS = 30 * 60 * 1000;
+/** An event may be at most this far in the future (clock skew), else it is stale. */
+const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
+const MAX_SEGMENTS = 4;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Segments the sensor (or this function) already replaced; kept as they are so re-stripping is idempotent. */
+const PLACEHOLDERS: ReadonlySet<string> = new Set(["{id}", "{email}", "{x}", "{slug}"]);
+
+/** Path words after which the rest of the path names a person or an account. */
+const PROFILE_PREFIXES: ReadonlySet<string> = new Set(["in", "u", "user", "users", "profile", "profiles", "people", "person", "member", "members", "author", "authors", "employee", "employees", "staff"]);
+
+/** Hosts whose first two path segments are an owner and a repository name. */
+const CODE_HOSTS: ReadonlySet<string> = new Set(["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "gitea.com", "sr.ht"]);
+
+/**
+ * The only path words kept as they are: generic app vocabulary that names a
+ * KIND of page, never a person, team or project. Kept short on purpose; a
+ * missing word costs only a less specific pattern ({slug}).
+ */
+const GENERIC_SEGMENTS: ReadonlySet<string> = new Set(
+  (
+    "about account accounts activity add admin alerts all analytics api app apps approvals archive assets audit backlog billing blog board boards " +
+    "bookings browse build builds calendar campaigns cart catalog categories changelog changes channels chat checkout clients comments commits " +
+    "compare config contacts content create customers dashboard dashboards data debug delete deployments details discover docs documents download " +
+    "drafts drive edit editor events explore export feed feedback files filter folders form forms guide guides help history home import inbox " +
+    "insights install integrations inventory invoices issues items jobs kanban labels library list lists logs mail manage media members " +
+    "merge messages metrics milestones more new news notes notifications open orders overview page pages payments people pipelines plan " +
+    "planning plans policies posts preferences preview pricing print products projects pull pulls queue queues read recent reconcile records " +
+    "release releases reply reports report requests results returns review reviews roadmap roster rules run runs schedule search security send " +
+    "settings setup share sheet sheets shifts shipments shop sprint sprints start stats status store summary support table tables tasks team " +
+    "teams templates tickets timeline tools trash tree upload usage view views weekly daily monthly wiki widgets workflows"
+  ).split(" "),
+);
+
+/** Subdomain labels that name a part of a product, not a tenant. Kept in the site key. */
+const GENERIC_SUBDOMAINS: ReadonlySet<string> = new Set(
+  "app apps api docs doc wiki mail webmail admin portal dashboard console my account help support status blog news shop store cdn static dev staging beta test m mobile web cloud studio reports calendar drive meet chat jira confluence intranet".split(" "),
+);
+
+/**
+ * Platforms where every subdomain is a customer or a person, and two-label
+ * public suffixes: the shared list in server/public-suffixes.ts (review 2,
+ * MINOR 2), also used by the userscripts guard.
+ */
+
+/**
+ * The fixed vocabulary of control ids the server keeps (review M3). A page
+ * can put any text in data-vs-control; only these generic action names
+ * survive, everything else is stored as null.
+ */
+export const CONTROL_VOCABULARY: ReadonlySet<string> = new Set(
+  (
+    "submit form download upload export export-csv import save cancel delete edit new create add remove search filter sort refresh reload open close " +
+    "next prev previous back copy print share assign approve reject send reply apply reset confirm select expand collapse more menu nav-tab tab " +
+    "login logout run start stop retry undo redo archive move rename"
+  ).split(" "),
+);
+
+/** True when `id` is a control id the server keeps. */
+export function isAllowedControl(id: unknown): id is string {
+  return typeof id === "string" && /^[a-z-]{1,24}$/.test(id) && CONTROL_VOCABULARY.has(id);
+}
+
+/**
+ * Reduce any path or URL to the stored route pattern ("/a/{id}/b"). `site`
+ * (a site key) turns on the code-host rule. Never throws.
+ */
+export function sanitizeRoute(raw: string, site?: string): string {
+  let p = String(raw ?? "");
+  // A full URL: keep only its path. (URL parsing also normalises dot segments.)
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(p)) {
+    try {
+      p = new URL(p).pathname;
+    } catch {
+      p = "/";
+    }
+  }
+  // Drop the query string and the fragment: search terms are never stored.
+  p = p.split(/[?#]/)[0] ?? "";
+  const codeHost = site !== undefined && CODE_HOSTS.has(site.replace(/:\d+$/, ""));
+  const raws = p.split("/").filter((s) => s.length > 0).slice(0, MAX_SEGMENTS);
+  const out: string[] = [];
+  for (let i = 0; i < raws.length; i++) {
+    const seg = raws[i]!;
+    // The sensor's own placeholders pass through unchanged (they carry no data).
+    if (PLACEHOLDERS.has(seg)) {
+      out.push(seg);
+      continue;
+    }
+    let s: string;
+    try {
+      s = decodeURIComponent(seg);
+    } catch {
+      // Malformed percent-encoding: never guess what it hides.
+      out.push("{x}");
+      continue;
+    }
+    if (s === "." || s === "..") {
+      out.push("{x}");
+      continue;
+    }
+    // "@handle": a person. It and everything after it become one {slug}.
+    if (s.startsWith("@")) {
+      out.push("{slug}");
+      break;
+    }
+    if (s.includes("@")) {
+      out.push("{email}");
+      continue;
+    }
+    if (UUID_RE.test(s) || /\d/.test(s) || s.length > 40) {
+      out.push("{id}");
+      continue;
+    }
+    s = s.toLowerCase();
+    // Owner and repository on a code host name people and projects.
+    if (codeHost && i < 2) {
+      out.push("{slug}");
+      continue;
+    }
+    // A profile prefix: what follows names a person, so it is dropped.
+    if (PROFILE_PREFIXES.has(s)) {
+      out.push(s);
+      if (i < raws.length - 1) out.push("{slug}");
+      break;
+    }
+    out.push(GENERIC_SEGMENTS.has(s) ? s : "{slug}");
+  }
+  return "/" + out.join("/");
+}
+
+/** A normalised host: host[:port], lower-cased, "www." dropped. Null for anything that is not a bare host. */
+export function sanitizeTool(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim().toLowerCase().replace(/^www\./, "");
+  if (t.length < 1 || t.length > 100) return null;
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(t)) return null;
+  return t;
+}
+
+/**
+ * The stored site key (review M3): the registrable domain when the subdomain
+ * could name a tenant or a person, else the host as it is. Expects a host
+ * already normalised by sanitizeTool.
+ */
+export function siteKey(tool: string): string {
+  const m = /^(.*?)(:\d{1,5})?$/.exec(tool)!;
+  const host = m[1]!;
+  const port = m[2] ?? "";
+  // localhost, a bare name or an IPv4 address: nothing to reduce.
+  if (!host.includes(".") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return tool;
+  const labels = host.split(".");
+  // A shared platform (any depth: "b.s3.amazonaws.com" -> "amazonaws.com").
+  const shared = sharedPlatformOf(host);
+  if (shared && shared !== host) return shared + port;
+  const suffixLen = labels.length >= 3 && TWO_LABEL_SUFFIXES.has(labels.slice(-2).join(".")) ? 2 : 1;
+  const regLen = Math.min(labels.length, suffixLen + 1);
+  const registrable = labels.slice(-regLen).join(".");
+  if (registrable === host) return tool;
+  const sub = labels.slice(0, labels.length - regLen);
+  return sub.every((l) => GENERIC_SUBDOMAINS.has(l)) ? tool : registrable + port;
+}
+
+/** True when the host contains any built-in or user-added deny substring. */
+export function isDeniedTool(tool: string, extra: readonly string[]): boolean {
+  const host = tool.toLowerCase();
+  return [...BUILT_IN_DENY_HOSTS, ...extra].some((s) => s.length > 0 && host.includes(s.toLowerCase()));
+}
+
+export interface SanitizeOptions {
+  now: number;
+  retentionDays: number;
+  denyHosts: readonly string[];
+}
+
+export type DropReason = "invalid" | "denied" | "stale";
+
+/** Rebuild one incoming event from the allow-listed fields, or say why it was dropped. */
+export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: CaptureEvent } | { drop: DropReason } {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { drop: "invalid" };
+  const r = raw as Record<string, unknown>;
+  const ts = typeof r["ts"] === "number" && Number.isFinite(r["ts"]) ? Math.round(r["ts"]) : NaN;
+  const host = sanitizeTool(r["tool"]);
+  const action = CaptureActionSchema.safeParse(r["action"]);
+  if (!Number.isFinite(ts) || !host || !action.success || typeof r["route"] !== "string") return { drop: "invalid" };
+  // Outside the retention window (or implausibly in the future): never stored.
+  if (ts < opts.now - opts.retentionDays * 86_400_000 || ts > opts.now + FUTURE_SLACK_MS) return { drop: "stale" };
+  // The deny list sees the FULL host, before any reduction.
+  if (isDeniedTool(host, opts.denyHosts)) return { drop: "denied" };
+  const tool = siteKey(host);
+  // Review M3: a control id survives only from the fixed vocabulary.
+  const control = isAllowedControl(r["control"]) ? r["control"] : null;
+  // Only a page_hide carries a dwell time.
+  const dwellRaw = r["dwellMs"];
+  const dwellMs =
+    action.data === "page_hide" && typeof dwellRaw === "number" && Number.isFinite(dwellRaw) && dwellRaw >= 0 ? Math.min(Math.round(dwellRaw), DWELL_CAP_MS) : null;
+  // A session id is the sensor's random "s_<base36>"; anything else is not trusted.
+  const session = typeof r["session"] === "string" && /^s_[a-z0-9]{1,24}$/.test(r["session"]) ? r["session"] : "s_unknown";
+  return { event: { ts, tool, route: sanitizeRoute(r["route"], tool), action: action.data, control, dwellMs, session } };
+}

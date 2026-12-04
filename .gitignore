@@ -1,0 +1,20 @@
+node_modules
+dist/
+*.log
+.DS_Store
+coverage/
+# Local user state must never be committed; it lives in $VAULT_STUDIO_HOME.
+.vault-studio/
+# A local .npmrc may point at an internal registry mirror (account id + auth
+# token); it is machine-local setup and must never be committed to an OSS repo.
+.npmrc
+*.tmp
+.vitest/
+# Playwright / vitest run artifacts are regenerated locally and never committed.
+test-results/
+playwright-report/
+# Environment files may carry local secrets; never commit them.
+.env
+.env.*
+
+.desktop-data/

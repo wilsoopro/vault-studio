@@ -1,0 +1,310 @@
+{
+  "asOf": "2026-10-03",
+  "source": "AWS Bedrock public pricing",
+  "modelPrices": {
+    "us.amazon.nova-2-lite-v1:0": {
+      "inputPerMTok": 0.33,
+      "outputPerMTok": 2.75
+    },
+    "amazon.nova-2-sonic-v1:0": {
+      "inputPerMTok": 0.33,
+      "outputPerMTok": 2.75
+    },
+    "amazon.nova-lite-v1:0": {
+      "inputPerMTok": 0.06,
+      "outputPerMTok": 0.24
+    },
+    "amazon.nova-micro-v1:0": {
+      "inputPerMTok": 0.035,
+      "outputPerMTok": 0.14
+    },
+    "amazon.nova-pro-v1:0": {
+      "inputPerMTok": 0.8,
+      "outputPerMTok": 3.2
+    },
+    "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
+      "inputPerMTok": 1.1,
+      "outputPerMTok": 5.5
+    },
+    "deepseek.v3.2": {
+      "inputPerMTok": 0.62,
+      "outputPerMTok": 1.85
+    },
+    "us.deepseek.r1-v1:0": {
+      "inputPerMTok": 1.35,
+      "outputPerMTok": 5.4
+    },
+    "google.gemma-3-12b-it": {
+      "inputPerMTok": 0.09,
+      "outputPerMTok": 0.29
+    },
+    "google.gemma-3-27b-it": {
+      "inputPerMTok": 0.23,
+      "outputPerMTok": 0.38
+    },
+    "google.gemma-3-4b-it": {
+      "inputPerMTok": 0.04,
+      "outputPerMTok": 0.08
+    },
+    "meta.llama3-70b-instruct-v1:0": {
+      "inputPerMTok": 2.65,
+      "outputPerMTok": 3.5
+    },
+    "meta.llama3-8b-instruct-v1:0": {
+      "inputPerMTok": 0.3,
+      "outputPerMTok": 0.6
+    },
+    "us.meta.llama3-1-70b-instruct-v1:0": {
+      "inputPerMTok": 0.72,
+      "outputPerMTok": 0.72
+    },
+    "us.meta.llama3-1-8b-instruct-v1:0": {
+      "inputPerMTok": 0.22,
+      "outputPerMTok": 0.22
+    },
+    "us.meta.llama3-3-70b-instruct-v1:0": {
+      "inputPerMTok": 0.72,
+      "outputPerMTok": 0.72
+    },
+    "us.meta.llama4-maverick-17b-instruct-v1:0": {
+      "inputPerMTok": 0.24,
+      "outputPerMTok": 0.97
+    },
+    "us.meta.llama4-scout-17b-instruct-v1:0": {
+      "inputPerMTok": 0.17,
+      "outputPerMTok": 0.66
+    },
+    "minimax.minimax-m2": {
+      "inputPerMTok": 0.3,
+      "outputPerMTok": 1.2
+    },
+    "minimax.minimax-m2.1": {
+      "inputPerMTok": 0.3,
+      "outputPerMTok": 1.2
+    },
+    "minimax.minimax-m2.5": {
+      "inputPerMTok": 0.3,
+      "outputPerMTok": 1.2
+    },
+    "mistral.devstral-2-123b": {
+      "inputPerMTok": 0.4,
+      "outputPerMTok": 2
+    },
+    "mistral.magistral-small-2509": {
+      "inputPerMTok": 0.5,
+      "outputPerMTok": 1.5
+    },
+    "mistral.ministral-3-14b-instruct": {
+      "inputPerMTok": 0.2,
+      "outputPerMTok": 0.2
+    },
+    "mistral.ministral-3-8b-instruct": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.15
+    },
+    "mistral.ministral-3-3b-instruct": {
+      "inputPerMTok": 0.1,
+      "outputPerMTok": 0.1
+    },
+    "mistral.mistral-7b-instruct-v0:2": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.2
+    },
+    "mistral.mistral-large-2402-v1:0": {
+      "inputPerMTok": 4,
+      "outputPerMTok": 12
+    },
+    "mistral.mistral-large-3-675b-instruct": {
+      "inputPerMTok": 0.5,
+      "outputPerMTok": 1.5
+    },
+    "mistral.mistral-small-2402-v1:0": {
+      "inputPerMTok": 1,
+      "outputPerMTok": 3
+    },
+    "mistral.mixtral-8x7b-instruct-v0:1": {
+      "inputPerMTok": 0.45,
+      "outputPerMTok": 0.7
+    },
+    "us.mistral.pixtral-large-2502-v1:0": {
+      "inputPerMTok": 2,
+      "outputPerMTok": 6
+    },
+    "mistral.voxtral-mini-3b-2507": {
+      "inputPerMTok": 0.04,
+      "outputPerMTok": 0.04
+    },
+    "mistral.voxtral-small-24b-2507": {
+      "inputPerMTok": 0.1,
+      "outputPerMTok": 0.3
+    },
+    "moonshot.kimi-k2-thinking": {
+      "inputPerMTok": 0.6,
+      "outputPerMTok": 2.5
+    },
+    "moonshotai.kimi-k2.5": {
+      "inputPerMTok": 0.6,
+      "outputPerMTok": 3
+    },
+    "us.moonshotai.kimi-k3": {
+      "inputPerMTok": 3.3,
+      "outputPerMTok": 16.5
+    },
+    "nvidia.nemotron-nano-3-30b": {
+      "inputPerMTok": 0.06,
+      "outputPerMTok": 0.24
+    },
+    "nvidia.nemotron-super-3-120b": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.65
+    },
+    "nvidia.nemotron-nano-12b-v2": {
+      "inputPerMTok": 0.2,
+      "outputPerMTok": 0.6
+    },
+    "nvidia.nemotron-nano-9b-v2": {
+      "inputPerMTok": 0.06,
+      "outputPerMTok": 0.23
+    },
+    "openai.gpt-oss-safeguard-120b": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.6
+    },
+    "openai.gpt-oss-safeguard-20b": {
+      "inputPerMTok": 0.07,
+      "outputPerMTok": 0.2
+    },
+    "openai.gpt-oss-120b-1:0": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.6
+    },
+    "openai.gpt-oss-20b-1:0": {
+      "inputPerMTok": 0.07,
+      "outputPerMTok": 0.3
+    },
+    "qwen.qwen3-32b-v1:0": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.6
+    },
+    "qwen.qwen3-coder-next": {
+      "inputPerMTok": 0.5,
+      "outputPerMTok": 1.2
+    },
+    "qwen.qwen3-next-80b-a3b": {
+      "inputPerMTok": 0.14,
+      "outputPerMTok": 1.2
+    },
+    "qwen.qwen3-vl-235b-a22b": {
+      "inputPerMTok": 0.53,
+      "outputPerMTok": 2.66
+    },
+    "qwen.qwen3-coder-30b-a3b-v1:0": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.6
+    },
+    "writer.palmyra-vision-7b": {
+      "inputPerMTok": 0.15,
+      "outputPerMTok": 0.6
+    },
+    "us.xai.grok-4.6": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 6.6
+    },
+    "us.xai.grok-4.7": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 6.6
+    },
+    "zai.glm-4.7": {
+      "inputPerMTok": 0.6,
+      "outputPerMTok": 2.2
+    },
+    "zai.glm-4.7-flash": {
+      "inputPerMTok": 0.07,
+      "outputPerMTok": 0.4
+    },
+    "zai.glm-5": {
+      "inputPerMTok": 1,
+      "outputPerMTok": 3.2
+    },
+    "us.openai.gpt-6-astra": {
+      "inputPerMTok": 11,
+      "outputPerMTok": 55
+    },
+    "us.openai.gpt-6-sol": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 11
+    },
+    "us.openai.gpt-6-luna": {
+      "inputPerMTok": 0.11,
+      "outputPerMTok": 0.55
+    },
+    "us.openai.gpt-5.6-sol": {
+      "inputPerMTok": 4.4,
+      "outputPerMTok": 22
+    },
+    "us.openai.gpt-5.6-terra": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 13.2
+    },
+    "us.openai.gpt-5.6-luna": {
+      "inputPerMTok": 0.22,
+      "outputPerMTok": 1.32
+    },
+    "us.openai.gpt-5.5": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 33
+    },
+    "us.openai.gpt-5.4": {
+      "inputPerMTok": 2.75,
+      "outputPerMTok": 16.5
+    },
+    "us.anthropic.claude-opus-5-5": {
+      "inputPerMTok": 4.4,
+      "outputPerMTok": 22
+    },
+    "us.anthropic.claude-opus-5": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 27.5
+    },
+    "us.anthropic.claude-opus-4-8": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 27.5
+    },
+    "us.anthropic.claude-opus-4-7": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 27.5
+    },
+    "us.anthropic.claude-opus-4-6-v1": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 27.5
+    },
+    "us.anthropic.claude-opus-4-5-20251101-v1:0": {
+      "inputPerMTok": 5.5,
+      "outputPerMTok": 27.5
+    },
+    "us.anthropic.claude-sonnet-5-5": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 11
+    },
+    "us.anthropic.claude-sonnet-5": {
+      "inputPerMTok": 2.2,
+      "outputPerMTok": 11
+    },
+    "us.anthropic.claude-sonnet-4-6": {
+      "inputPerMTok": 3.3,
+      "outputPerMTok": 16.5
+    },
+    "us.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+      "inputPerMTok": 3.3,
+      "outputPerMTok": 16.5
+    },
+    "us.anthropic.claude-fable-5-1": {
+      "inputPerMTok": 11,
+      "outputPerMTok": 55
+    },
+    "us.anthropic.claude-fable-5": {
+      "inputPerMTok": 11,
+      "outputPerMTok": 55
+    }
+  }
+}

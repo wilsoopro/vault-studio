@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "entries": [
+    {
+      "id": "git-safety",
+      "kind": "steering",
+      "title": "Git safety",
+      "description": "Commit deliberately, never push or rewrite history without being asked, prefer reversible operations.",
+      "path": "steering/git-safety.md",
+      "sha256": "f36ca078bda64296ec64f2fa4ce2cbfeb52a87aed0ef8fc270a08ef2f6db1763"
+    },
+    {
+      "id": "secure-coding",
+      "kind": "steering",
+      "title": "Secure coding",
+      "description": "Treat outside input as untrusted, keep secrets out of code and logs, build commands and queries safely.",
+      "path": "steering/secure-coding.md",
+      "sha256": "3bffd932968edd1e20e727134a4f9af61907be27b29e1adabdf2ff678946e6e2"
+    },
+    {
+      "id": "verification-discipline",
+      "kind": "steering",
+      "title": "Verification discipline",
+      "description": "Define the check before the change, back every claim with evidence, grade the result independently.",
+      "path": "steering/verification-discipline.md",
+      "sha256": "bf0b7ffdef189be23d7050c9ef05b3ad4f489c5510415ecb021f2a4cea8bd6fe"
+    },
+    {
+      "id": "code-review",
+      "kind": "skill",
+      "title": "Code review",
+      "description": "Review a change for correctness, safety and clarity, citing exact lines and separating blockers from suggestions.",
+      "path": "skills/code-review/SKILL.md",
+      "sha256": "2a0ce05178eacc061c2f92c5936888c9cb4971cb6fd0121fef5d6038926ee24e"
+    },
+    {
+      "id": "write-tests",
+      "kind": "skill",
+      "title": "Write tests",
+      "description": "Add focused tests for a change: the normal path, the edges and the failure modes, then run them.",
+      "path": "skills/write-tests/SKILL.md",
+      "sha256": "dec05f10c37ff6ebe8b238e9db3ee4e7d8b963553640e2f51fedb8fc49727e5b"
+    }
+  ]
+}

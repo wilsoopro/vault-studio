@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"sess-fixture-2","model":"fixture-model","tools":[],"mcp_servers":[]}
+{"type":"result","subtype":"error_during_execution","is_error":true,"result":"API Error: 401 authentication_error","session_id":"sess-fixture-2","usage":{"input_tokens":0,"output_tokens":0},"permission_denials":[]}

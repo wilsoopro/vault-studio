@@ -1,0 +1,30 @@
+/* Phase B: destination navigation, modal cards and narrow-screen overflow guards. Theme tokens only. */
+.vs-nav-dests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.vs-nav .vs-nav-sub { margin: 1px 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--border); }
+.vs-nav-subitem { font-size: 12.5px; }
+.vs-nav-dest[data-active="true"] > .vs-nav-item { font-weight: 600; }
+.vs-nav-dest > .vs-nav-item[aria-current="true"] { color: var(--text); }
+.vs-nav-shell[data-collapsed="true"] .vs-nav .vs-nav-sub { margin-left: 0; padding-left: 0; border-left: 0; }
+.vs-nav-group { margin-top: 8px; }
+
+.vs-modal-card { max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-wrap: anywhere; }
+.vs-modal-card:focus { outline: none; }
+.vs-settings-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.vs-settings-page { box-sizing: border-box; overflow-x: hidden; }
+.vs-settings-page-inner { max-width: 900px; margin: 0 auto; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 768px) {
+  .vs-main, .vs-scroll { min-width: 0; }
+  .vs-modal-backdrop { align-items: stretch; }
+  .vs-modal-card { width: 100% !important; max-height: 100% !important; border-radius: 0; }
+  .vs-settings-page { padding: 12px !important; }
+  .vs-connection-tabs { gap: 4px; overflow-x: auto; flex-wrap: wrap; }
+  .vs-connection-heading { flex-direction: column; }
+  .vs-command-line { flex-wrap: wrap; }
+  .vs-command-line code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .vs-workflow-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vs-provider-list { grid-template-columns: 1fr !important; }
+  .vs-connections pre, .vs-connections code { overflow-wrap: anywhere; }
+  [data-testid="agent-editor"] > div { flex-direction: column; }
+  [data-testid="agent-editor"] > div > div { width: auto !important; }
+}
