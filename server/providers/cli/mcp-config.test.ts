@@ -8,7 +8,7 @@
  * outside the 0600 secrets store — and delete it when the run ends. The chat
  * provider passes only the servers whose tools the AGENT is allowed (i.e. the
  * tools runChat advertised), so the per-agent allow list holds for the CLI
- * too. Gemini / Codex / Kiro use their own MCP config for now: no file, no
+ * too. Antigravity / Codex / Kiro use their own MCP config for now: no file, no
  * flag. Driven against the fake claude, which captures the file mid-run.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
@@ -105,8 +105,8 @@ describe("claude build engine with MCP servers", () => {
     expect(cap.argv).toContain("--strict-mcp-config");
   });
 
-  it("gemini uses its own MCP config: no file and no flag", async () => {
-    const argv = JSON.parse((await build("gemini", servers)).okTxt) as string[];
+  it("antigravity uses its own MCP config: no file and no flag", async () => {
+    const argv = JSON.parse((await build("antigravity", servers)).okTxt) as string[];
     expect(argv).not.toContain("--mcp-config");
   });
 });

@@ -19,10 +19,11 @@ Full-app startup and uploads are explicit opt-ins, with the audit limits retaine
 
 ## Start here: connect, work, review
 
-Open **Connections** in the left navigation for Claude Code, Gemini CLI, Kiro CLI,
-AWS/Bedrock and reviewed context imports. Sign in with the official CLI on the
-same host and user as Studio, then enable it. No provider is configured on a fresh
-install; installation and saved settings never count as verified model access.
+Open **Connections** in the left navigation for Claude Code, Kiro CLI,
+Antigravity CLI, Codex CLI, AWS/Bedrock and reviewed context imports. Sign in
+with the official CLI on the same host and user as Studio, then enable it. No
+provider is configured on a fresh install; installation and saved settings never
+count as verified model access.
 
 - [Account and connection setup](docs/CONNECTIONS.md)
 - [Integration and security audit](docs/AUDIT-2026-10-12.md)
@@ -220,7 +221,7 @@ provider login or inference was verified in this audit.
 - A modern browser.
 - Optional: the `aws` CLI (only so `npm run doctor` can check a Bedrock
   identity; the server itself uses the AWS SDK) and any agent CLI you want
-  to use (Claude Code, Codex, Gemini, Kiro).
+  to use (Claude Code, Kiro CLI, Antigravity CLI, Codex CLI).
 
 ## Install
 
@@ -256,35 +257,39 @@ npm start
 
 ### Agent CLIs
 
-Each CLI runs with your own login, in your own terminal first. Then turn it on
-in **Settings → Agent CLIs** (one row per CLI: **Use for chat**, **Use for
-builds**, **Use my own agents & plugins**):
+Each CLI runs with your own sign-in. In **Settings → Agent CLIs**, each row
+shows **Not found**, **Installed, sign-in not checked**, **Sign-in needed** or
+**Signed in**, plus a one-line next step. **Sign in** opens the tool's own
+sign-in window on Windows, from loopback only. Studio never sees your password
+and checks again when its window gets focus. On other hosts, use the CLI's own
+commands in your terminal.
 
-- **Claude Code** — sign in with `claude` then `/login`. Phone Remote Control
+The default tool has a **Chat default** chip. On another installed tool that
+does not report **Sign-in needed**, **Make default** turns on **Use for chat**,
+runs the provider check, then saves it as the default on model `default` only
+if that check passes. It also creates the unrestricted `cli` agent if missing.
+**Use for builds** and **Use my own agents & plugins** remain separate options:
+
+- **Claude Code**: sign in with `claude` then `/login`. Phone Remote Control
   is not available on Bedrock.
-- **Codex CLI** — `codex login --device-auth`. Phone use needs the Codex
-  desktop app.
-- **Gemini CLI**: run `gemini`, then choose an API key, Vertex AI or (with a Code
-  Assist Standard/Enterprise licence) Google sign-in. Since 18 June 2026 Google
-  refuses Gemini CLI sign-in for personal accounts (free, AI Pro, AI Ultra); those
-  accounts use the Antigravity CLI below. Studio does not implement a Gemini
-  auth-status probe, so login remains unverified.
-  See [official authentication guidance](https://geminicli.com/docs/get-started/authentication/).
-- **Antigravity CLI** (`agy`, Google's successor to the Gemini CLI, added
-  2026-11-01) — install it from [antigravity.google/docs/cli](https://antigravity.google/docs/cli),
-  run `agy` once and sign in with the Google account that holds your Gemini
+- **Kiro CLI**: `kiro-cli login`; "use my own agents" picks an agent from
+  `~/.kiro/agents`.
+- **Antigravity CLI** (`agy`) replaced the Gemini CLI, which Studio no longer
+  supports as of 2026-12-05. Install it from
+  [antigravity.google/docs/cli](https://antigravity.google/docs/cli), run `agy`
+  once and sign in with the Google account that holds your Gemini
   subscription. Studio runs it headless (`agy -p … --output-format stream-json`)
   and probes the sign-in with the zero-turn `agy -p /quota`. A build runs under a
   private HOME where agy cannot see `~/.gemini`, so builds need **Use my own
   agents & plugins** on. Written from the
   [official headless documentation](https://antigravity.google/docs/cli/headless);
   not yet verified against a live sign-in.
-- **Kiro CLI** — `kiro-cli login`; "use my own agents" picks an agent from
-  `~/.kiro/agents`.
-- **Two accounts for one CLI** (2026-11-01) — Settings → Agent CLIs → the
-  CLI's row → Advanced → **Add a second account**: give it a label (`personal`),
-  press **Open sign-in window** (Studio makes `~/.<cli>-<label>` and opens the
-  CLI's own sign-in with `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME`
+- **Codex CLI**: `codex login --device-auth`. Phone use needs the Codex
+  desktop app.
+- **Two accounts for Claude Code or Codex CLI** (2026-11-01): Settings →
+  Agent CLIs → the CLI's row → Advanced → **Add a second account**: give it a
+  label (`personal`), press **Open sign-in window** (Studio makes `~/.<cli>-<label>` and opens the
+  CLI's own sign-in with `CLAUDE_CONFIG_DIR` / `CODEX_HOME`
   pointing at it), sign in, then **Check and add** (Studio probes that folder
   and adds the provider `<cli>-<label>` for the chat picker). The same works by
   hand through a `cli` provider entry's **Config folder** / **Program path**;
@@ -434,14 +439,16 @@ of the user running the server:
   `ANTHROPIC_API_KEY`.
 - **OpenAI-compatible** — your `baseURL` plus the key saved in Settings (a
   placeholder key is sent if blank). `OPENAI_API_KEY` is not read.
-- **Agent CLIs** (Claude Code, Codex, Gemini, Kiro) — found on your `PATH` (or
-  the binary path you set in Settings) and run with their own existing login;
-  the app never performs a login. Status is probed with `claude auth status`,
-  `codex login status` and `kiro-cli whoami` (this adapter has no Gemini status probe, so
-  it shows "unknown"). When a run uses a private HOME, each CLI is pointed back
-  at your own login dir: `CLAUDE_CONFIG_DIR` (default `~/.claude`), `CODEX_HOME`
-  (`~/.codex`), `GEMINI_CLI_HOME` (`$HOME`), `XDG_DATA_HOME` (`~/.local/share`)
-  for Kiro.
+- **Agent CLIs** (Claude Code, Kiro CLI, Antigravity CLI, Codex CLI): found on
+  your `PATH` (or the binary path you set in Settings) and run with their own
+  sign-in. Studio can open the tool's own sign-in window on Windows, from
+  loopback only; it never sees your password. Status is probed with
+  `claude auth status`, `kiro-cli whoami`, `agy -p /quota` and
+  `codex login status`. For a private HOME, the login pointers are
+  `CLAUDE_CONFIG_DIR` (default `~/.claude`), `CODEX_HOME` (`~/.codex`) and
+  `XDG_DATA_HOME` (`~/.local/share`) for Kiro. Antigravity has no config-folder
+  pointer; builds need **Use my own agents & plugins** to find its cached
+  sign-in under `~/.gemini`.
 
 To run Bedrock against your own account, set up AWS credentials, then open
 **Settings → Providers → bedrock**, fill in your region (and optionally a
@@ -454,13 +461,28 @@ walkthrough, the IAM actions required, and the environment-variable overrides
 ### First run
 
 On the first sign-in a **setup wizard** opens over the app and walks you
-through five screens, with no config.json edit: (1) the model provider
-(Bedrock, Anthropic or a local Ollama server), with **Test
-connection**; (2) cost: **Load bundled prices** and a monthly budget (warn or
-block); (3) the folders Studio may read and write, picked with the folder
-picker, plus an optional notes vault; (4) the agent CLIs you already use;
-(5) a summary and **Open chat**. Every step can be skipped, and **Finish
-later** closes it for this browser tab. Finishing writes
+through four steps, with no config.json edit:
+
+1. **Choose your AI**: cards for Claude Code, Kiro CLI, Antigravity CLI and
+   Codex CLI, in that order. Each shows a state chip and, when installed, a
+   **Sign in** button that opens the tool's own sign-in window on Windows,
+   from loopback only. Studio never sees your password and checks again when
+   you return. Under the cards, **Or use an API provider** offers AWS Bedrock,
+   Anthropic and Local Ollama, with **Test connection**.
+2. **Cost**: **Load bundled prices** and set a monthly budget (warn or block).
+3. **Folders**: pick the folders Studio may read and write, plus an optional
+   notes vault.
+4. **Done**: review the summary and press **Open chat**.
+
+For a picked CLI, **Save and continue** turns on **Use for chat**, runs the
+provider's install and sign-in check, and only if that check passes saves the
+CLI as the default provider with model `default`. It creates the unrestricted
+agent named `cli` if missing. There is no separate Agent CLIs step. A check
+that cannot confirm sign-in reports that limitation; it does not prove a model
+request will work.
+
+Every step can be skipped, and **Finish later** closes the wizard for this
+browser tab. Finishing writes
 `~/.vault-studio/setup.json`, so it does not open again; run it again from
 **Settings → Run setup again**. Until it is finished, `npm run doctor` prints
 `Setup: incomplete (run the wizard at <url>)`. The steps below are the same
@@ -579,8 +601,8 @@ Then browse to `http://127.0.0.1:5480/login?token=<token>` on your laptop.
   Studio's own approval engine**: in every mode, under YOLO, and even after
   "Approve for session". Automations auto-deny it. This is a name match: a
   sending tool with an unrecognised name is not caught, and tools an
-  **agent-CLI provider** (Claude Code, Gemini, Codex, Kiro) runs itself never
-  reach this engine — they follow that CLI's own permission mode.
+  **agent-CLI provider** (Claude Code, Kiro CLI, Antigravity CLI, Codex CLI)
+  runs itself never reach this engine. They follow that CLI's own permission mode.
 - The Morning brief's own *Send* is different: it never auto-runs in any mode,
   because only a human approving its card triggers the call. An approval must
   be exactly `approve`, `approve-session` or `deny` (anything else is a 400).

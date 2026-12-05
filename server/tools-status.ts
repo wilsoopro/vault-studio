@@ -162,6 +162,16 @@ export interface ChatProbeResult {
 
 export const CHAT_PROBE_PROMPT = "Reply with the single word OK.";
 
+/**
+ * How long "Test with one prompt" waits for a reply. An API answers in
+ * seconds. An agent CLI starts a whole program first and, on a busy machine,
+ * was measured at 46 s or more for a one-word reply (2026-12-04, Kiro CLI on
+ * Windows), so 45 s reported a working tool as failed.
+ */
+export function chatProbeTimeoutMs(type: string | undefined): number {
+  return type === "cli" ? 180_000 : 45_000;
+}
+
 /** One short prompt, no tools, capped in time and in reply length. */
 export async function chatProbe(provider: Provider, model: string, timeoutMs = 45_000): Promise<ChatProbeResult> {
   const started = Date.now();

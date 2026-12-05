@@ -30,7 +30,7 @@ test("Settings opens on Tools & connections with an index and honest status", as
   expect(calls.filter((c) => c === "GET /api/cli")).toHaveLength(1);
   expect(calls).not.toContain("POST /api/providers/test");
   expect(calls).not.toContain("POST /api/providers/test-chat");
-  for (const id of ["claude", "gemini", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp"]) {
+  for (const id of ["claude", "antigravity", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp"]) {
     await expect(page.getByTestId(`tool-tile-${id}`).locator(".vs-connection-status")).not.toHaveText("");
   }
   await expect(board.locator("input")).toHaveCount(0);
@@ -48,7 +48,7 @@ test("Settings opens on Tools & connections with an index and honest status", as
 test("Install and Sign in only show commands; the one-prompt test asks first", async ({ page, server }) => {
   await page.goto(appUrl(server, "intro=skip&view=settings"));
   await expect(page.getByTestId("tools-board-status")).toContainText("Checked at", { timeout: 20_000 });
-  const tiles = ["claude", "gemini", "kiro", "codex"];
+  const tiles = ["claude", "antigravity", "kiro", "codex"];
   let opened = false;
   for (const id of tiles) {
     const install = page.getByTestId(`tool-install-${id}`);

@@ -117,7 +117,7 @@ export function Composer({ pane }: { pane: Pane }) {
   // as a selected option below so the select never blanks to "Pick a model…".
   const modelInList = pane.model ? models.some((m) => m.id === pane.model) : false;
 
-  // An agent CLI (Gemini, Kiro, Claude, Codex) runs its own tools, so the server
+  // An agent CLI (Kiro, Claude, Antigravity, Codex) runs its own tools, so the server
   // refuses an agent that restricts tools. Switch to the unrestricted "cli"
   // agent when one exists, so a CLI chat works without a manual change.
   const isCliProvider = (p: string | undefined) => (p ? config?.providers[p]?.type === "cli" : false);

@@ -2,7 +2,7 @@
  * server/providers/cli/engine.ts — an agent CLI as a CI BUILD engine.
  *
  * The CLI runs headless INSIDE the build worktree in its edit mode (claude
- * acceptEdits, gemini auto_edit, codex workspace-write, kiro trusted
+ * acceptEdits, codex workspace-write, kiro trusted
  * fs_read+fs_write scoped by a per-run agent profile — fix round F1, C1) and
  * does its own planning + editing, under the build's private HOME (M3).
  * Everything that must be trustworthy stays with the runner (see
@@ -31,6 +31,7 @@ import { MAX_PROMPT_CHARS } from "./provider.js";
 import type { CliAdapter, CliEvent } from "./types.js";
 import { claudeMcpConfig, LONGEST_CLI_RUN_MS, mcpSecretValues, writeTempMcpConfig, type ResolvedMcpServer, type TempMcpConfig } from "./mcp.js";
 import { sensitivePaths, writeKiroAgent } from "./kiro-agent.js";
+import { kiroProfileFormat, prepareKiroWindowsHome, type KiroHomeLinks } from "./kiro-home.js";
 import { describePassthrough, pointerEnvOnly, preparePassthrough, verifyPrivateHome, type LinkedPassthrough } from "./passthrough.js";
 import type { CliPassthroughSettings } from "../../../shared/types.js";
 
@@ -72,7 +73,7 @@ export interface CliEngineOptions {
   passthrough?: () => CliPassthroughSettings | undefined;
   /**
    * W1-B: the opt-in "Use my own agents & plugins" (cliTools.<id>.useOwnConfig).
-   * Read per run. On (claude / gemini / codex): the CLI runs under the REAL
+   * Read per run. On (claude / antigravity / codex): the CLI runs under the REAL
    * HOME / XDG config dirs so its own plugins, MCP servers and extensions
    * load, and claude drops --strict-mcp-config; the build's safety flags
    * (acceptEdits + no git push / remote, auto_edit, workspace-write) and every
@@ -130,7 +131,7 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
       });
       if (!s.installed) return { ok: false, reason: `${adapter.label} is not installed (looked for "${s.binary}")`, remedy: adapter.installHint };
       if (s.auth === "login-needed") return { ok: false, reason: `${adapter.label} is not logged in`, remedy: adapter.loginHint };
-      // "unknown" (no auth probe, e.g. Gemini) is allowed: a logged-out run fails fast and says why.
+      // "unknown" (a CLI whose login check cannot tell) is allowed: a logged-out run fails fast and says why.
       return { ok: true, ...(s.auth === "unknown" ? { reason: "login state cannot be checked for this CLI" } : {}) };
     },
 
@@ -243,6 +244,8 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
       // and the user's credential stores denied outright. No private HOME =
       // no profile = refuse, rather than run with every file in reach.
       let agentName: string | undefined;
+      let store: KiroHomeLinks | undefined;
+      let rulesProfile = false;
       try {
         if (adapter.agentProfile) {
           if (!ctx.scratch) throw new Error(`${adapter.label} needs a private HOME for its confinement profile; refusing to run unconfined`);
@@ -251,22 +254,31 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
             const prefix = normaliseAllowedPrefix(p);
             return prefix === "" ? wt : path.join(wt, prefix);
           });
+          // Windows: kiro-cli's profile folders and sign-in store under the
+          // private HOME (./kiro-home.ts). Setup ran under this HOME first, so
+          // anything already sitting where the link belongs is refused.
+          store = prepareKiroWindowsHome(ctx.scratch.home, env());
+          const format = await kiroProfileFormat(s.binary, { baseEnv: env(), ...(opts.envPassthrough ? { envPassthrough: opts.envPassthrough } : {}) });
+          rulesProfile = format === "rules";
           const denied = [
             ...sensitivePaths(ctx.dataHome, env().HOME),
             // F2 (A): the wrapper's links and their real targets are for the wrapper process, never the model.
             ...(pass ? [...pass.links, ...pass.targets] : []),
+            ...store.links,
+            ...store.targets,
             path.join(wt, ".git"),
             path.join(wt, ".kiro"),
             path.join(wt, ".husky"),
             path.join(wt, ".gitattributes"),
             path.join(wt, ".gitmodules"),
           ];
-          const profile = writeKiroAgent(ctx.scratch.home, { mode: "build", read: [wt], write, denied });
+          const profile = writeKiroAgent(ctx.scratch.home, { mode: "build", read: [wt], write, denied }, format);
           agentName = profile.name;
           ctx.trace("engine", `${adapter.label} confined by agent profile ${profile.name}: writes only under ${ctx.project.allowedPaths.join(", ")} in the worktree, reads only the worktree`);
         }
       } catch (err) {
         pass?.dispose();
+        store?.dispose();
         throw err;
       }
 
@@ -317,7 +329,7 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
           ctx.trace("engine", `MCP servers passed to ${adapter.label}: ${mcp.map((m) => m.id).join(", ")}`);
         }
         exit = await spawnCli({
-          argv: [s.binary, ...adapter.argv({ prompt, mode: "build", ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}) })],
+          argv: [s.binary, ...adapter.argv({ prompt, mode: "build", ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}), ...(rulesProfile ? { rulesProfile: true } : {}) })],
           cwd: ctx.worktree,
           timeoutMs,
           signal: ctx.signal,
@@ -337,6 +349,8 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
         tmp?.dispose();
         // F2 (A): the wrapper links live exactly as long as the CLI process.
         pass?.dispose();
+        // Windows: so does the link to kiro's sign-in store.
+        store?.dispose();
       }
       flush();
 

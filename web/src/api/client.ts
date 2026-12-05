@@ -308,12 +308,12 @@ export interface ProviderInput {
   roleArn?: string;
   endpoint?: string;
   baseURL?: string;
-  /** type "cli": which agent CLI (claude | gemini | antigravity | codex | kiro). */
+  /** type "cli": which agent CLI (claude | antigravity | codex | kiro). */
   cli?: string;
   /**
    * type "cli" (two accounts for one CLI): run this entry with its own program
-   * and/or its own config folder (the CLI's CLAUDE_CONFIG_DIR / CODEX_HOME /
-   * GEMINI_CLI_HOME). Blank = the shared Agent CLIs settings.
+   * and/or its own config folder (CLAUDE_CONFIG_DIR / CODEX_HOME for Claude
+   * Code / Codex CLI). Blank = the shared Agent CLIs settings.
    */
   binaryPath?: string;
   configDir?: string;

@@ -18,17 +18,30 @@ access. Use only approved providers for internal/customer data. Never put passwo
 OAuth tokens, cookies or AWS keys in a prompt or source file.
 
 Open **Connections**. The flow is **choose account > sign in locally > attach
-context > review and run**. The page does not run login commands for you. Use the
-provider's own browser/terminal login. A saved toggle is configuration, not access.
+context > review and run**. Use the provider's own browser/terminal login.
+In **Configure agent CLIs** or **Settings → Agent CLIs**, **Sign in** on an installed
+tool opens its own sign-in window on Windows, from loopback only. Studio never
+sees your password and checks again when its window gets focus. A saved toggle
+is configuration, not access.
+
+The four rows are Claude Code, Kiro CLI, Antigravity CLI and Codex CLI. Each has
+a one-line next step and a status: **Not found**, **Installed, sign-in not
+checked**, **Sign-in needed** or **Signed in**. The default tool has a **Chat
+default** chip. **Make default** on another installed tool that does not report
+Sign-in needed turns on **Use for chat**, runs the provider's install and sign-in
+check, and only if it passes makes that provider the default on model `default`.
+It also creates the unrestricted `cli` agent if missing, just like the wizard.
+A check that cannot confirm sign-in reports that limitation; it does not prove
+a model request will work.
 
 **Settings > Tools & connections** shows every tool on one board: the agent
 CLIs, AWS Bedrock, the Anthropic API, OpenAI/local, MCP, Skills, Slacker and
 Userscripts. Opening Settings runs only local checks: each CLI's version and
 login command, the AWS CLI, and the profile **names** in your AWS config file.
 The credentials file is never opened. Press **Check all** to load model lists
-too. **Install** and **Sign in** only show the official command to copy. Run it
-in your own terminal on the Studio host, then press Check all. **Set up** opens
-the existing editor. **Test with one prompt** on a saved provider sends one
+too. On this board, **Install** and **Sign in** only show the official command
+to copy. Run it in your own terminal on the Studio host, then press Check all.
+**Set up** opens the existing editor. **Test with one prompt** on a saved provider sends one
 short real prompt after you confirm it. It may cost a little, and it counts in
 Usage and the monthly budget.
 
@@ -63,7 +76,7 @@ press **2. Check and add** (Studio probes that folder's sign-in and adds the
 provider `claude-personal`). If your second account uses a different install of
 Claude Code, put its full path in **Program path** first. On a host where Studio
 cannot open a window (Linux, WSL), step 1 shows the exact line to run instead.
-The same block appears on the Codex and Gemini CLI rows; Kiro and Antigravity
+The same block appears on the Codex CLI row; Kiro and Antigravity
 document no config-folder variable, so it does not.
 
 Decide the policy first. On a work computer, a personal account must never be
@@ -101,44 +114,18 @@ relays the password, token or account name. Removing the account is removing the
 provider entry under Providers; the folder (and the CLI's cached sign-in in it)
 stays yours to delete.
 
-The same fields work for Codex (`CODEX_HOME`) and the Gemini CLI (`GEMINI_CLI_HOME`).
+The same fields work for Codex (`CODEX_HOME`).
 Kiro and Antigravity document no config-folder variable, so a `configDir` on their
 entries is refused. Config reference: `docs/CONFIG.md`, "Provider config".
 
 Sources: [authentication](https://code.claude.com/docs/en/authentication),
 [Claude on Bedrock](https://code.claude.com/docs/en/amazon-bedrock).
 
-## Gemini CLI
-
-1. Follow Google's [installation guide](https://geminicli.com/docs/get-started/installation/).
-2. Run `gemini` and choose the authorised route:
-   - **Sign in with Google:** personal free, AI Pro and Ultra accounts are supported.
-     Organisation accounts and some other cases require a Cloud project.
-   - **Gemini API key:** create an authorised key through the official guide.
-     Studio scrubs inherited key variables; Gemini documents a CLI-owned
-     `.gemini/.env` file. Keep it private and outside reviewed workspace content.
-   - **Vertex AI:** needs an enabled project, location and an approved credential
-     method such as Application Default Credentials. Follow the official account
-     prerequisites rather than copying a service-account key into this project.
-3. Google states that headless mode can reuse cached authentication. If none is
-   cached, configure a supported key or Vertex route. Google sign-in is not
-   universally restricted to paid accounts.
-4. Enable the Gemini CLI for chat in Studio. This adapter has **no non-interactive
-   login-status probe**, so installed remains unverified. One non-sensitive real
-   request is needed to validate the adapter with your installed version.
-5. **Personal Google accounts (2026-11-01 note):** since 18 June 2026 the Gemini
-   CLI refuses Google sign-in for free, AI Pro and AI Ultra individual accounts
-   (`IneligibleTierError … migrate to the Antigravity suite`). Only Code Assist
-   Standard/Enterprise licences and API-key / Vertex routes still work here. A
-   subscription belongs on the Antigravity CLI below.
-
-Sources: [Google authentication guide](https://geminicli.com/docs/get-started/authentication/),
-[Gemini Code Assist consumer deprecation](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals).
-
 ## Antigravity CLI (Gemini subscription)
 
-Google's successor to the Gemini CLI; the program is `agy`. Added 2026-11-01 and
-written from the official headless documentation. Verified on this machine
+Antigravity replaced the Gemini CLI, which Studio no longer supports as of
+2026-12-05. The program is `agy`, added 2026-11-01 and written from the official
+headless documentation. Verified on this machine
 against agy 1.4.12 on 2026-11-01: sign-in probe succeeded and a headless
 "OK" prompt returned text.
 

@@ -672,7 +672,7 @@ export function McpSection() {
       </p>
       <p style={{ ...muted, fontSize: 12 }} data-testid="mcp-cli-note">
         Agent CLIs: Claude Code is given the enabled servers through a temporary config file (in chat only the agent's allowed
-        servers; in builds only servers offered to CI builds). Gemini CLI, Codex CLI and Kiro CLI use their own MCP configuration
+        servers; in builds only servers offered to CI builds). Antigravity CLI, Codex CLI and Kiro CLI use their own MCP configuration
         for now.
       </p>
       <h4 id={presetsId} style={{ fontSize: 14, marginBottom: 6 }}>Presets</h4>

@@ -62,7 +62,7 @@ import type { CliRunEvent, CliRunSummary, CliShellApproval, Config } from "../sh
 import type { ApprovalEngine } from "./approval/engine.js";
 import type { AuditFn } from "./approval/audit.js";
 import { agentCliEngine, argvRefusal, USER_RUN_GIT_ENV } from "./argv-gate.js";
-import { CLI_ADAPTERS } from "./providers/cli/adapters.js";
+import { CLI_ADAPTERS, RETIRED_AGENT_PROGRAMS } from "./providers/cli/adapters.js";
 import { scrubEnv } from "./builds/env.js";
 import { trackChild } from "./builds/children.js";
 import { programName } from "./commands-argv.js";
@@ -108,15 +108,18 @@ export interface AgentBudget {
 export function shellAgentEngine(command: string, cliTools: Readonly<Record<string, { binaryPath?: string } | undefined>> = {}): string | undefined {
   const text = command.replace(/\$\(\s*\)|\$\{\s*\}|`\s*`/g, "").replace(/['"\\]/g, "");
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = (n: string): boolean => {
+    const clean = n.replace(/['"\\]/g, "");
+    return Boolean(clean) && new RegExp(`(^|[^A-Za-z0-9_.-])${esc(clean)}($|[^A-Za-z0-9_-])`).test(text);
+  };
   for (const [id, a] of Object.entries(CLI_ADAPTERS)) {
     const names = [a.program];
     const bp = cliTools[id]?.binaryPath;
     if (bp) names.push(bp, path.basename(bp.replace(/\\/g, "/")));
-    for (const n of names) {
-      const clean = n.replace(/['"\\]/g, "");
-      if (clean && new RegExp(`(^|[^A-Za-z0-9_.-])${esc(clean)}($|[^A-Za-z0-9_-])`).test(text)) return a.engineId;
-    }
+    if (names.some(named)) return a.engineId;
   }
+  // A retired agent CLI that is still installed is metered like the rest.
+  for (const r of RETIRED_AGENT_PROGRAMS) if (named(r.program)) return r.engineId;
   return undefined;
 }
 

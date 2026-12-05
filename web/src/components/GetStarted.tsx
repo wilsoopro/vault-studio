@@ -1,15 +1,16 @@
 /**
  * web/src/components/GetStarted.tsx — the Home "Get started" checklist: the
- * five things a new user does once, each with one button and a tick that
- * reads live state (config, the Claude Code CLI row, chat sessions, builds).
- * 2026-11-01: the CLI step moved from Gemini to Claude Code. Google ended
- * Gemini CLI access for personal Google accounts on 18 June 2026, so that
- * step could only ever fail here.
+ * things a new user does once, each with one button and a tick that reads
+ * live state (config, the agent CLI row, chat sessions, builds).
+ * 2026-12-05: the CLI step follows the agent CLI the user chose in setup
+ * (the default provider when it is a CLI), else Claude Code. When chat
+ * already runs on a signed-in agent CLI and no AWS profile is set, the AWS
+ * step is left out: that user does not need an AWS account to chat.
  * Hidden when every step is done or the user dismisses it (this browser).
  */
 import { useEffect, useState } from "react";
 import type { CliStatus } from "@shared/types";
-import { api } from "../api/client";
+import { api, type PublicConfig } from "../api/client";
 import { useStore } from "../store";
 
 const DISMISS_KEY = "vs-get-started-dismissed";
@@ -21,6 +22,19 @@ interface Step {
   actions: { label: string; onClick: () => void }[];
 }
 
+/** The agent CLI the checklist is about: the chat default when that is a CLI, else Claude Code. */
+export function getStartedToolId(config: Pick<PublicConfig, "providers" | "defaultProvider">): string {
+  const current = config.providers[config.defaultProvider];
+  return current?.type === "cli" && current.cli ? current.cli : "claude";
+}
+
+/** True when the AWS step should be listed: chat is not on an agent CLI, or an AWS profile is already in play. */
+export function showAwsStep(config: Pick<PublicConfig, "providers" | "defaultProvider">): boolean {
+  const current = config.providers[config.defaultProvider];
+  if (current?.type !== "cli") return true;
+  return Object.values(config.providers).some((p) => p.type === "bedrock" && Boolean(p.profile));
+}
+
 export function GetStarted({ buildsCount }: { buildsCount: number }) {
   const config = useStore((s) => s.config);
   const sessions = useStore((s) => s.sessions);
@@ -28,7 +42,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
   const openProviderSetup = useStore((s) => s.openProviderSetup);
   const openBudgetSetup = useStore((s) => s.openBudgetSetup);
   const refreshConfig = useStore((s) => s.refreshConfig);
-  const [claude, setClaude] = useState<CliStatus | undefined>();
+  const [clis, setClis] = useState<CliStatus[] | undefined>();
   const [msg, setMsg] = useState<string | undefined>();
   const [dismissed, setDismissed] = useState(() => {
     try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
@@ -36,14 +50,18 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
 
   useEffect(() => {
     let live = true;
-    api.getClis().then((list) => { if (live) setClaude(list.find((c) => c.id === "claude")); }).catch(() => {});
+    api.getClis().then((list) => { if (live) setClis(list); }).catch(() => {});
     return () => { live = false; };
   }, []);
 
   if (!config || dismissed) return null;
 
   const bedrock = Object.values(config.providers).find((p) => p.type === "bedrock");
-  const steps: Step[] = [
+  const toolId = getStartedToolId(config);
+  const tool = clis?.find((c) => c.id === toolId);
+  const toolName = tool?.label ?? (toolId === "claude" ? "Claude Code" : "your AI tool");
+  const setTool = (next: CliStatus) => setClis((list) => (list ? list.map((c) => (c.id === next.id ? next : c)) : [next]));
+  const awsStep: Step[] = showAwsStep(config) ? [
     {
       id: "aws",
       label: "Connect your AWS account (Bedrock)",
@@ -56,21 +74,24 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
         },
       ],
     },
+  ] : [];
+  const steps: Step[] = [
+    ...awsStep,
     {
-      id: "claude",
-      label: "Turn on Claude Code for chat",
-      done: claude?.chatEnabled === true,
+      id: "cli",
+      label: `Turn on ${toolName} for chat`,
+      done: tool?.chatEnabled === true,
       // Still checking counts as installed; the server says so plainly if it is not.
       // Sign in is offered only when the CLI itself reports it needs one: an
-      // already signed-in Claude Code (e.g. through Bedrock) goes straight to the toggle.
-      actions: claude?.installed !== false
+      // already signed-in tool (e.g. Claude Code through Bedrock) goes straight to the toggle.
+      actions: tool?.installed !== false
         ? [
-            ...(claude?.auth === "login-needed"
-              ? [{ label: "Sign in", onClick: () => void api.cliLogin("claude").then(() => setMsg("A sign-in window opened. Finish signing in there, then come back and click Turn on for chat.")).catch((e: Error) => setMsg(e.message)) }]
+            ...(tool?.auth === "login-needed"
+              ? [{ label: "Sign in", onClick: () => void api.cliLogin(toolId).then(() => setMsg("A sign-in window opened. Finish signing in there, then come back and click Turn on for chat.")).catch((e: Error) => setMsg(e.message)) }]
               : []),
             {
               label: "Turn on for chat",
-              onClick: () => void api.saveCli("claude", { chatEnabled: true }).then((c) => { setClaude(c); void refreshConfig(); setMsg("Claude Code is in the chat provider list now. Pick it in the dropdown above the composer."); }).catch((e: Error) => setMsg(e.message)),
+              onClick: () => void api.saveCli(toolId, { chatEnabled: true }).then((c) => { setTool(c); void refreshConfig(); setMsg(`${c.label} is in the chat provider list now. Pick it in the dropdown above the composer.`); }).catch((e: Error) => setMsg(e.message)),
             },
           ]
         : [{ label: "How to install", onClick: openProviderSetup }],

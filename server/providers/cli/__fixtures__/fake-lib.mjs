@@ -1,6 +1,6 @@
 /**
  * server/providers/cli/__fixtures__/fake-lib.mjs — the shared body of the fake
- * agent CLIs (fake-claude / fake-gemini / fake-codex / fake-kiro). Each fake
+ * agent CLIs (fake-claude / fake-codex / fake-kiro). Each fake
  * answers `--version`, its CLI's auth probe, and a headless run, replaying the
  * RECORDED NDJSON in `<cli>.<recording>.ndjson` next to this file. Tests launch
  * them through a tiny generated launcher named like the real binary (see
@@ -50,7 +50,8 @@ export async function runFake(spec) {
   const args = process.argv.slice(2);
   const scenario = process.env.FAKE_CLI_SCENARIO || "text";
   if (args[0] === "--version") {
-    process.stdout.write(`${spec.version}\n`);
+    // FAKE_CLI_VERSION: play another release of the same CLI (e.g. "kiro-cli 3.8.2").
+    process.stdout.write(`${process.env.FAKE_CLI_VERSION || spec.version}\n`);
     return;
   }
   if (spec.isAuth(args)) {
@@ -87,7 +88,7 @@ export async function runFake(spec) {
       writeOk(
         JSON.stringify({
           argv: args,
-          configDir: process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? process.env.GEMINI_CLI_HOME ?? null,
+          configDir: process.env.CLAUDE_CONFIG_DIR ?? process.env.CODEX_HOME ?? null,
           home: process.env.HOME ?? null,
         }),
       );
@@ -168,7 +169,24 @@ export async function runFake(spec) {
         }
       };
       walk(path.join(home, ".kiro"), "");
-      writeOk(JSON.stringify({ argv: args, name: name ?? null, file: file ?? null, profile, env, homeEntries, links, kiroFiles: kiroFiles.sort() }));
+      // Windows: the profile folders the private HOME holds, and where the
+      // link to kiro's sign-in store resolves while the run is live.
+      const appData = ["Roaming", "Local"].filter((d) => {
+        try {
+          const st = fs.lstatSync(path.join(home, "AppData", d));
+          return st.isDirectory() && !st.isSymbolicLink();
+        } catch {
+          return false;
+        }
+      });
+      let storeLink = null;
+      try {
+        const l = path.join(home, "AppData", "Local", "Kiro-Cli");
+        if (fs.lstatSync(l).isSymbolicLink()) storeLink = fs.realpathSync(l);
+      } catch {
+        /* no link */
+      }
+      writeOk(JSON.stringify({ argv: args, name: name ?? null, file: file ?? null, profile, env, homeEntries, links, kiroFiles: kiroFiles.sort(), appData, storeLink }));
       break;
     }
     case "tamper":

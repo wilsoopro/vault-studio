@@ -41,7 +41,7 @@ export const PUSH_DISABLED_URL = "vault-studio-push-disabled:///";
  */
 const CLI_ENV_PASSTHROUGH = [
   "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
-  "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "APPDATA", "LOCALAPPDATA", "USER", "LOGNAME", "SHELL",
+  "CODEX_HOME", "CLAUDE_CONFIG_DIR", "APPDATA", "LOCALAPPDATA", "USER", "LOGNAME", "SHELL",
 ];
 
 /** The env every CLI run gets: scrubbed base + push guard + no prompts / colour. */

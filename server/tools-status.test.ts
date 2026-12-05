@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Provider } from "./providers/base.js";
-import { awsStatus, chatProbe, parseAwsProfileNames, CHAT_PROBE_PROMPT } from "./tools-status.js";
+import { awsStatus, chatProbe, chatProbeTimeoutMs, parseAwsProfileNames, CHAT_PROBE_PROMPT } from "./tools-status.js";
 
 const tmp: string[] = [];
 afterEach(() => {
@@ -121,6 +121,11 @@ describe("chatProbe", () => {
     const r = await chatProbe(fakeProvider([], { hang: true }), "m", 50);
     expect(r.ok).toBe(false);
     expect(r.error).toContain("No reply within");
+  });
+
+  it("waits longer for an agent CLI (it starts a whole program) than for an API", () => {
+    expect(chatProbeTimeoutMs("cli")).toBe(180_000);
+    for (const t of ["bedrock", "anthropic", "openai-compatible", "mock", undefined]) expect(chatProbeTimeoutMs(t)).toBe(45_000);
   });
 
   it("caps the reply at 200 characters", async () => {

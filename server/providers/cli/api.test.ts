@@ -58,28 +58,28 @@ describe("CLI settings API", () => {
     const res = await fetch(`${base}/api/cli`);
     expect(res.status).toBe(200);
     const { clis } = (await res.json()) as { clis: CliStatus[] };
-    expect(clis.map((c) => c.id)).toEqual(["claude", "gemini", "antigravity", "codex", "kiro"]);
+    expect(clis.map((c) => c.id)).toEqual(["claude", "antigravity", "codex", "kiro"]);
     const byId = Object.fromEntries(clis.map((c) => [c.id, c]));
     expect(byId.claude).toMatchObject({ installed: true, auth: "ok", engineEnabled: false });
     expect(byId.kiro).toMatchObject({ installed: true, version: "kiro-cli 2.28.0" });
-    expect(byId.gemini).toMatchObject({ installed: false });
+    expect(byId.antigravity).toMatchObject({ installed: false });
     expect(byId.codex!.loginHint).toMatch(/codex login/);
     expect(JSON.stringify(clis)).not.toContain("user@example.invalid");
   });
 
   it("POST saves the engine toggle and a binary override, persisted and applied in place", async () => {
-    const res = await post("gemini", { engineEnabled: true, binaryPath: fake.bin("gemini") });
+    const res = await post("antigravity", { engineEnabled: true, binaryPath: fake.bin("antigravity") });
     expect(res.status).toBe(200);
     const { cli: status } = (await res.json()) as { cli: CliStatus };
-    expect(status).toMatchObject({ id: "gemini", installed: true, engineEnabled: true });
-    expect(config.cliTools.gemini).toEqual({ engineEnabled: true, binaryPath: fake.bin("gemini") });
-    expect(persisted.at(-1)!.gemini).toEqual({ engineEnabled: true, binaryPath: fake.bin("gemini") });
+    expect(status).toMatchObject({ id: "antigravity", installed: true, engineEnabled: true });
+    expect(config.cliTools.antigravity).toEqual({ engineEnabled: true, binaryPath: fake.bin("antigravity") });
+    expect(persisted.at(-1)!.antigravity).toEqual({ engineEnabled: true, binaryPath: fake.bin("antigravity") });
     // The engine reads the toggle live.
-    const engine = cli.engines().find((e) => e.id === "gemini-cli")!;
+    const engine = cli.engines().find((e) => e.id === "antigravity-cli")!;
     expect((await engine.preflight()).ok).toBe(true);
     // null clears the override (back to PATH lookup).
-    await post("gemini", { binaryPath: null });
-    expect(config.cliTools.gemini).toEqual({ engineEnabled: true });
+    await post("antigravity", { binaryPath: null });
+    expect(config.cliTools.antigravity).toEqual({ engineEnabled: true });
   });
 
   it("refuses shells, relative paths, unknown CLIs and any credential-looking field", async () => {
@@ -126,7 +126,7 @@ describe("CLI settings API: chat toggle, own config, kiro agents (W1-B)", () => 
     fs.writeFileSync(path.join(agentsDir, "d.json"), JSON.stringify({ name: "Bad Name!" })); // not a valid --agent: hidden
     fs.writeFileSync(path.join(agentsDir, "e.json"), "{not json");
     cfg = ConfigSchema.parse({
-      providers: { mock: { type: "mock" }, mine: { type: "cli", cli: "codex" }, gemini: { type: "mock" } },
+      providers: { mock: { type: "mock" }, mine: { type: "cli", cli: "codex" }, antigravity: { type: "mock" } },
       defaultProvider: "mock",
       cliTools: { kiro: { binaryPath: fake.bin("kiro") } },
     });
@@ -187,11 +187,11 @@ describe("CLI settings API: chat toggle, own config, kiro agents (W1-B)", () => 
     expect((await send("codex", { chatEnabled: false })).status).toBe(200);
     expect(cfg.providers.codex).toEqual({ type: "cli", cli: "codex" });
     delete cfg.providers.codex;
-    // "gemini" is already a mock provider.
-    const clash = await send("gemini", { chatEnabled: true });
+    // "antigravity" is already a mock provider.
+    const clash = await send("antigravity", { chatEnabled: true });
     expect(clash.status).toBe(409);
-    expect(cfg.providers.gemini).toEqual({ type: "mock" });
-    expect(cfg.cliTools.gemini).toBeUndefined();
+    expect(cfg.providers.antigravity).toEqual({ type: "mock" });
+    expect(cfg.cliTools.antigravity).toBeUndefined();
     // The default provider cannot be switched off from here.
     await send("kiro", { chatEnabled: true });
     cfg.defaultProvider = "kiro";

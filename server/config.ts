@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ConfigSchema, type Config } from "../shared/types.js";
+import { ConfigSchema, RETIRED_CLI_IDS, type Config } from "../shared/types.js";
 
 /** Resolve the data-home directory from the environment. */
 export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -237,8 +237,50 @@ export function loadConfig(opts: LoadOptions = {}): Config {
   const example = readJsonIfPresent(examplePath);
   const user = readJsonIfPresent(studioPaths(home).configJson);
 
-  const merged = { ...example, ...user };
+  const merged = dropRetiredClis({ ...example, ...user });
   return ConfigSchema.parse(merged);
+}
+
+/**
+ * A config saved before an agent CLI was retired (the Gemini CLI, replaced by
+ * the Antigravity CLI on 2026-12-05) may still name it. Its `type: "cli"`
+ * provider entries and its cliTools entry are dropped BEFORE validation, so an
+ * old config.json keeps loading instead of failing on an unknown CLI id. When
+ * the default provider was one of the dropped entries it moves to the first
+ * provider that is left (the Antigravity CLI first, when it is there), and the
+ * default model is cleared because it belonged to the old provider. Nothing is
+ * written here: the next ordinary save persists the cleaned config. Returns
+ * the same object when nothing was retired.
+ */
+export function dropRetiredClis(raw: Record<string, unknown>): Record<string, unknown> {
+  const retired = new Set<string>(RETIRED_CLI_IDS);
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  // Anything that is not a plain object is left for the schema to refuse.
+  if (!isObj(raw)) return raw;
+  let out = raw;
+  if (isObj(raw.providers)) {
+    const kept: Record<string, unknown> = {};
+    const dropped: string[] = [];
+    for (const [name, p] of Object.entries(raw.providers)) {
+      if (isObj(p) && p.type === "cli" && typeof p.cli === "string" && retired.has(p.cli)) dropped.push(name);
+      else kept[name] = p;
+    }
+    if (dropped.length > 0) {
+      out = { ...out, providers: kept };
+      if (typeof raw.defaultProvider === "string" && dropped.includes(raw.defaultProvider)) {
+        const names = Object.keys(kept);
+        const next = names.find((n) => isObj(kept[n]) && (kept[n] as Record<string, unknown>).cli === "antigravity") ?? names[0];
+        // Nothing left to move to: the retired name goes too, so the schema
+        // default applies and first-run setup asks for an AI tool.
+        const { defaultModel: _oldModel, defaultProvider: _oldDefault, ...rest } = out;
+        out = next ? { ...rest, defaultProvider: next } : rest;
+      }
+    }
+  }
+  if (isObj(raw.cliTools) && Object.keys(raw.cliTools).some((k) => retired.has(k))) {
+    out = { ...out, cliTools: Object.fromEntries(Object.entries(raw.cliTools).filter(([k]) => !retired.has(k))) };
+  }
+  return out;
 }
 
 /**

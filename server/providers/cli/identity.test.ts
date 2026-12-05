@@ -58,7 +58,6 @@ describe("ProviderConfig: binaryPath / configDir on a cli entry", () => {
     const abs = path.resolve(os.tmpdir(), "somewhere", ".claude-personal");
     expect(configDirProblem(abs, CLI_ADAPTERS.claude, home)).toBeUndefined();
     expect(configDirProblem(abs, CLI_ADAPTERS.codex, home)).toBeUndefined();
-    expect(configDirProblem(abs, CLI_ADAPTERS.gemini, home)).toBeUndefined();
     expect(configDirProblem("relative/dir", CLI_ADAPTERS.claude, home)).toMatch(/absolute/);
     expect(configDirProblem(path.join(home, "sub"), CLI_ADAPTERS.claude, home)).toMatch(/data home/);
     expect(configDirProblem(home, CLI_ADAPTERS.claude, home)).toMatch(/data home/);

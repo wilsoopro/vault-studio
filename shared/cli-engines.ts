@@ -1,6 +1,6 @@
 /**
- * shared/cli-engines.ts — the user-facing facts about the five agent CLIs
- * (claude / gemini / agy / codex / kiro-cli) that Settings > Agent CLIs shows, in
+ * shared/cli-engines.ts — the user-facing facts about the four agent CLIs
+ * (claude / agy / codex / kiro-cli) that Settings > Agent CLIs shows, in
  * ONE place so the server, the web app, the tests and the leak scan all pin
  * the same wording.
  *
@@ -17,7 +17,6 @@ import type { CliId } from "./types.js";
 
 export const CLI_PROGRAM: Readonly<Record<CliId, string>> = Object.freeze({
   claude: "claude",
-  gemini: "gemini",
   antigravity: "agy",
   codex: "codex",
   kiro: "kiro-cli",
@@ -25,8 +24,7 @@ export const CLI_PROGRAM: Readonly<Record<CliId, string>> = Object.freeze({
 
 /** Honest limits per CLI (null = nothing to flag). Shown on its Settings row. */
 export const CLI_CAPABILITY_LABEL: Readonly<Record<CliId, string | null>> = Object.freeze({
-  gemini: "Google sign-in, API key or Vertex AI. Since 18 June 2026 Google sign-in is refused for personal accounts (free, AI Pro, AI Ultra) and works only with a Code Assist Standard/Enterprise licence: use the Antigravity CLI for a subscription. This adapter does not probe login status; installed does not mean authenticated.",
-  antigravity: "Google's successor to the Gemini CLI, signed in with your Google account. Chat works with the default sign-in; a build (private HOME) finds the sign-in only with \"Use my own agents & plugins\" on. Written from the official headless documentation; the first real run confirms it.",
+  antigravity: "Google's agent CLI (it replaced the Gemini CLI), signed in with your Google account. Chat works with the default sign-in; a build (private HOME) finds the sign-in only with \"Use my own agents & plugins\" on. Written from the official headless documentation; the first real run confirms it.",
   claude: "Phone Remote Control is not available on Bedrock (the CLI and headless runs work).",
   codex: "Phone use needs the Codex desktop app.",
   kiro: null,
@@ -56,12 +54,6 @@ export const CLI_LOGIN_STEPS: Readonly<Record<CliId, readonly CliLoginStep[]>> =
       note: "Inside claude, to use Bedrock instead. Your AWS profile is not passed through by Vault Studio, so keep it in Claude's own settings.",
     },
   ],
-  gemini: [
-    {
-      cmd: "gemini",
-      note: "Choose Sign in with Google, Use Gemini API key, or Vertex AI according to your account. Google sign-in is refused for personal accounts since 18 June 2026 (use the Antigravity CLI for those). For keys, GEMINI_API_KEY can live in the CLI-owned .gemini/.env; Studio scrubs API-key environment variables. Vertex AI needs an enabled project, location and approved credentials. Verify these on the same host and user as Studio.",
-    },
-  ],
   antigravity: [
     { cmd: "agy", note: "On first launch, choose Sign in with Google and use the Google account that holds your Gemini subscription. The sign-in is cached under the CLI's own .gemini folder." },
     { cmd: "agy -p /quota", note: "Check the sign-in took: it prints your plan and remaining quota without starting an agent turn. Studio runs this same check as its login probe." },
@@ -87,7 +79,6 @@ export interface CliInstallInfo {
 
 export const CLI_INSTALL: Readonly<Record<CliId, CliInstallInfo>> = Object.freeze({
   claude: { cmd: "npm install -g @anthropic-ai/claude-code", docs: "https://code.claude.com/docs/en/setup", note: "Or use the native installer on the official page." },
-  gemini: { cmd: "npm install -g @google/gemini-cli", docs: "https://geminicli.com/docs/get-started/installation/", note: "Needs Node.js 20 or newer. Personal Google accounts can no longer sign in; see the Antigravity CLI." },
   antigravity: { docs: "https://antigravity.google/docs/cli", note: "Use the install steps on the official page (a single `agy` program, no Node needed). Then run `agy` once to sign in." },
   codex: { cmd: "npm install -g @openai/codex", docs: "https://developers.openai.com/codex/auth/", note: "Then sign in with its own login command." },
   kiro: { docs: "https://kiro.dev/docs/cli/", note: "Use the install steps on kiro.dev, or the route your organisation approves." },
@@ -114,7 +105,6 @@ export const CLI_AGENT_NAME_RE = /^[a-z0-9_-]{1,64}$/;
  */
 export const CLI_CONFIG_DIR_VAR: Readonly<Record<CliId, string | null>> = Object.freeze({
   claude: "CLAUDE_CONFIG_DIR",
-  gemini: "GEMINI_CLI_HOME",
   antigravity: null,
   codex: "CODEX_HOME",
   kiro: null,

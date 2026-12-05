@@ -1,7 +1,7 @@
 /**
  * server/providers/cli/testing.ts — shared fixtures for the CLI adapter tests:
  * a temp directory of launchers named exactly like the real binaries
- * (`claude`, `gemini`, `codex`, `kiro-cli`) that exec the matching fake in
+ * (`claude`, `agy`, `codex`, `kiro-cli`) that exec the matching fake in
  * __fixtures__/ under the current node. Not a test file itself (vitest only
  * collects *.test.ts).
  */
@@ -14,9 +14,9 @@ import type { CliId } from "../../../shared/types.js";
 export const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 
 /** Env names the fakes read; tests pass them through the env scrubber explicitly. */
-export const FAKE_ENV_PASSTHROUGH = ["FAKE_CLI_SCENARIO", "FAKE_CLI_STATE", "FAKE_CLI_TARGET", "FAKE_CLI_PAYLOAD", "FAKE_CLI_WRAPPER"];
+export const FAKE_ENV_PASSTHROUGH = ["FAKE_CLI_SCENARIO", "FAKE_CLI_STATE", "FAKE_CLI_TARGET", "FAKE_CLI_PAYLOAD", "FAKE_CLI_WRAPPER", "FAKE_CLI_VERSION"];
 
-const PROGRAM: Record<CliId, string> = { claude: "claude", gemini: "gemini", antigravity: "agy", codex: "codex", kiro: "kiro-cli" };
+const PROGRAM: Record<CliId, string> = { claude: "claude", antigravity: "agy", codex: "codex", kiro: "kiro-cli" };
 
 export interface FakeBins {
   dir: string;
@@ -64,6 +64,9 @@ export function makeFakeBins(prefix = "vs-fakecli-"): FakeBins {
     bin: (cli) => path.join(dir, PROGRAM[cli] + (isWin ? ".cmd" : "")),
     env: (scenario, state) => ({
       ...process.env,
+      // Windows: a kiro run links %LOCALAPPDATA%\Kiro-Cli into its private HOME
+      // (./kiro-home.ts). Tests never point that at the developer's real store.
+      ...(isWin ? { LOCALAPPDATA: path.join(dir, "no-local-appdata") } : {}),
       ...(scenario ? { FAKE_CLI_SCENARIO: scenario } : {}),
       ...(state ? { FAKE_CLI_STATE: state } : {}),
     }),

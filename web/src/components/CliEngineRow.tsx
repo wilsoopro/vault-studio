@@ -39,6 +39,21 @@ export function cliStatusText(c: Pick<CliStatus, "installed" | "auth">): string 
   return connectionState(c).label;
 }
 
+const TONE_CLASS = { ok: " vs-chip-ok", warn: " vs-chip-warn", neutral: "" } as const;
+
+/**
+ * The one line under a tool's name that says what to press next (2026-12-05).
+ * It follows the tool's own install and sign-in check; `isDefault` is whether
+ * chat already uses this tool.
+ */
+export function cliNextStep(c: Pick<CliStatus, "installed" | "auth" | "label">, isDefault = false): string {
+  if (!c.installed) return `Studio could not find ${c.label} on this computer. Install it (How to log in, below, has the link), then press Check again.`;
+  if (c.auth === "login-needed") return "Press Sign in and finish in the window that opens. Studio checks again when you come back.";
+  if (isDefault) return c.auth === "ok" ? "Chat uses this tool." : "Chat uses this tool. It has no sign-in check Studio can run: if a chat fails, press Sign in.";
+  if (c.auth === "ok") return "Signed in. Press Make default to chat through it.";
+  return "Installed. It has no sign-in check Studio can run: press Sign in if you have not yet, then Make default.";
+}
+
 /**
  * Two accounts for one CLI (2026-11-01): the self-serve "Add a second account"
  * steps. Each returns the line to show under the form; a thrown Error's
@@ -58,11 +73,17 @@ export interface CliEngineRowProps {
   onSave: (body: CliSaveBody) => void;
   /** Opens the CLI's own sign-in in a terminal window. Absent: no button. */
   onLogin?: () => void;
+  /** Chat already uses this tool by default. */
+  isDefault?: boolean;
+  /** Makes this tool the one chat uses by default (checks it first). Absent: no button. */
+  onMakeDefault?: () => void;
+  /** A save or a check for this row is running: its buttons wait. */
+  busy?: boolean;
   /** Absent: no "Add a second account" block. Shown only for CLIs with a config-folder variable. */
   accounts?: CliAccountActions;
 }
 
-export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accounts }: CliEngineRowProps) {
+export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accounts, isDefault = false, onMakeDefault, busy = false }: CliEngineRowProps) {
   const label = CLI_CAPABILITY_LABEL[c.id];
   const steps = CLI_LOGIN_STEPS[c.id];
   const agents = c.agents ?? [];
@@ -76,6 +97,11 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
   const [acctBusy, setAcctBusy] = useState(false);
   const configVar = CLI_CONFIG_DIR_VAR[c.id];
   const labelOk = CLI_ACCOUNT_LABEL_RE.test(acctLabel.trim().toLowerCase());
+  const chip = connectionState(c);
+  // One filled button per row: Sign in while that is what is missing, else Make default.
+  const needsSignIn = c.auth === "login-needed";
+  const canDefault = Boolean(onMakeDefault) && c.installed && !needsSignIn && !isDefault;
+  const signInFilled = needsSignIn || (!canDefault && !isDefault && c.auth !== "ok");
   async function runAccountStep(step: "signIn" | "add") {
     if (!accounts) return;
     setAcctBusy(true);
@@ -93,14 +119,23 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
     <div data-testid={`cli-row-${c.id}`} className="vs-card" style={{ padding: 10, marginBottom: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong>{c.label}</strong>
-        <span className="vs-chip" data-testid={`cli-installed-${c.id}`}>{cliStatusText(c)}</span>
+        <span className={`vs-chip${TONE_CLASS[chip.tone]}`} data-testid={`cli-installed-${c.id}`}>{chip.label}</span>
+        {isDefault && <span className="vs-chip vs-chip-ok" data-testid={`cli-default-${c.id}`}>Chat default</span>}
         {c.version && <span className="vs-chip mono">{c.version}</span>}
         <span style={{ flex: 1 }} />
         {onLogin && c.installed && (
-          <button type="button" className="vs-btn" data-testid={`cli-signin-${c.id}`} onClick={onLogin}>
+          <button type="button" className={signInFilled ? "vs-btn" : "vs-btn-ghost vs-btn"} data-testid={`cli-signin-${c.id}`} disabled={busy} onClick={onLogin}>
             {c.auth === "ok" ? "Sign in again" : "Sign in"}
           </button>
         )}
+        {canDefault && (
+          <button type="button" className="vs-btn" data-testid={`cli-make-default-${c.id}`} disabled={busy} onClick={onMakeDefault}>
+            Make default
+          </button>
+        )}
+      </div>
+      <div data-testid={`cli-next-${c.id}`} style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 4 }}>
+        {cliNextStep(c, isDefault)}
       </div>
       {label && (
         <div data-testid={`cli-label-${c.id}`} style={{ fontSize: 12, color: "var(--warning, var(--text-dim))", marginTop: 6 }}>
@@ -117,7 +152,11 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           Use for builds
         </label>
       </div>
-      {msg && <div style={{ marginTop: 4, fontSize: 12, color: msg.ok ? "var(--text-dim)" : "var(--danger)" }}>{msg.text}</div>}
+      {msg && (
+        <div role={msg.ok ? "status" : "alert"} data-testid={`cli-msg-${c.id}`} style={{ marginTop: 4, fontSize: 12, color: msg.ok ? "var(--text-dim)" : "var(--danger)" }}>
+          {msg.text}
+        </div>
+      )}
       {!c.installed && <div style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 6 }}>{c.installHint}</div>}
       <details data-testid={`cli-advanced-${c.id}`} style={{ marginTop: 6, fontSize: 12 }}>
         <summary style={{ cursor: "pointer", color: "var(--text-dim)" }}>Advanced</summary>

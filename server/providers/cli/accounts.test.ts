@@ -103,7 +103,7 @@ describe("the shared web/server facts agree", () => {
 
   it("accountSignInCommand quotes the folder and program for a POSIX shell and names the CLI's own login args", () => {
     expect(accountSignInCommand("claude", "/usr/local/bin/claude", "/home/me/.claude-personal")).toBe("CLAUDE_CONFIG_DIR='/home/me/.claude-personal' '/usr/local/bin/claude' auth login");
-    expect(accountSignInCommand("gemini", "/usr/bin/gemini", "/home/me/it's")).toBe("GEMINI_CLI_HOME='/home/me/it'\\''s' '/usr/bin/gemini'");
+    expect(accountSignInCommand("codex", "/usr/bin/codex", "/home/me/it's")).toBe("CODEX_HOME='/home/me/it'\\''s' '/usr/bin/codex' login");
   });
 
   it("the sign-in window never carries the folder on its command line (it travels in the env)", () => {
@@ -142,8 +142,8 @@ describe("POST /cli/:id/accounts/sign-in", () => {
     expect((await post("claude/accounts/sign-in", { label: "x", binaryPath: "cmd" })).status).toBe(400);
     expect((await post("kiro/accounts/sign-in", { label: "x" })).status).toBe(400);
     expect((await post("nope/accounts/sign-in", { label: "x" })).status).toBe(404);
-    // gemini has a folder variable but is not installed here (PATH is empty, no override).
-    const res = await post("gemini/accounts/sign-in", { label: "x" });
+    // codex has a folder variable but is not installed here (PATH is empty, no override).
+    const res = await post("codex/accounts/sign-in", { label: "x" });
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: string }).error).toMatch(/not installed/);
     expect(windows).toHaveLength(0);

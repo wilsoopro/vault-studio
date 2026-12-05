@@ -303,7 +303,7 @@ describe("config + providers API", () => {
     );
     expect((await fetch(`${base}/api/cli`)).status).toBe(401);
     const list = (await (await fetch(`${base}/api/cli`, auth(token))).json()) as { clis: { id: string }[] };
-    expect(list.clis.map((c) => c.id)).toEqual(["claude", "gemini", "antigravity", "codex", "kiro"]);
+    expect(list.clis.map((c) => c.id)).toEqual(["claude", "antigravity", "codex", "kiro"]);
 
     const save = await fetch(`${base}/api/cli/kiro`, auth(token, { engineEnabled: true }));
     expect(save.status).toBe(200);
@@ -379,6 +379,15 @@ describe("config + providers API", () => {
       expect(r.status, bad).toBe(400);
     }
     expect(fs.readFileSync(studioPaths(home).configJson, "utf8")).not.toContain("bash");
+  });
+
+  it("a /config save that omits the assistant settings keeps them", async () => {
+    const { base, token, home } = await startApp({ providers: { mock: { type: "mock" } }, defaultProvider: "mock", jarvis: { desktopAgentPort: 6001, aiAssist: false } });
+    const res = await fetch(`${base}/api/config`, auth(token, { providers: { mock: { type: "mock" } }, defaultProvider: "mock", defaultModel: "mock-1" }));
+    expect(res.status, await res.clone().text()).toBe(200);
+    const saved = JSON.parse(fs.readFileSync(studioPaths(home).configJson, "utf8")) as { jarvis?: unknown; defaultModel?: string };
+    expect(saved.defaultModel).toBe("mock-1");
+    expect(saved.jarvis).toEqual({ desktopAgentPort: 6001, aiAssist: false });
   });
 
   it("a provider of type cli is accepted by /api/config and listed with its CLI", async () => {

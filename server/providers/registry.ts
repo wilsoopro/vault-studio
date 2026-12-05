@@ -57,7 +57,7 @@ export function createProviderFromConfig(pc: ProviderConfig, deps: ProviderFacto
       return new MockProvider();
     case "cli": {
       const id = pc.cli;
-      if (!id) throw new Error('a provider of type "cli" needs a "cli" field (claude, gemini, antigravity, codex or kiro)');
+      if (!id) throw new Error('a provider of type "cli" needs a "cli" field (claude, antigravity, codex or kiro)');
       // Two accounts for one CLI: the entry's own program / config folder win over the shared cliTools override.
       return new CliProvider(CLI_ADAPTERS[id], {
         binary: () => pc.binaryPath ?? deps.cliBinary?.(id),

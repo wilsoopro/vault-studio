@@ -21,7 +21,7 @@ describe("cliTile", () => {
   });
   it("not installed: offers Install, not Sign in", () => {
     const t = cliTile(meta, cli({ installed: false }), false, false);
-    expect(t.status.label).toBe("Not detected on host");
+    expect(t.status.label).toBe("Not found");
     expect(t.install).toBe("cli");
     expect(t.signIn).toBeUndefined();
   });

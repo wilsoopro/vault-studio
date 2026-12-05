@@ -1,7 +1,6 @@
 /**
  * server/providers/cli/ndjson.ts — a tolerant NDJSON (JSON Lines) parser for
- * the stdout of agent CLIs (`claude --output-format stream-json`, `gemini -o
- * stream-json`, `codex exec --json`, `kiro-cli chat --output-format
+ * the stdout of agent CLIs (`claude --output-format stream-json`, `codex exec --json`, `kiro-cli chat --output-format
  * stream-json`).
  *
  * Real CLI output is not clean JSONL: chunks split lines (and multi-byte UTF-8

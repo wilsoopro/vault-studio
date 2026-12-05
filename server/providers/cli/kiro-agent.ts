@@ -21,6 +21,23 @@
  * profile committed in the repo (a workspace agent, which kiro would prefer)
  * cannot shadow it. `mcpServers: {}` + `includeMcpJson: false` keep the
  * user's own MCP servers out of an unattended run.
+ *
+ * kiro-cli 3.x (checked live on 3.8.2, Windows, 2026-12-05) refuses that 2.28
+ * document ("needs upgrading for this agent engine", exit 4) and scopes its
+ * file tools through `permissions.rules` instead: `{ capability: "fs_read" |
+ * "fs_write", match: [globs], effect: "allow" | "deny" }`, tools named `read`
+ * / `write`. The "rules" format below writes that document directly. Checked
+ * live with it, headless, with `--trust-tools=` (nothing trusted by name):
+ *  - a read / write matching an allow rule ran unprompted; one matching a
+ *    deny rule was refused even inside an allowed folder; one matching no
+ *    rule was refused (a non-interactive run cannot ask), INCLUDING a file in
+ *    the run's own working directory;
+ *  - a denied path was still refused when spelled with other capitals, with
+ *    forward slashes, or through a `..` segment.
+ * `--trust-tools=fs_read` must NOT be combined with the rules format: on 3.8.2
+ * it pre-approves every read, so a file outside the allow rules was read (deny
+ * rules still held). kiro's own `agent upgrade` is not used: it takes seconds
+ * per run and appends an allow rule for the working directory (`./**`).
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -38,6 +55,9 @@ export interface KiroScope {
   denied: readonly string[];
 }
 
+/** Which profile document the installed kiro-cli reads: 2.x `toolsSettings` or 3.x `permissions.rules`. */
+export type KiroProfileFormat = "legacy" | "rules";
+
 /** `<dir>` and `<dir>/**` for a directory, the path itself for a file. */
 function globsFor(p: string, isDir: boolean): string[] {
   return isDir ? [p, `${p}/**`] : [p];
@@ -52,8 +72,49 @@ function isDir(p: string): boolean {
   }
 }
 
-/** The agent profile document (kiro-cli 2.28 agent config format). */
-export function kiroAgentProfile(name: string, scope: KiroScope): Record<string, unknown> {
+/** A Windows path's forward-slash spelling (the same string elsewhere). */
+function fwd(p: string): string {
+  return p.replace(/\\/g, "/");
+}
+
+/** Rule globs for a path, in both slash spellings on Windows (as kiro's own converter writes them). */
+function ruleGlobs(p: string, dir: boolean, bare: boolean): string[] {
+  const out = dir ? [...(bare ? [p] : []), `${p}/**`, `${fwd(p)}/**`] : [p, fwd(p)];
+  return [...new Set(out)];
+}
+
+/** The agent profile document for kiro-cli 3.x (`permissions.rules`), see the file header. */
+function kiroRulesProfile(name: string, scope: KiroScope): Record<string, unknown> {
+  const uniq = (xs: string[]): string[] => [...new Set(xs)];
+  const read = uniq(scope.read.flatMap((p) => ruleGlobs(p, true, true)));
+  const denied = uniq(scope.denied.flatMap((p) => ruleGlobs(p, isDir(p), true)));
+  const rules: { capability: string; match: string[]; effect: "allow" | "deny" }[] = [];
+  // An empty match list is left out rather than written: no allow rule = nothing readable.
+  if (read.length > 0) rules.push({ capability: "fs_read", match: read, effect: "allow" });
+  if (denied.length > 0) rules.push({ capability: "fs_read", match: denied, effect: "deny" });
+  const tools = ["read"];
+  if (scope.mode === "build") {
+    tools.push("write");
+    const write = uniq((scope.write ?? []).flatMap((p) => ruleGlobs(p, isDir(p), false)));
+    if (write.length > 0) rules.push({ capability: "fs_write", match: write, effect: "allow" });
+    if (denied.length > 0) rules.push({ capability: "fs_write", match: denied, effect: "deny" });
+  }
+  return {
+    name,
+    description: scope.mode === "build" ? "Vault Studio build (confined to the build worktree)" : "Vault Studio chat (read-only, workspace roots)",
+    prompt: null,
+    tools,
+    allowedTools: [],
+    mcpServers: {},
+    includeMcpJson: false,
+    resources: [],
+    permissions: { rules },
+  };
+}
+
+/** The agent profile document: kiro-cli 2.28 agent config format, or the 3.x rules format. */
+export function kiroAgentProfile(name: string, scope: KiroScope, format: KiroProfileFormat = "legacy"): Record<string, unknown> {
+  if (format === "rules") return kiroRulesProfile(name, scope);
   const read = scope.read.flatMap((p) => globsFor(p, true));
   const denied = [...new Set(scope.denied.flatMap((p) => globsFor(p, isDir(p))))];
   const toolsSettings: Record<string, unknown> = { fs_read: { allowedPaths: read, deniedPaths: denied } };
@@ -78,12 +139,12 @@ export function kiroAgentProfile(name: string, scope: KiroScope): Record<string,
 }
 
 /** Write the profile under `<home>/.kiro/agents/` (0600) and return its agent name. */
-export function writeKiroAgent(home: string, scope: KiroScope): { name: string; file: string } {
+export function writeKiroAgent(home: string, scope: KiroScope, format: KiroProfileFormat = "legacy"): { name: string; file: string } {
   const name = `vs-${scope.mode}-${crypto.randomBytes(6).toString("hex")}`;
   const dir = path.join(home, ".kiro", "agents");
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${name}.json`);
-  fs.writeFileSync(file, JSON.stringify(kiroAgentProfile(name, scope), null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
+  fs.writeFileSync(file, JSON.stringify(kiroAgentProfile(name, scope, format), null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
   return { name, file };
 }
 
@@ -116,6 +177,8 @@ export function sensitivePaths(dataHome: string | undefined, userHome: string = 
     for (const f of ["config.json", "secrets.json", "token", "mcp-servers.json", "mcp.json", "agents", "skills", "lessons.json", "plugins", ".guard-snapshot", "userscripts", "memory.db", "memory.db-journal", "memory.db-wal", "memory.db-shm", "memory", "meeting-briefs.json", "calendar-hub", "usage-ledger.jsonl", "usage-checkpoint.json", "commands.json", "presets.json", "services.json", "devices.json", path.join("jarvis", "actions.json")]) out.push(path.join(dataHome, f));
   }
   for (const d of [".ssh", ".aws", ".gnupg", ".kiro", path.join(".local", "share", "kiro-cli"), path.join(".config", "gh")]) out.push(path.join(userHome, d));
+  // Windows: kiro-cli keeps its sign-in under %LOCALAPPDATA%\Kiro-Cli (see ./kiro-home.ts).
+  if (process.platform === "win32") out.push(path.join(userHome, "AppData", "Local", "Kiro-Cli"));
   return out;
 }
 

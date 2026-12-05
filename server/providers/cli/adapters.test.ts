@@ -2,7 +2,7 @@
  * server/providers/cli/adapters.test.ts — each CLI adapter's argv (chat vs
  * build mode, exact headless flags from each CLI's docs / --help) and its
  * mapping of RECORDED stream events to the internal CliEvent shape. The kiro
- * recordings are REAL kiro-cli 2.28.0 output; claude/gemini/codex recordings
+ * recordings are REAL kiro-cli 2.28.0 output; claude/antigravity/codex recordings
  * follow their documented event schemas (fixture-proven only: those CLIs are
  * not installed on the build host).
  */
@@ -36,12 +36,6 @@ describe("argv per mode", () => {
     }
   });
 
-  it("gemini: -p -o stream-json; auto_edit only for builds", () => {
-    const a = CLI_ADAPTERS.gemini;
-    expect(a.argv({ prompt: "Task: x", mode: "build" })).toEqual(["-p", "Task: x", "-o", "stream-json", "--approval-mode", "auto_edit"]);
-    expect(a.argv({ prompt: "Task: x", mode: "chat", model: "g" })).toEqual(["-p", "Task: x", "-o", "stream-json", "--approval-mode", "default", "-m", "g"]);
-  });
-
   it("antigravity: -p --output-format stream-json; accept-edits only for builds; never the permission bypass", () => {
     const a = CLI_ADAPTERS.antigravity;
     expect(a.argv({ prompt: "Task: x", mode: "build" })).toEqual(["-p", "Task: x", "--output-format", "stream-json", "--mode", "accept-edits"]);
@@ -67,6 +61,31 @@ describe("argv per mode", () => {
     expect(a.argv({ prompt: "Task: x", mode: "chat" })).toEqual(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--", "Task: x"]);
   });
 
+  it("kiro: lists its plan's models from `chat --list-models --format json`, ids and short labels only", () => {
+    const a = CLI_ADAPTERS.kiro;
+    expect(a.modelProbe?.args).toEqual(["chat", "--list-models", "--format", "json"]);
+    const doc = JSON.stringify({
+      models: [
+        { model_name: "auto", description: "Chosen by task", model_id: "auto", context_window_tokens: 1000000, rate_multiplier: 1.0, rate_unit: "Credit" },
+        { model_name: "fixture-large", model_id: "fixture-large", rate_multiplier: 2.25, rate_unit: "Credit" },
+        { model_name: "no rate", model_id: "fixture-small" },
+        { model_name: "dup", model_id: "auto" },
+        { model_name: "bad id", model_id: "has space; rm -rf" },
+        { model_name: "x".repeat(130), model_id: "too-long-label" },
+        "not an object",
+      ],
+    });
+    const want = [
+      { id: "auto", label: "auto (1x credits)" },
+      { id: "fixture-large", label: "fixture-large (2.25x credits)" },
+      { id: "fixture-small", label: "no rate" },
+    ];
+    expect(a.modelProbe?.parse(doc)).toEqual(want);
+    // A banner line before and after the document does not break it.
+    expect(a.modelProbe?.parse(`Checking for updates...\n${doc}\nDone\n`)).toEqual(want);
+    for (const bad of ["", "not json", "{", '{"models":"nope"}', '{"other":[]}', "[1,2]"]) expect(a.modelProbe?.parse(bad)).toEqual([]);
+  });
+
   it("kiro: chat --no-interactive --output-format stream-json with a trust list (2.28.0 flags)", () => {
     const a = CLI_ADAPTERS.kiro;
     expect(a.argv({ prompt: "Task: x", mode: "build" })).toEqual([
@@ -79,7 +98,6 @@ describe("argv per mode", () => {
 
   it("every adapter names the CLI's OWN login command and never a token flow", () => {
     expect(CLI_ADAPTERS.claude.loginHint).toMatch(/`claude`.*\/login/);
-    expect(CLI_ADAPTERS.gemini.loginHint).toMatch(/`gemini`.*Sign in with Google/);
     expect(CLI_ADAPTERS.antigravity.loginHint).toMatch(/`agy`.*Sign in with Google/);
     expect(CLI_ADAPTERS.codex.loginHint).toMatch(/`codex login`/);
     expect(CLI_ADAPTERS.kiro.loginHint).toMatch(/`kiro-cli login`/);
@@ -120,8 +138,8 @@ describe("argv: own config (W1-B)", () => {
     ]);
   });
 
-  it("gemini / antigravity / codex ON: argv unchanged (their own config comes from the real HOME, not a flag)", () => {
-    for (const id of ["gemini", "antigravity", "codex"] as const) {
+  it("antigravity / codex ON: argv unchanged (their own config comes from the real HOME, not a flag)", () => {
+    for (const id of ["antigravity", "codex"] as const) {
       for (const mode of ["chat", "build"] as const) {
         expect(CLI_ADAPTERS[id].argv({ prompt: "p", mode, ownConfig: true })).toEqual(CLI_ADAPTERS[id].argv({ prompt: "p", mode }));
       }
@@ -146,17 +164,6 @@ describe("event mapping (recorded NDJSON)", () => {
     expect(evs[evs.length - 1]).toEqual({ kind: "result", ok: true, finalText: "pong" });
     const err = mapAll("claude", "claude.error.ndjson");
     expect(err).toContainEqual({ kind: "error", message: "API Error: 401 authentication_error" });
-  });
-
-  it("gemini: deltas joined, tool_use/tool_result, stats usage, error event", () => {
-    const evs = mapAll("gemini", "gemini.text.ndjson");
-    expect(texts(evs)).toBe("pong");
-    expect(evs).toContainEqual({ kind: "tool_start", id: "read_file-1", name: "read_file", args: { file_path: "README.md" } });
-    expect(evs).toContainEqual({ kind: "tool_end", id: "read_file-1", output: "# fixture", isError: false });
-    expect(evs).toContainEqual({ kind: "usage", in: 120, out: 10 });
-    expect(evs.some((e) => e.kind === "text" && e.delta.includes("Task:"))).toBe(false); // user echo is not assistant text
-    const err = mapAll("gemini", "gemini.error.ndjson");
-    expect(err.filter((e) => e.kind === "error")).toEqual([{ kind: "error", message: "Quota exceeded for this account" }]);
   });
 
   it("antigravity (documented schema): text deltas joined, tool step ACTIVE->DONE, result usage incl. thinking, ERROR result", () => {

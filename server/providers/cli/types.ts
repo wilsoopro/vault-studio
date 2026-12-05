@@ -1,6 +1,6 @@
 /**
  * server/providers/cli/types.ts — the contract each agent-CLI adapter
- * (claude / gemini / codex / kiro-cli) implements.
+ * (claude / antigravity / codex / kiro-cli) implements.
  *
  * An adapter is pure data + pure functions: the argv for a headless run in
  * chat or build mode, the CLI's own login / install hints, how to probe its
@@ -52,6 +52,12 @@ export interface CliRunArgs {
    * generated profile). Absent / false = today's argv, byte for byte.
    */
   ownConfig?: boolean;
+  /**
+   * kiro-cli 3.x: `agentName` is a generated profile in the rules format
+   * (./kiro-agent.ts), so nothing is trusted by name. Absent / false = the
+   * 2.28 argv, byte for byte.
+   */
+  rulesProfile?: boolean;
 }
 
 export type AuthState = "ok" | "login-needed" | "unknown";
@@ -113,7 +119,7 @@ export interface CliAdapter {
   /**
    * 2026-11-01 (two accounts for one CLI): the env variable that names the
    * CLI's OWN config / sign-in folder (claude: CLAUDE_CONFIG_DIR, codex:
-   * CODEX_HOME, gemini: GEMINI_CLI_HOME). A `type: "cli"` provider entry with
+   * CODEX_HOME). A `type: "cli"` provider entry with
    * a `configDir` is run with this variable set to that folder, so a second
    * entry for the same CLI holds a second sign-in. Absent = the CLI has no
    * such variable and `configDir` is refused for it.

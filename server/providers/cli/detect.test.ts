@@ -2,7 +2,7 @@
  * server/providers/cli/detect.test.ts — install / version / login detection
  * against the fake CLIs. Proves: not-installed (PATH miss and a bad override),
  * version parsing, the auth probe per CLI (claude `auth status` JSON, codex
- * `login status`, kiro `whoami` exit code; gemini has none -> unknown), that
+ * `login status`, kiro `whoami` exit code, antigravity `/quota`), that
  * the probe's own output (which carries the account identity) never reaches
  * the returned status, and that a login hint is always the CLI's own command.
  */
@@ -38,8 +38,8 @@ describe("detectCli", () => {
     expect(kiro).toMatchObject({ installed: true, version: "kiro-cli 2.28.0", auth: "ok" });
     const codex = await detectCli(CLI_ADAPTERS.codex, { ...opts(), binaryPath: fake.bin("codex") });
     expect(codex).toMatchObject({ installed: true, version: "codex-cli 0.161.0", auth: "ok" });
-    const gemini = await detectCli(CLI_ADAPTERS.gemini, { ...opts(), binaryPath: fake.bin("gemini") });
-    expect(gemini).toMatchObject({ installed: true, version: "0.63.0", auth: "unknown" });
+    const antigravity = await detectCli(CLI_ADAPTERS.antigravity, { ...opts(), binaryPath: fake.bin("antigravity") });
+    expect(antigravity).toMatchObject({ installed: true, version: "agy 1.4.12", auth: "ok" });
   });
 
   it("finds a CLI on PATH when no override is set", async () => {
@@ -49,7 +49,7 @@ describe("detectCli", () => {
   });
 
   it("reports login-needed with the CLI's own login command when logged out", async () => {
-    for (const id of ["claude", "codex", "kiro"] as const) {
+    for (const id of ["claude", "antigravity", "codex", "kiro"] as const) {
       const s = await detectCli(CLI_ADAPTERS[id], { ...opts("logged-out"), binaryPath: fake.bin(id) });
       expect(s.auth, id).toBe("login-needed");
       expect(s.loginHint).toBe(CLI_ADAPTERS[id].loginHint);
@@ -57,7 +57,7 @@ describe("detectCli", () => {
   });
 
   it("never returns the auth probe's output (it names the signed-in account)", async () => {
-    for (const id of ["claude", "codex", "kiro"] as const) {
+    for (const id of ["claude", "antigravity", "codex", "kiro"] as const) {
       const s = await detectCli(CLI_ADAPTERS[id], { ...opts(), binaryPath: fake.bin(id) });
       expect(JSON.stringify(s)).not.toContain("user@example.invalid");
     }

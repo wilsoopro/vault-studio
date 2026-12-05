@@ -39,6 +39,7 @@ import { SlackerSettingsSection } from "../components/SlackerSettingsSection";
 import { ConfirmDialog } from "../components/ops";
 import { ToolsBoard } from "../components/ToolsBoard";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
+import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
 
 function emptyAgent(): AgentSpec {
@@ -784,8 +785,7 @@ export function ProvidersEditor() {
 /** The agent CLIs a `type: "cli"` provider can use (ids match shared CLI_IDS). */
 const CLI_CHOICES = [
   { id: "claude", label: "Claude Code" },
-  { id: "gemini", label: "Gemini CLI" },
-  { id: "antigravity", label: "Antigravity CLI (Gemini subscription)" },
+  { id: "antigravity", label: "Antigravity CLI (Google account)" },
   { id: "codex", label: "Codex CLI" },
   { id: "kiro", label: "Kiro CLI" },
 ];
@@ -797,12 +797,20 @@ const CLI_CHOICES = [
  * W1-B: plus "Use for chat" (adds / removes its provider), the opt-in "Use my
  * own agents & plugins", a "How to log in" expander and the honest capability
  * label — one CliEngineRow per CLI.
- * S7: exported, so the setup wizard's Agent CLIs step shows the same section.
+ * S7: exported for the tests. The setup wizard's first step ("Choose your AI")
+ * shows the same tools as cards and shares makeCliDefault with this section.
  * There is deliberately no login, token or key field anywhere here: the app
  * only runs the user's already-logged-in binary.
  */
 export function CliToolsSection() {
   const refreshConfig = useStore((s) => s.refreshConfig);
+  const config = useStore((s) => s.config);
+  // The tool chat uses by default, when the default provider is an agent CLI.
+  const defaultEntry = config?.providers[config.defaultProvider];
+  const defaultCli = defaultEntry?.type === "cli" ? defaultEntry.cli : undefined;
+  const [busyId, setBusyId] = useState<string | undefined>();
+  // A tool whose sign-in window is open: coming back to Studio checks again.
+  const signingIn = useRef(false);
   const [clis, setClis] = useState<CliStatus[] | undefined>();
   const [paths, setPaths] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
@@ -823,8 +831,19 @@ export function CliToolsSection() {
   }
   useEffect(() => {
     void load();
+    // Back from a tool's sign-in window: check again without a click.
+    const onFocus = (): void => {
+      if (!signingIn.current) return;
+      signingIn.current = false;
+      void load();
+    };
+    window.addEventListener("focus", onFocus);
     // "Check all" on the board refreshes these rows too (paths keep what the user typed).
-    return onCliStatus((list) => setClis(list));
+    const off = onCliStatus((list) => setClis(list));
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      off();
+    };
   }, []);
 
   async function save(id: string, body: CliSaveBody) {
@@ -848,9 +867,38 @@ export function CliToolsSection() {
   async function login(id: string) {
     try {
       await api.cliLogin(id);
-      setMsg((m) => ({ ...m, [id]: { ok: true, text: "A sign-in window opened. Finish there, close it, then click Check again." } }));
+      signingIn.current = true;
+      setMsg((m) => ({ ...m, [id]: { ok: true, text: "A sign-in window opened. Finish there, then come back: Studio checks again by itself (or press Check again)." } }));
     } catch (e) {
       setMsg((m) => ({ ...m, [id]: { ok: false, text: (e as Error).message } }));
+    }
+  }
+
+  /** Make default: turn chat on, check the tool is installed and signed in, then make it the chat default. */
+  async function makeDefault(id: CliId) {
+    setBusyId(id);
+    setMsg((m) => ({ ...m, [id]: { ok: true, text: "checking…" } }));
+    try {
+      const done = await makeCliDefault(id, {
+        saveCli: (cid, body) => api.saveCli(cid, body),
+        testProvider: (name) => api.testProvider(name),
+        refreshConfig: () => useStore.getState().refreshConfig(),
+        getConfig: () => useStore.getState().config,
+        saveConfig: (body) => useStore.getState().saveConfig(body),
+        refreshAgents: () => useStore.getState().refreshAgents(),
+        getAgents: () => useStore.getState().agents,
+        saveAgent: (spec) => useStore.getState().saveAgent(spec),
+      });
+      setClis((list) => list?.map((c) => (c.id === id ? done.cli : c)));
+      publishCliRow(done.cli, clisRef.current);
+      // A chat pane with no conversation yet follows the new default at once.
+      const st = useStore.getState();
+      for (const p of st.panes) if (!p.sessionId) st.patchPane(p.id, { provider: done.provider, model: "default" });
+      setMsg((m) => ({ ...m, [id]: { ok: true, text: `Done. New chats use ${done.cli.label} from now on.` } }));
+    } catch (e) {
+      setMsg((m) => ({ ...m, [id]: { ok: false, text: (e as Error).message } }));
+    } finally {
+      setBusyId(undefined);
     }
   }
 
@@ -875,12 +923,13 @@ export function CliToolsSection() {
     <section data-testid="cli-tools-section" style={{ marginTop: 6, marginBottom: 16 }}>
       <h4 style={{ fontSize: 14, marginBottom: 4 }}>Agent CLIs</h4>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-        Click <strong>Sign in</strong>, finish in the window that opens, then click <strong>Check again</strong>. Tick
-        &quot;Use for chat&quot; to pick it in Chat. Studio never sees your password.
+        Your AI tools and whether each is signed in. Press <strong>Sign in</strong> and finish in the window that opens; Studio checks again when
+        you come back. <strong>Make default</strong> makes a tool the one chat uses. Signing in happens in the tool&apos;s own window: Studio never
+        sees your password.
       </p>
       {loadErr && <div style={{ color: "var(--danger)", fontSize: 13 }}>Could not read CLI status: {loadErr}</div>}
       {!clis && !loadErr && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>Checking installed CLIs…</div>}
-      {clis?.map((c) => (
+      {clis && orderedClis(clis).map((c) => (
         <CliEngineRow
           key={c.id}
           cli={c}
@@ -889,6 +938,9 @@ export function CliToolsSection() {
           onPath={(v) => setPaths((p) => ({ ...p, [c.id]: v }))}
           onSave={(body) => void save(c.id, body)}
           onLogin={() => void login(c.id)}
+          isDefault={defaultCli === c.id && config?.defaultProvider === (c.chatProvider ?? c.id)}
+          onMakeDefault={() => void makeDefault(c.id)}
+          busy={busyId !== undefined}
           accounts={accountActions(c.id)}
         />
       ))}

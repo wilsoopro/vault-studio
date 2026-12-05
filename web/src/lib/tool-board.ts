@@ -36,8 +36,7 @@ export interface ToolTile {
 
 export const CLI_TILES: { id: CliId; name: string; blurb: string }[] = [
   { id: "claude", name: "Claude Code", blurb: "Claude in your terminal" },
-  { id: "gemini", name: "Gemini CLI", blurb: "Google's agent CLI (API key or enterprise licence)" },
-  { id: "antigravity", name: "Antigravity CLI", blurb: "Gemini with your Google subscription" },
+  { id: "antigravity", name: "Antigravity CLI", blurb: "Google's agent CLI, with your Google account" },
   { id: "kiro", name: "Kiro CLI", blurb: "Kiro in your terminal" },
   { id: "codex", name: "Codex CLI", blurb: "OpenAI's agent CLI" },
 ];

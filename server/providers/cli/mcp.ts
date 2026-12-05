@@ -8,12 +8,13 @@
  * private directory (0700) under the OS temp dir, written 0600 with O_EXCL,
  * passed by path (never on the command line or in the env), and removed with
  * its directory as soon as the CLI run ends — success, failure or cancel.
- * Gemini / Codex / Kiro keep using their own MCP configuration for now.
+ * Antigravity / Codex / Kiro keep using their own MCP configuration for now.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pidAlive, procStartTime } from "../../builds/children.js";
+import { unlinkKiroStoreLink } from "./kiro-home.js";
 
 /** A server with its secret refs RESOLVED (built by the MCP manager, never persisted). */
 export interface ResolvedMcpServer {
@@ -161,6 +162,11 @@ export function sweepStaleTempDirs(dir: string = os.tmpdir(), opts: { minAgeMs?:
       if (uid !== undefined && st.uid !== uid) continue;
       if (now - newestMtimeMs(full, st) <= minAge) continue;
       if (!ownerProvablyDead(full)) continue;
+      // A cut-off kiro run on Windows may have left the link to kiro's sign-in
+      // store (./kiro-home.ts): remove the link itself first, so the recursive
+      // delete below never has a link to walk.
+      // Only through plain folders, so a redirected parent never leads it elsewhere.
+      unlinkKiroStoreLink(full);
       fs.rmSync(full, { recursive: true, force: true });
       removed.push(name);
     } catch {

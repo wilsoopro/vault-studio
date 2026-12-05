@@ -26,6 +26,8 @@
  *   POST   /builds/:id/reject
  *   GET    /builds/:id/diff
  */
+import fs from "node:fs";
+import path from "node:path";
 import { type Request, type Response, type Router } from "express";
 import { redactString } from "../redact.js";
 import { BuildStore, type BuildStoreOptions } from "./store.js";
@@ -73,6 +75,27 @@ export interface Builds {
   store: BuildStore;
   runner: BuildRunner;
   registerApiRoutes: (api: Router) => void;
+}
+
+/**
+ * Whether New project may create a repository in workspace root `root`: it
+ * exists, and is neither inside the Studio data home nor a folder holding it
+ * (the rule validateRepoPath applies to every project).
+ */
+export function projectRootUsable(root: string, dataHome: string | undefined): boolean {
+  try {
+    const real = fs.realpathSync(root);
+    if (!fs.statSync(real).isDirectory()) return false;
+    if (!dataHome) return true;
+    const home = fs.existsSync(dataHome) ? fs.realpathSync(dataHome) : path.resolve(dataHome);
+    const within = (parent: string, child: string): boolean => {
+      const rel = path.relative(parent, child);
+      return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+    };
+    return !within(home, real) && !within(real, home);
+  } catch {
+    return false;
+  }
 }
 
 export function createBuilds(deps: CreateBuildsDeps): Builds {
@@ -145,14 +168,17 @@ export function createBuilds(deps: CreateBuildsDeps): Builds {
     // anything else is the UI's simple shape {name, repoPath, defaultBranch?,
     // verifyCommand?, engine?}, registered with a slug id, the git default
     // branch and a detected verify command.
-    // New project: create a starter git repo in the first workspace root and register it.
+    // New project: create a starter git repo in the first workspace root a
+    // project may live in, and register it. A root inside the Studio data
+    // home (the desktop app's built-in workspace) is skipped: registration
+    // refuses a project there, so creating one would only leave a folder behind.
     api.post(
       "/builds/projects/new",
       h(async (req, res) => {
         const b = body(req);
-        const root = deps.allowedRoots?.()[0];
+        const root = (deps.allowedRoots?.() ?? []).find((r) => projectRootUsable(r, deps.dataHome));
         if (!root) {
-          res.status(409).json({ error: "Add a workspace folder in Settings first." });
+          res.status(409).json({ error: "Projects cannot live in Studio's own data folder. Add a folder for your projects in Settings > Workspace first, then try again." });
           return;
         }
         const name = typeof b.name === "string" ? b.name : "";
@@ -167,12 +193,19 @@ export function createBuilds(deps: CreateBuildsDeps): Builds {
           }
           throw err;
         }
-        const project = await runner.registerProject({
-          name: name.trim(),
-          repoPath,
-          verifyCommand: STARTER_VERIFY,
-          ...(typeof b.engine === "string" && b.engine ? { engine: b.engine } : {}),
-        });
+        let project: BuildProject;
+        try {
+          project = await runner.registerProject({
+            name: name.trim(),
+            repoPath,
+            verifyCommand: STARTER_VERIFY,
+            ...(typeof b.engine === "string" && b.engine ? { engine: b.engine } : {}),
+          });
+        } catch (err) {
+          // The folder was created by this call a moment ago: leave nothing half-made behind.
+          fs.rmSync(repoPath, { recursive: true, force: true });
+          throw err;
+        }
         res.status(201).json({ project });
       }),
     );

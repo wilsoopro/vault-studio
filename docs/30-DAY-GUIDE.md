@@ -189,18 +189,25 @@ normally**, press **Pause everything**. You can resume later.
 
 1. If the setup wizard is not open, go to **Settings** and press
    **Run setup again**. <!-- web/src/pages/Settings.tsx:963 -->
-2. On the first screen pick the provider you already have an account with.
-   If you have none, pick **Local Ollama**. It runs on your own computer and
-   costs nothing, but you must install Ollama yourself first.
-   <!-- README.md:452-463 -->
-3. Press **Test connection**.
-4. On the cost screen press **Load bundled prices**.
+2. On the first screen, **Choose your AI**, click the card for the AI tool you
+   already use (Claude Code, Kiro CLI, Antigravity CLI or Codex CLI). If its
+   card says **Sign-in needed**, press **Sign in**, finish in the window that
+   opens, then press **Check again**.
+   <!-- web/src/components/SetupWizard.tsx (AiStepView) -->
+3. No AI tool installed? Under **Or use an API provider** pick the
+   provider you already have an account with. If you have none, pick
+   **Local Ollama**. It runs on your own computer and costs nothing, but you
+   must install Ollama yourself first. Then press **Test connection**.
+4. Press **Save and continue**. On the cost screen press **Load bundled prices**.
 5. Press **Finish later**. You will do folders on Day 5.
 
-**You are done when** **Test connection** shows a list of models.
+**You are done when** the first screen saves without an error. For an AI
+tool the card normally reads **Signed in** (a tool whose sign-in cannot be
+read says so and still saves); for an API provider **Test connection** shows
+a list of models.
 
-**If it goes wrong:** a passing test only proves the app can list models. It
-does not prove a chat will work. <!-- README.md:473 --> You will prove that on
+**If it goes wrong:** a passing check only proves the app can find the tool
+(or list models). It does not prove a chat will work. <!-- README.md:473 --> You will prove that on
 Day 6. **(unverified with a real account)**
 
 ## Day 4: Set a monthly spending limit (5 minutes)

@@ -15,7 +15,7 @@ const noop = () => {};
 describe("ToolsBoard", () => {
   it("shows every tool, unchecked, with Check all and no secret field", () => {
     const html = renderToStaticMarkup(<ToolsBoard autoCheck={false} onOpen={noop} />);
-    for (const id of ["claude", "gemini", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp", "skills", "slacker", "userscripts"]) {
+    for (const id of ["claude", "antigravity", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp", "skills", "slacker", "userscripts"]) {
       expect(html).toContain(`data-testid="tool-tile-${id}"`);
       expect(html).toContain(`data-testid="tool-open-${id}"`);
     }
@@ -30,11 +30,11 @@ describe("ToolsBoard", () => {
 
 describe("Install and Sign in help", () => {
   it("Install shows the official npm command, the mirror note and the vendor page", () => {
-    const tile = cliTile(CLI_TILES.find((t) => t.id === "gemini")!, { id: "gemini", installed: false, auth: "unknown" } as never, false, false);
+    const tile = cliTile(CLI_TILES.find((t) => t.id === "codex")!, { id: "codex", installed: false, auth: "unknown" } as never, false, false);
     const html = renderToStaticMarkup(<InstallHelp tile={tile} />);
-    expect(html).toContain(CLI_INSTALL.gemini.cmd!);
+    expect(html).toContain(CLI_INSTALL.codex.cmd!);
     expect(html).toContain(NPM_REGISTRY_NOTE.slice(0, 30));
-    expect(html).toContain(`href="${CLI_INSTALL.gemini.docs}"`);
+    expect(html).toContain(`href="${CLI_INSTALL.codex.docs}"`);
     expect(html).toContain('rel="noopener noreferrer"');
   });
 

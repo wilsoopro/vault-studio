@@ -24,7 +24,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeFakeBins, FAKE_ENV_PASSTHROUGH, type FakeBins } from "./testing.js";
-import { CliProvider } from "./provider.js";
+import { CliProvider, dataHomeDenied } from "./provider.js";
+import { resetKiroFormatCache } from "./kiro-home.js";
 import { CLI_ADAPTERS } from "./adapters.js";
 import { createCliEngine } from "./engine.js";
 import { spawnCli } from "./spawn.js";
@@ -68,9 +69,16 @@ interface AgentCapture {
     mcpServers: Record<string, unknown>;
     includeMcpJson: boolean;
     toolsSettings: Record<string, { allowedPaths?: string[]; deniedPaths?: string[] }>;
+    permissions?: { rules: { capability: string; match: string[]; effect: string }[] };
   } | null;
   env: Record<string, string | null>;
+  appData?: string[];
+  storeLink?: string | null;
 }
+
+/** A newer kiro-cli release, which reads the rules profile format (./kiro-agent.ts). */
+const KIRO_3 = { FAKE_CLI_VERSION: "kiro-cli 3.8.2" };
+const fwdSlash = (x: string): string => x.replace(/\\/g, "/");
 
 /* ------------------------------------------------------------- C1 + M3 */
 
@@ -131,6 +139,38 @@ describe("C1: kiro build engine is confined by a per-run agent profile", () => {
     expect(fs.existsSync(cap.file!)).toBe(false);
     expect(fs.existsSync(path.join(wt, ".kiro"))).toBe(false);
   });
+
+  it("kiro-cli 3.x: the build profile is written as permission rules and NO tool is trusted by name", async () => {
+    resetKiroFormatCache();
+    try {
+      const b = await build("kiro", "kiro-agent", ["ok.txt", "src"], KIRO_3);
+      expect(b.status, b.error).toBe("ready");
+      const wt = b.worktreePath!;
+      const wtf = fwdSlash(wt);
+      const cap = JSON.parse(fs.readFileSync(path.join(wt, "ok.txt"), "utf8")) as AgentCapture;
+      expect(cap.argv).toEqual(expect.arrayContaining(["--agent", cap.name!, "--trust-tools="]));
+      expect(cap.argv.some((a) => /^--trust-tools=.+/.test(a))).toBe(false);
+      const p = cap.profile!;
+      expect(p.tools.sort()).toEqual(["read", "write"]);
+      expect(p.toolsSettings).toBeUndefined();
+      expect(p.mcpServers).toEqual({});
+      expect(p.includeMcpJson).toBe(false);
+      const rules = p.permissions!.rules;
+      const pick = (capability: string, effect: string): string[] => rules.filter((r) => r.capability === capability && r.effect === effect).flatMap((r) => r.match.map(fwdSlash));
+      // Every allow rule stays inside the worktree; none is relative to the working directory.
+      for (const m of [...pick("fs_read", "allow"), ...pick("fs_write", "allow")]) expect(m === wtf || m.startsWith(wtf + "/")).toBe(true);
+      expect(pick("fs_read", "allow")).toEqual(expect.arrayContaining([wtf, `${wtf}/**`]));
+      expect(pick("fs_write", "allow")).toEqual(expect.arrayContaining([`${wtf}/ok.txt`, `${wtf}/src/**`]));
+      expect(pick("fs_write", "allow")).not.toContain(`${wtf}/**`);
+      // The data home's settings / secrets and the worktree's .git are denied for reads AND writes.
+      for (const capability of ["fs_read", "fs_write"]) {
+        expect(pick(capability, "deny")).toEqual(expect.arrayContaining([fwdSlash(path.join(home, "config.json")), fwdSlash(path.join(home, "secrets.json")), `${wtf}/.git`, `${wtf}/.kiro/**`]));
+      }
+      expect(fs.existsSync(cap.file!)).toBe(false);
+    } finally {
+      resetKiroFormatCache();
+    }
+  }, 30_000);
 
   it("M3: the CLI child runs under the build's private HOME / XDG / TMPDIR / npm cache, with kiro's login dir pointed at the real one", async () => {
     const realData = path.join(fx.root, "real-data");
@@ -211,6 +251,93 @@ describe("M5: kiro chat is confined to the workspace roots and every event is re
     expect(cap.env.HOME).not.toBe(os.homedir());
     expect(path.basename(path.dirname(cap.file!))).toBe("agents");
     expect(fs.existsSync(cap.env.HOME!)).toBe(false);
+  });
+
+  it("kiro-cli 3.x: chat runs on permission rules with NOTHING trusted by name (fs_read by name would open every file)", async () => {
+    const ws = path.join(root, "ws");
+    fs.mkdirSync(ws);
+    // A stand-in for kiro's Windows sign-in store, with one file that must survive the run.
+    const local = path.join(root, "local-appdata");
+    fs.mkdirSync(path.join(local, "Kiro-Cli"), { recursive: true });
+    fs.writeFileSync(path.join(local, "Kiro-Cli", "login.db"), "keep");
+    resetKiroFormatCache();
+    try {
+      const p = new CliProvider(CLI_ADAPTERS.kiro, {
+        binary: () => fake.bin("kiro"),
+        cwd: () => ws,
+        readRoots: () => [ws],
+        dataHome: () => dataHome,
+        baseEnv: { ...fake.env("kiro-agent"), ...KIRO_3, LOCALAPPDATA: local },
+        envPassthrough: FAKE_ENV_PASSTHROUGH,
+      });
+      await streamAll(p);
+      const cap = JSON.parse(fs.readFileSync(path.join(ws, "ok.txt"), "utf8")) as AgentCapture;
+      expect(cap.argv).toEqual(expect.arrayContaining(["--agent", cap.name!, "--trust-tools="]));
+      expect(cap.argv.some((a) => /^--trust-tools=.+/.test(a))).toBe(false);
+      const prof = cap.profile!;
+      expect(prof.tools).toEqual(["read"]);
+      expect(prof.toolsSettings).toBeUndefined();
+      const rules = prof.permissions!.rules;
+      expect(rules.every((r) => r.capability === "fs_read")).toBe(true);
+      const allow = rules.filter((r) => r.effect === "allow").flatMap((r) => r.match);
+      const deny = rules.filter((r) => r.effect === "deny").flatMap((r) => r.match);
+      // Exactly the workspace root (both slash spellings on Windows), and no working-directory rule.
+      expect([...new Set(allow.map(fwdSlash))].sort()).toEqual([fwdSlash(ws), `${fwdSlash(ws)}/**`].sort());
+      expect(deny.map(fwdSlash)).toEqual(expect.arrayContaining([fwdSlash(dataHome), `${fwdSlash(dataHome)}/**`]));
+      if (process.platform === "win32") {
+        // The private HOME held the profile folders and a link to the sign-in store; both spellings of the store are denied.
+        expect(cap.appData).toEqual(["Roaming", "Local"]);
+        const store = fs.realpathSync.native(path.join(local, "Kiro-Cli"));
+        expect(fs.realpathSync.native(cap.storeLink!)).toBe(store);
+        expect(deny.map(fwdSlash)).toEqual(expect.arrayContaining([`${fwdSlash(store)}/**`, `${fwdSlash(path.join(cap.env.HOME!, "AppData", "Local", "Kiro-Cli"))}/**`]));
+      }
+      // The private HOME is gone; the store it linked is untouched.
+      expect(fs.existsSync(cap.env.HOME!)).toBe(false);
+      expect(fs.readFileSync(path.join(local, "Kiro-Cli", "login.db"), "utf8")).toBe("keep");
+    } finally {
+      resetKiroFormatCache();
+    }
+  });
+
+  it("a workspace folder INSIDE the data home stays readable on the rules format, with the data home's own files still denied", () => {
+    const ws = path.join(dataHome, "workspace");
+    fs.mkdirSync(ws);
+    const narrow = dataHomeDenied(dataHome, [ws], "rules", "/u");
+    expect(narrow).not.toContain(dataHome);
+    expect(narrow).toEqual(expect.arrayContaining([path.join(dataHome, "config.json"), path.join(dataHome, "secrets.json"), path.join(dataHome, "token"), path.join("/u", ".ssh")]));
+    // Whole-folder deny, as before: the old format, a root that IS or CONTAINS the data home, or no overlap at all.
+    const outside = path.join(root, "elsewhere");
+    fs.mkdirSync(outside);
+    for (const [roots, format] of [[[ws], "legacy"], [[dataHome], "rules"], [[root], "rules"], [[ws, root], "rules"], [[outside], "rules"], [[], "rules"]] as const) {
+      const d = dataHomeDenied(dataHome, roots, format, "/u");
+      expect(d, `${format} ${roots.join(",")}`).toContain(dataHome);
+      expect(d).toContain(path.join("/u", ".ssh"));
+    }
+    expect(dataHomeDenied(undefined, [ws], "rules", "/u")).toContain(path.join("/u", ".ssh"));
+  });
+
+  it("only the app's own workspace folder is opened up: every other store in the data home is denied by name, and any other inside root keeps the whole-home deny", () => {
+    const ws = path.join(dataHome, "workspace");
+    const chats = path.join(dataHome, "sessions");
+    fs.mkdirSync(path.join(ws, "project"), { recursive: true });
+    fs.mkdirSync(chats);
+    fs.writeFileSync(path.join(dataHome, "something-new.log"), "x");
+    for (const roots of [[ws], [path.join(ws, "project")]]) {
+      const narrow = dataHomeDenied(dataHome, roots, "rules", "/u");
+      expect(narrow).not.toContain(dataHome);
+      expect(narrow.some((p) => p === ws || p.startsWith(ws + path.sep))).toBe(false);
+      // What is in the folder now (known to the app or not), and stores the app has not created yet.
+      expect(narrow).toEqual(expect.arrayContaining([chats, path.join(dataHome, "something-new.log"), path.join(dataHome, "briefs"), path.join(dataHome, "audit.log"), path.join(dataHome, "builds"), path.join(dataHome, "config.json")]));
+    }
+    // A root on the saved chats (alone or beside the workspace) is never opened up.
+    for (const roots of [[chats], [ws, chats], [path.join(dataHome, "briefs")]]) {
+      expect(dataHomeDenied(dataHome, roots, "rules", "/u"), roots.join(",")).toContain(dataHome);
+    }
+    // Nor is a "workspace" that is really a link to another store.
+    fs.rmSync(ws, { recursive: true, force: true });
+    fs.symlinkSync(chats, ws, "junction");
+    expect(dataHomeDenied(dataHome, [ws], "rules", "/u")).toContain(dataHome);
+    fs.unlinkSync(ws);
   });
 
   it("redacts text (even split across chunks), tool args, tool results with the LIVE secret list", async () => {
@@ -299,7 +426,7 @@ describe("m7 / M4: process groups never outlive a run", () => {
 
   it("M4: killTrackedChildren() stops a running CLI (shutdown path)", async () => {
     const started = Date.now();
-    const run = spawnCli({ argv: [fake.bin("gemini"), "-p", "hi"], cwd: dir, timeoutMs: 60_000, baseEnv: fake.env("hang"), envPassthrough: FAKE_ENV_PASSTHROUGH });
+    const run = spawnCli({ argv: [fake.bin("antigravity"), "-p", "hi"], cwd: dir, timeoutMs: 60_000, baseEnv: fake.env("hang"), envPassthrough: FAKE_ENV_PASSTHROUGH });
     await new Promise((r) => setTimeout(r, 300));
     expect(killTrackedChildren("SIGKILL")).toBeGreaterThan(0);
     const exit = await run;

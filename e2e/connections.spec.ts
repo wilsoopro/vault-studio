@@ -56,13 +56,13 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await page.getByTestId("setup-close").click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
   await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");
-  await expect(page.getByRole("group", { name: "Agent login guides" }).getByText("Not checked", { exact: true })).toHaveCount(5);
+  await expect(page.getByRole("group", { name: "Agent login guides" }).getByText("Not checked", { exact: true })).toHaveCount(4);
   // Tools board: on Connections it waits for a click (no probe on open), like the guides.
   await expect(page.getByTestId("tools-board")).toBeVisible();
   await expect(page.getByTestId("tools-board-status")).toHaveText("Not checked yet. Click Check all to start.");
   await expect(page.getByRole("article", { name: "Claude Code login guide" })).toContainText("/status");
-  await page.getByRole("button", { name: /^Gemini CLI/ }).click();
-  await expect(page.getByRole("article", { name: "Gemini CLI login guide" })).toContainText("Code Assist Standard/Enterprise");
+  await page.getByRole("button", { name: /^Antigravity CLI/ }).click();
+  await expect(page.getByRole("article", { name: "Antigravity CLI login guide" })).toContainText("agy");
   await page.getByRole("button", { name: /^Kiro CLI/ }).click();
   await expect(page.getByRole("article", { name: "Kiro CLI login guide" })).toContainText("kiro-cli login");
   expect(probes).toEqual([]);

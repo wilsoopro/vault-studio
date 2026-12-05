@@ -238,7 +238,7 @@ export function Home() {
         </div>
         <aside className="vs-home-connection">
           <PlugsConnected size={22} aria-hidden="true" /><strong>{needsConnection ? "Start with a real connection" : "Your default provider"}</strong>
-          <p>{needsConnection ? "Claude Code, Gemini CLI, Kiro CLI or your own AWS account. Sign in with the provider, then enable it here." : `${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
+          <p>{needsConnection ? "Claude Code, Kiro CLI, Antigravity CLI, Codex CLI or your own AWS account. Sign in with the provider, then enable it here." : `${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
           <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
         </aside>
       </section>

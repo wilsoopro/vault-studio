@@ -380,7 +380,7 @@ export function createBrief(deps: CreateBriefDeps) {
         banners.push("No model is configured, so the mail is sorted by sender and has no drafts.");
       } else if (!TRIAGE_PROVIDER_TYPES.has(pc.type)) {
         // Security decision (review MINOR 9: an allowlist): an agent-CLI
-        // provider (claude / gemini / codex / kiro) runs ITS OWN tools under
+        // provider (claude / antigravity / codex / kiro) runs ITS OWN tools under
         // its own permission mode, so `tools: []` does not disarm it, and a
         // provider type added later is unknown here. Neither is handed mail;
         // the brief falls back to the sender rule.

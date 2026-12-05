@@ -5199,6 +5199,58 @@ kbd {
   gap: 10px;
   margin-top: 10px;
 }
+/* Step 1 "Choose your AI": one card per agent CLI, the Sign in button on the right. */
+.vs-setup-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.vs-setup-tools > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.vs-setup-tool {
+  flex-direction: column;
+  align-items: stretch;
+  cursor: default;
+}
+.vs-setup-tool[data-state="missing"] {
+  opacity: 0.85;
+}
+.vs-setup-tool-pick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+  min-width: 0;
+}
+.vs-setup-tool-pick > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.vs-setup-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.vs-setup-tool-head strong {
+  margin-bottom: 0;
+}
+.vs-setup-tool .vs-setup-note code {
+  overflow-wrap: anywhere;
+}
+.vs-setup-tool > .vs-btn {
+  align-self: flex-start;
+  margin-left: 22px;
+}
+.vs-setup-subhead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin: 16px 0 6px;
+}
 .vs-setup-field {
   display: flex;
   flex-direction: column;
@@ -5241,7 +5293,8 @@ kbd {
     border-radius: 0;
     padding: 14px;
   }
-  .vs-setup-choices {
+  .vs-setup-choices,
+  .vs-setup-tools {
     grid-template-columns: minmax(0, 1fr);
   }
   .vs-setup-summary li {

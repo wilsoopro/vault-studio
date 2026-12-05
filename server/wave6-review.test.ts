@@ -27,6 +27,7 @@ import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
 import { savedCommandArgvProblem } from "./commands-argv.js";
 import { guardedGitStatus } from "./sync-guard.js";
 import { shellAgentEngine } from "./cli-run.js";
+import { agentCliEngine } from "./argv-gate.js";
 import { trackedChildren } from "./builds/children.js";
 import { studioPaths } from "./config.js";
 import type { CliRunEvent, CommandCentreSnapshot, ServiceView } from "../shared/types.js";
@@ -286,21 +287,27 @@ describe("m1: a service's process group is tracked past its launcher", () => {
 
 describe("m2: a Services launch of an agent CLI is charged to the ledger", () => {
   it("a priced agent launcher writes one cli-run row", async () => {
-    h = await startHarness("vs-w6r-ledger-", { config: { budget: { mode: "block", monthlyUsd: 5, engineRunUsd: { "gemini-cli": 0.1 } } } });
-    fs.writeFileSync(path.join(h.home, "services.json"), JSON.stringify([{ id: "agent", port: await freePort(), argv: ["gemini", "--version"] }]));
+    h = await startHarness("vs-w6r-ledger-", { config: { budget: { mode: "block", monthlyUsd: 5, engineRunUsd: { "antigravity-cli": 0.1 } } } });
+    fs.writeFileSync(path.join(h.home, "services.json"), JSON.stringify([{ id: "agent", port: await freePort(), argv: ["agy", "--version"] }]));
     expect((await h.api("POST", "/services/agent/start", {})).status).toBe(200);
     const rows = fs.readFileSync(studioPaths(h.home).usageLedgerJsonl, "utf8").split("\n").filter((l) => l.includes("cli-run"));
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!)).toMatchObject({ what: "cli-run", model: "engine:gemini-cli", costUsd: 0.1 });
+    expect(JSON.parse(rows[0]!)).toMatchObject({ what: "cli-run", model: "engine:antigravity-cli", costUsd: 0.1 });
   });
 });
 
 describe("m3: shell strings naming an agent CLI", () => {
   it("normalizes quoting and honours binaryPath overrides", () => {
-    for (const s of ["cl''aude -p hi", 'cl""aude -p hi', "c\\laude -p hi", "'claude' -p hi", "x; \"kiro-cli\" chat", "co$()dex exec", "gem${}ini"]) expect(shellAgentEngine(s), s).toBeDefined();
+    for (const s of ["cl''aude -p hi", 'cl""aude -p hi', "c\\laude -p hi", "'claude' -p hi", "x; \"kiro-cli\" chat", "co$()dex exec", "a${}gy"]) expect(shellAgentEngine(s), s).toBeDefined();
     expect(shellAgentEngine("/opt/tools/my-agent --go", { claude: { binaryPath: "/opt/tools/my-agent" } })).toBe("claude-code");
     expect(shellAgentEngine("my-agent --go", { claude: { binaryPath: "/opt/tools/my-agent" } })).toBe("claude-code");
     expect(shellAgentEngine("echo hello && ls")).toBeUndefined();
+    // A retired agent CLI that is still installed stays metered.
+    expect(shellAgentEngine("gemini -p hi")).toBe("gemini-cli");
+    expect(shellAgentEngine("gem${}ini -p hi")).toBe("gemini-cli");
+    expect(agentCliEngine(["gemini", "-p", "hi"])).toBe("gemini-cli");
+    expect(agentCliEngine(["env", "TZ=UTC", "gemini", "-p", "hi"])).toBe("gemini-cli");
+    expect(agentCliEngine(["node", "script.js"])).toBeUndefined();
   });
 
   it("a blocking budget refuses an obfuscated agent shell string", async () => {

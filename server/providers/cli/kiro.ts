@@ -14,7 +14,9 @@
  * those tools to paths — the worktree for a build, the workspace roots for
  * chat — with Vault Studio's data home and the user's credential stores
  * denied. Login state: `kiro-cli whoami` exit code only
- * (its output names the account and is dropped).
+ * (its output names the account and is dropped). Models: `kiro-cli chat
+ * --list-models --format json` (verified on kiro-cli 3.8.2, Windows,
+ * 2026-12-05) lists the ids the signed-in plan may pass as `--model`.
  */
 import path from "node:path";
 import { args, isObj, outputText, str, TextJoiner, type CliAdapter, type CliEvent } from "./types.js";
@@ -27,6 +29,42 @@ function kiroOutput(raw: unknown): string {
       .join("\n");
   }
   return outputText(raw);
+}
+
+/**
+ * `kiro-cli chat --list-models --format json` prints one JSON document:
+ * `{"models":[{"model_id","model_name","rate_multiplier","rate_unit",...}]}`.
+ * Only the id (what `--model` takes) and a short label are kept; a banner line
+ * around the JSON, a malformed document or an odd id yields no rows.
+ */
+export function parseKiroModels(stdout: string): { id: string; label: string }[] {
+  const start = stdout.indexOf("{");
+  const end = stdout.lastIndexOf("}");
+  if (start < 0 || end <= start) return [];
+  let doc: unknown;
+  try {
+    doc = JSON.parse(stdout.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  if (!isObj(doc) || !Array.isArray(doc.models)) return [];
+  const out: { id: string; label: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of doc.models) {
+    if (!isObj(m) || typeof m.model_id !== "string") continue;
+    const id = m.model_id.trim();
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(id) || seen.has(id)) continue;
+    const name = typeof m.model_name === "string" && m.model_name.trim() !== "" ? m.model_name.trim() : id;
+    // The plan's relative price, when kiro states it in credits ("2x credits").
+    const rate = typeof m.rate_multiplier === "number" && Number.isFinite(m.rate_multiplier) && m.rate_multiplier > 0 && m.rate_unit === "Credit"
+      ? ` (${Number(m.rate_multiplier.toFixed(2))}x credits)`
+      : "";
+    const label = `${name}${rate}`;
+    if (label.length > 120) continue;
+    seen.add(id);
+    out.push({ id, label });
+  }
+  return out;
 }
 
 export const kiroAdapter: CliAdapter = {
@@ -55,6 +93,7 @@ export const kiroAdapter: CliAdapter = {
   // tells an aim started from INSIDE an existing sandbox session not to nest
   // a second one (which fails with EBUSY).
   wrapperPassthrough: { home: [".toolbox"], env: ["SANDBOX_SESSION_ID"] },
+  modelProbe: { args: ["chat", "--list-models", "--format", "json"], parse: parseKiroModels },
   authProbe: {
     args: ["whoami"],
     interpret({ exitCode, stdout, stderr }) {
@@ -63,7 +102,7 @@ export const kiroAdapter: CliAdapter = {
       return "unknown";
     },
   },
-  argv({ prompt, mode, model, agentName }) {
+  argv({ prompt, mode, model, agentName, rulesProfile }) {
     const out = ["chat", "--no-interactive", "--output-format", "stream-json"];
     // C1/M5: the per-run profile scopes fs_read / fs_write to paths (see
     // kiro-agent.ts); --trust-tools then only names which tools may run
@@ -71,7 +110,12 @@ export const kiroAdapter: CliAdapter = {
     // W1-B: with the user's own config opted in (chat only), agentName is
     // the USER's agent from ~/.kiro/agents instead, with its own scopes.
     if (agentName) out.push("--agent", agentName);
-    out.push(mode === "build" ? "--trust-tools=fs_read,fs_write" : "--trust-tools=fs_read");
+    // kiro-cli 3.x (rulesProfile, see kiro-agent.ts): the generated profile's
+    // allow rules pre-approve exactly its paths, and nothing is trusted by
+    // name. Naming fs_read here would pre-approve EVERY read on 3.8.2 (a file
+    // outside the allow rules was read in a live check), so the list is empty.
+    if (rulesProfile) out.push("--trust-tools=");
+    else out.push(mode === "build" ? "--trust-tools=fs_read,fs_write" : "--trust-tools=fs_read");
     if (model) out.push("--model", model);
     out.push("--", prompt);
     return out;

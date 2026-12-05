@@ -60,7 +60,7 @@ import type { ApprovalEngine } from "./approval/engine.js";
 import { checkArgvDenied } from "./builds/verify.js";
 import { hasOption, launcherChain, programName, savedCommandArgvProblem } from "./commands-argv.js";
 import { checkRepoSafe, realpathSafe } from "./sync-guard.js";
-import { CLI_ADAPTERS } from "./providers/cli/adapters.js";
+import { CLI_ADAPTERS, RETIRED_AGENT_PROGRAMS } from "./providers/cli/adapters.js";
 
 /** The env names an `env VAR=value` launcher may set (rule 5). Exact names, plus LC_*. */
 const SAFE_ENV_NAMES = new Set(["PORT", "HOST", "NODE_ENV", "CI", "TZ", "LANG", "LANGUAGE", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "TERM", "COLUMNS", "LINES", "DEBUG", "LOG_LEVEL", "VERBOSE"]);
@@ -181,18 +181,21 @@ function findRepo(cwd: string): string | undefined {
 }
 
 /**
- * Rebase onto wave 5 (c6f6ed8): an agent CLI (Claude Code, Codex, Gemini,
+ * Rebase onto wave 5 (c6f6ed8): an agent CLI (Claude Code, Codex, Antigravity,
  * Kiro) anywhere in the launcher chain makes model calls the server cannot
  * meter, exactly like a CLI build engine. Its engine id (claude-code,
- * codex-cli, gemini-cli, kiro-cli) is returned so the caller can pass the
+ * codex-cli, antigravity-cli, kiro-cli) is returned so the caller can pass the
  * usage budget gate (`what: "cli-run"`, priced by budget.engineRunUsd, else
  * refused in block mode unless allowUnpriced) and charge one run to the
  * ledger. Matched by program name, and by the basename of a configured
- * binaryPath override. Every other program makes no model call and is not
- * gated.
+ * binaryPath override. A retired agent CLI (Gemini, engine id gemini-cli)
+ * is still matched by program name. Every other program makes no model call
+ * and is not gated.
  */
 export function agentCliEngine(argv: readonly string[], binaryPaths: Readonly<Record<string, { binaryPath?: string } | undefined>> = {}): string | undefined {
   const byProgram = new Map<string, string>();
+  // A retired agent CLI that is still installed is metered like the rest.
+  for (const r of RETIRED_AGENT_PROGRAMS) byProgram.set(programName(r.program), r.engineId);
   for (const [id, a] of Object.entries(CLI_ADAPTERS)) {
     byProgram.set(programName(a.program), a.engineId);
     const bp = binaryPaths[id]?.binaryPath;

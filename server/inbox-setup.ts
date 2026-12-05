@@ -236,7 +236,7 @@ export function createInboxSetup(deps: InboxSetupDeps) {
       return { ...base, state: "done", detail: `Runs ${when}. If Studio was closed then, it runs when you next open it.`, facts, action: { id: "schedule", label: "Save" } };
     }
     if (!briefProvider(cfg()).isApi) {
-      return { ...base, state: "blocked", detail: "The brief needs an API provider such as Bedrock (Settings -> Providers). Studio does not use a personal Claude or Gemini sign-in for work mail.", facts };
+      return { ...base, state: "blocked", detail: "The brief needs an API provider such as Bedrock (Settings -> Providers). Studio does not use a personal Claude or Google sign-in for work mail.", facts };
     }
     return { ...base, state: "todo", detail: "Runs the Daily brief on the days and at the time below.", facts, action: { id: "schedule", label: "Turn on" } };
   }

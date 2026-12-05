@@ -17,7 +17,7 @@
  *
  * The POST accepts exactly those fields. Anything else — in particular a
  * token, key, password or login — is refused: the app never offers, collects,
- * stores or relays a login for Claude / Gemini / Codex / Kiro; it only runs
+ * stores or relays a login for Claude / Antigravity / Codex / Kiro; it only runs
  * the user's already-logged-in binary. A binary override must be an absolute
  * path or a bare program name (no arguments, no shells, no sudo). The wrapper
  * passthrough (fix round F2) is config.json-only and shown read-only in GET
@@ -120,7 +120,7 @@ export function configDirProblem(p: string, adapter: Pick<CliAdapter, "label" | 
   if (!p || p.length > 1024) return "configDir must be 1-1024 characters";
   if (/[\0\r\n]/.test(p)) return "configDir contains a control character";
   if (!path.isAbsolute(p)) return "configDir must be an absolute folder path";
-  if (!adapter.configDirEnv) return `${adapter.label} has no config-folder setting; configDir applies to Claude Code, Codex and the Gemini CLI`;
+  if (!adapter.configDirEnv) return `${adapter.label} has no config-folder setting; configDir applies to Claude Code and Codex`;
   if (dataHome) {
     const rel = path.relative(path.resolve(dataHome), path.resolve(p));
     if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) return "configDir may not be inside Vault Studio's data home";
@@ -135,7 +135,6 @@ export function configDirProblem(p: string, adapter: Pick<CliAdapter, "label" | 
  */
 export const CLI_LOGIN_ARGS: Record<CliId, readonly string[]> = {
   claude: ["auth", "login"],
-  gemini: [],
   // agy signs in on its first interactive launch (no separate login subcommand is documented).
   antigravity: [],
   codex: ["login"],
@@ -256,6 +255,18 @@ export function createCli(deps: CreateCliDeps) {
       ...(deps.dataHome ? { dataHome: deps.dataHome } : {}),
     });
     const chatProvider = chatProviderFor(id);
+    // A CLI's model listing costs seconds on its first ask. This check already
+    // ran the CLI, so for a signed-in one that serves chat the listing starts
+    // now in the background: the chat picker and the provider health check
+    // then find the list ready instead of waiting on it.
+    const chatPc = chatProvider ? config.providers[chatProvider] : undefined;
+    if (s.installed && s.auth === "ok" && adapter.modelProbe && chatPc) {
+      try {
+        void provider(chatPc).listModels().catch(() => undefined);
+      } catch {
+        /* a half-written provider entry: nothing to warm */
+      }
+    }
     const agentName = agentNameFor(id);
     return {
       ...s,
@@ -271,7 +282,7 @@ export function createCli(deps: CreateCliDeps) {
 
   /** The chat Provider for a `type: "cli"` provider config. */
   function provider(pc: ProviderConfig): CliProvider {
-    if (pc.type !== "cli" || !pc.cli) throw new Error('a provider of type "cli" needs a "cli" field (claude, gemini, codex or kiro)');
+    if (pc.type !== "cli" || !pc.cli) throw new Error('a provider of type "cli" needs a "cli" field (claude, antigravity, codex or kiro)');
     const id = pc.cli;
     return new CliProvider(CLI_ADAPTERS[id], {
       // Two accounts for one CLI: the entry's own program / config folder win

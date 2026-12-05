@@ -53,7 +53,7 @@ import { redactString, secretList } from "./redact.js";
 import { createDailySources, type DailySources } from "./brief/daily.js";
 import { createKeeper, type Keeper } from "./brief/keeper.js";
 import { todayInZone } from "./notes.js";
-import { awsSignInCommand, awsStatus, chatProbe } from "./tools-status.js";
+import { awsSignInCommand, awsStatus, chatProbe, chatProbeTimeoutMs } from "./tools-status.js";
 import { createAutomations } from "./automations/api.js";
 import type { Scheduler } from "./automations/scheduler.js";
 import { createLessons } from "./lessons/api.js";
@@ -448,7 +448,7 @@ export interface CreateAppOptions {
   sandbox?: () => SandboxInfo;
   /**
    * Wave 3 (#11): whose AI-assistant histories Insights reads (~/.kiro,
-   * ~/.claude, ~/.codex, ~/.gemini under this folder). Default: the OS home
+   * ~/.claude, ~/.codex, legacy ~/.gemini under this folder). Default: the OS home
    * of the user running the server. Tests point it at a fixture home.
    */
   historyHome?: string;
@@ -458,6 +458,16 @@ export interface CreateAppOptions {
    * the server. Tests point it at a fixture home inside the workspace root.
    */
   userHome?: string;
+  /**
+   * The home the folder SAFETY rules are judged against: which folder may
+   * become a workspace root, what the folder picker walks and refuses, the
+   * agent tools' read deny list and the shell tool's masks. Default:
+   * `userHome`. The desktop entry sets `userHome` to an empty folder so
+   * nothing is imported from the real home on its own; the rules that keep
+   * .ssh, .aws and the home itself out of reach must still be judged against
+   * the REAL home, so it passes that here. Never used to import anything.
+   */
+  guardHome?: string;
   /** Wave 4 review (m1): the pick agent's deadline per pick (default 60 s). Tests shorten it. */
   pickTimeoutMs?: number;
   /** Wave 6 (#18): each health probe's deadline (default 5 s). Tests shorten it. */
@@ -775,7 +785,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // Fix round F1 (M3): the OS sandbox for build setup/verify (bwrap when installed).
   const sandboxInfo = opts.sandbox ?? (() => detectSandbox());
 
-  // Phase 3 item 4: the agent CLIs (claude / gemini / codex / kiro-cli). Their
+  // Phase 3 item 4: the agent CLIs (claude / antigravity / codex / kiro-cli). Their
   // settings (binary override, engine toggle) live in config.cliTools and are
   // persisted on their own route WITHOUT the in-memory API keys (which are
   // merged in from the 0600 secret store and must never reach config.json).
@@ -944,17 +954,19 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // the build tamper guard; commands.json and presets.json ARE in it.
   // S4: the artifacts log (CLI saves) is protected the same way, for the same reason.
   // S7: setup.json too (server-written; an agent must not mark setup finished or a provider tested).
+  // The home the folder safety rules use (see CreateAppOptions.guardHome).
+  const guardHome = opts.guardHome ?? opts.userHome;
   const sandbox = new Sandbox(config.workspaceRoots, {
     protectedPaths: [...protectedDataHomePaths(paths.home), paths.captureDir, paths.runsJsonl, paths.artifactsJsonl, paths.pipelineTraceJsonl, paths.devicesJson, paths.setupJson],
     // S5 (gap 4): the agent's READ path refuses what the Files view refuses
     // (credential folders, data-home guarded files, home dot entries) — one
     // helper, server/fs-deny.ts. devices.json is in both lists.
-    deny: createFsDeny({ dataHome: paths.home, userHome: opts.userHome }),
+    deny: createFsDeny({ dataHome: paths.home, userHome: guardHome }),
   });
   // S2: the rules a NEW workspace root must pass (Settings > Folders and the
   // full settings save): not /, not the home or above it, no credential or
   // hidden home folder. The sandbox above is swapped live by setRoots.
-  const rootRules = folderGuard(paths.home, opts.userHome);
+  const rootRules = folderGuard(paths.home, guardHome);
   // Build a tool context. `allowSpawn` wires the spawn_subagent tool to a real
   // child run; a spawned child gets a context WITHOUT spawn so a subagent
   // cannot recursively spawn further agents (prevents unbounded fan-out).
@@ -970,7 +982,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
       todos: { items: [] },
       // Fix2 (review W1 MAJOR 2): the shell tool's scratch HOME, and its bwrap
       // masks (credential folders + the data home) when bwrap is installed.
-      shellIsolation: { dataHome: paths.home, ...(opts.userHome !== undefined ? { userHome: opts.userHome } : {}), sandbox: sandboxInfo },
+      shellIsolation: { dataHome: paths.home, ...(guardHome !== undefined ? { userHome: guardHome } : {}), sandbox: sandboxInfo },
     };
     if (allowSpawn) {
       ctx.spawnSubagent = async (agentName: string, prompt: string, scope?: DelegationScope): Promise<string> => {
@@ -1816,6 +1828,9 @@ export function createApp(opts: CreateAppOptions): AppContext {
     next.slacker = config.slacker;
     // Calendar Hub: edited only through /api/calendar-hub (D13); this route always keeps the value in force.
     next.calendarHub = config.calendarHub;
+    // The assistant's own settings (desktop port, AI assist off) live only in
+    // config.json and no form sends them: a save that omits them keeps them.
+    if (!req.body || typeof req.body !== "object" || !("jarvis" in req.body)) next.jarvis = config.jarvis;
     // W1-B: the provider form does not carry the chat toggle's `managed`
     // marker; an entry it saves back unchanged (same name, still that CLI)
     // keeps it, so turning "Use for chat" off can still remove it.
@@ -1967,7 +1982,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
         prices: () => config.modelPrices,
         estimateUsd: () => config.budget.reserveUsd,
       });
-      res.json(await chatProbe(metered, model));
+      res.json(await chatProbe(metered, model, chatProbeTimeoutMs(current.type)));
     } catch (err) {
       res.json({ ok: false, error: redactString((err as Error).message).slice(0, 500), ms: 0 });
     }
@@ -2742,7 +2757,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
     listRoots: files.listRoots,
     publicConfig: () => publicConfig(config),
     dataHome: paths.home,
-    ...(opts.userHome !== undefined ? { userHome: opts.userHome } : {}),
+    // The picker and the new-root rules: the guard home (the real home in the desktop app).
+    ...(guardHome !== undefined ? { userHome: guardHome } : {}),
     log,
   });
   // S4: the Artifacts view — chat tool writes (runs ledger), build branches and

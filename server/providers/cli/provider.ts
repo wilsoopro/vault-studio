@@ -1,5 +1,5 @@
 /**
- * server/providers/cli/provider.ts — an agent CLI (claude / gemini / codex /
+ * server/providers/cli/provider.ts — an agent CLI (claude / antigravity / codex /
  * kiro-cli) as a CHAT provider.
  *
  * Each model turn is one headless CLI run: the conversation is flattened into
@@ -37,6 +37,8 @@ import { detectCli } from "./detect.js";
 import type { CliAdapter, CliEvent } from "./types.js";
 import { claudeMcpConfig, mcpSecretValues, writeOwnerMarker, writeTempMcpConfig, type ResolvedMcpServer, type TempMcpConfig } from "./mcp.js";
 import { sensitivePaths, writeKiroAgent } from "./kiro-agent.js";
+import { studioPaths } from "../../config.js";
+import { kiroProfileFormat, prepareKiroWindowsHome, type KiroHomeLinks } from "./kiro-home.js";
 import { pointerEnvOnly, preparePassthrough, type LinkedPassthrough } from "./passthrough.js";
 import type { CliPassthroughSettings } from "../../../shared/types.js";
 
@@ -165,6 +167,77 @@ class EventQueue<T> {
   }
 }
 
+/** `child` is `parent` or lies under it (after resolving links where the path exists). */
+function within(child: string, parent: string): boolean {
+  const real = (p: string): string => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  const rel = path.relative(real(parent), real(child));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+/**
+ * What a kiro CHAT profile denies for the data home and the user's own
+ * credential stores. The data home is denied whole, as before, whenever a
+ * read root is it or contains it. The desktop app's default workspace folder
+ * lies INSIDE the data home, though, and a whole-folder deny would block that
+ * workspace too (deny wins over allow). With the rules format (kiro-cli 3.x,
+ * where a read outside the allow rules was checked live to be refused) and
+ * every overlapping root strictly inside the data home, only the data home's
+ * settings, secrets and instruction files are denied: nothing outside the
+ * roots is readable in the first place.
+ */
+export function dataHomeDenied(dataHome: string | undefined, roots: readonly string[], format: "legacy" | "rules", userHome: string | undefined): string[] {
+  if (!dataHome) return sensitivePaths(undefined, userHome);
+  const whole = [dataHome, ...sensitivePaths(undefined, userHome)];
+  if (format !== "rules") return whole;
+  // Only the app's OWN workspace folder (a plain folder, not a link) may be
+  // opened up. A root that is the data home, sits around it, or points at any
+  // other folder inside it (saved chats, briefs, logs) keeps the whole-home deny.
+  const workspace = path.join(dataHome, "workspace");
+  let plain = false;
+  try {
+    const st = fs.lstatSync(workspace);
+    plain = st.isDirectory() && !st.isSymbolicLink();
+  } catch {
+    plain = false;
+  }
+  const inside = roots.filter((r) => within(r, dataHome));
+  if (!plain || inside.length === 0 || roots.some((r) => within(dataHome, r)) || !inside.every((r) => within(r, workspace))) return whole;
+  // Everything else in the data home is denied by name: what is there now,
+  // every store the app may create later, and the guarded list.
+  const out = new Set<string>(sensitivePaths(dataHome, userHome));
+  let names: string[];
+  try {
+    names = fs.readdirSync(dataHome);
+  } catch {
+    return whole;
+  }
+  for (const p of [...names.map((n) => path.join(dataHome, n)), ...Object.values(studioPaths(dataHome))]) {
+    if (within(dataHome, p) || within(workspace, p) || within(p, workspace)) continue;
+    out.add(p);
+  }
+  return [...out];
+}
+
+type CliModelRow = { id: string; label: string };
+/** How long a listed model set is served before a background refresh. */
+const MODEL_LIST_FRESH_MS = 10 * 60_000;
+/** A list that could not be refreshed is dropped once it is this old (a sign-out, a changed plan). */
+const MODEL_LIST_MAX_STALE_MS = 60 * 60_000;
+/** Listed models per (CLI, resolved program), for this process only. */
+const modelCache = new Map<string, { at: number; rows: readonly CliModelRow[] }>();
+const modelInflight = new Map<string, Promise<readonly CliModelRow[] | undefined>>();
+/** Tests: forget every remembered model list. */
+export function resetCliModelCache(): void {
+  modelCache.clear();
+  modelInflight.clear();
+}
+
 export class CliProvider implements Provider {
   readonly name: string;
 
@@ -177,32 +250,69 @@ export class CliProvider implements Provider {
 
   async listModels(): Promise<Model[]> {
     // "default" means "pass no --model" and let the CLI pick. A named id is
-    // passed through as --model. Antigravity is the one CLI that can list its
-    // subscription models (`agy models`); the others stay a single default so
-    // opening the picker does not spawn them.
+    // passed through as --model. Antigravity (`agy models`) and Kiro
+    // (`kiro-cli chat --list-models`) can list their subscription models; the
+    // others stay a single default so opening the picker does not spawn them.
     const fallback: Model[] = [{ id: "default", label: `${this.adapter.label} (its own default model)`, provider: this.name }];
     const probe = this.adapter.modelProbe;
     if (!probe) return fallback;
     const env = this.opts.baseEnv ?? process.env;
     const bin = resolveBinary(this.opts.binary() ?? this.adapter.program, env);
     if (!bin) return fallback;
-    try {
-      const v = await runProbe({
-        argv: [bin, ...probe.args],
-        cwd: os.tmpdir(),
-        timeoutMs: 20_000,
-        baseEnv: env,
-        ...(this.opts.envPassthrough ? { envPassthrough: this.opts.envPassthrough } : {}),
-      });
-      if (!v.exit.ok) return fallback;
-      const extra = probe.parse(v.stdout)
-        .filter((m) => m.id !== "default")
-        .slice(0, 40)
-        .map((m): Model => ({ id: m.id, label: m.label, provider: this.name }));
-      return extra.length > 0 ? [...fallback, ...extra] : fallback;
-    } catch {
-      return fallback;
+    const withDefault = (rows: readonly CliModelRow[]): Model[] =>
+      rows.length > 0 ? [...fallback, ...rows.map((m): Model => ({ id: m.id, label: m.label, provider: this.name }))] : fallback;
+    // The listing costs seconds (a process start plus the CLI's own network
+    // call), so it is paid once per program: a known list is served at once
+    // and refreshed in the background when it is older than ten minutes.
+    // Keyed by the account too (this entry's own config folder and the home
+    // it runs under), so one sign-in never serves another's list.
+    const dir = this.opts.configDir?.();
+    const overlay = configDirOverlay(this.adapter, dir);
+    if ("error" in overlay) return fallback;
+    const key = [this.adapter.id, bin, dir ?? "", env.USERPROFILE ?? "", env.HOME ?? ""].join("\0");
+    const forgetIfOld = (): void => {
+      const old = modelCache.get(key);
+      if (old && Date.now() - old.at > MODEL_LIST_MAX_STALE_MS) modelCache.delete(key);
+    };
+    const refresh = (): Promise<readonly CliModelRow[] | undefined> => {
+      const running = modelInflight.get(key);
+      if (running) return running;
+      const p = (async (): Promise<readonly CliModelRow[] | undefined> => {
+        try {
+          const v = await runProbe({
+            argv: [bin, ...probe.args],
+            cwd: os.tmpdir(),
+            timeoutMs: 20_000,
+            baseEnv: env,
+            ...(this.opts.envPassthrough ? { envPassthrough: this.opts.envPassthrough } : {}),
+            ...(Object.keys(overlay.env).length > 0 ? { envOverlay: overlay.env } : {}),
+          });
+          if (!v.exit.ok) {
+            forgetIfOld();
+            return undefined;
+          }
+          const rows = probe.parse(v.stdout).filter((m) => m.id !== "default").slice(0, 40);
+          // Only a real list is remembered: a signed-out or failed listing is asked again next time.
+          if (rows.length > 0) modelCache.set(key, { at: Date.now(), rows });
+          else forgetIfOld();
+          return rows;
+        } catch {
+          forgetIfOld();
+          return undefined;
+        } finally {
+          modelInflight.delete(key);
+        }
+      })();
+      modelInflight.set(key, p);
+      return p;
+    };
+    const known = modelCache.get(key);
+    if (known) {
+      if (Date.now() - known.at > MODEL_LIST_FRESH_MS) void refresh();
+      return withDefault(known.rows);
     }
+    const rows = await refresh();
+    return rows ? withDefault(rows) : fallback;
   }
 
   /**
@@ -260,11 +370,16 @@ export class CliProvider implements Provider {
     let privateHome: string | undefined;
     let agentName: string | undefined;
     let pass: LinkedPassthrough | undefined;
+    // Windows: the link to kiro's sign-in store inside the private HOME (./kiro-home.ts).
+    let store: KiroHomeLinks | undefined;
+    // kiro-cli 3.x: the generated profile is in the rules format, so nothing is trusted by name.
+    let rulesProfile = false;
     const overlay: Record<string, string> = {};
     const disposeAll = (): void => {
       tmp?.dispose();
       // F2 (A): unlink the wrapper links first (never their targets).
       pass?.dispose();
+      store?.dispose();
       if (privateHome) {
         try {
           fs.rmSync(privateHome, { recursive: true, force: true });
@@ -312,11 +427,20 @@ export class CliProvider implements Provider {
           ...(dataHome ? { dataHome } : {}),
         });
         pass = prepared.linked;
-        const profile = writeKiroAgent(privateHome, {
-          mode: "chat",
-          read: roots,
-          denied: [...(dataHome ? [dataHome] : []), ...sensitivePaths(undefined, env.HOME), ...pass.links, ...pass.targets],
-        });
+        // Windows: kiro-cli needs its profile folders and its sign-in store
+        // under the HOME it is given; the model is denied the link and its target.
+        store = prepareKiroWindowsHome(privateHome, env);
+        const format = await kiroProfileFormat(bin, { baseEnv: env, ...(this.opts.envPassthrough ? { envPassthrough: this.opts.envPassthrough } : {}) });
+        rulesProfile = format === "rules";
+        const profile = writeKiroAgent(
+          privateHome,
+          {
+            mode: "chat",
+            read: roots,
+            denied: [...dataHomeDenied(dataHome, roots, format, env.HOME), ...pass.links, ...pass.targets, ...store.links, ...store.targets],
+          },
+          format,
+        );
         agentName = profile.name;
         Object.assign(overlay, { HOME: privateHome, USERPROFILE: privateHome }, this.adapter.loginEnv?.(env) ?? {}, pass.env);
         passValues.push(...Object.values(pass.env).filter((v) => v.length >= 4));
@@ -335,7 +459,7 @@ export class CliProvider implements Provider {
       return;
     }
     Object.assign(overlay, dirOverlay.env);
-    const argv = [bin, ...this.adapter.argv({ prompt, mode: "chat", ...(model ? { model } : {}), ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}) })];
+    const argv = [bin, ...this.adapter.argv({ prompt, mode: "chat", ...(model ? { model } : {}), ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}), ...(rulesProfile ? { rulesProfile: true } : {}) })];
     const map = this.adapter.createMapper();
     const q = new EventQueue<SseEvent>();
     let errored = false;

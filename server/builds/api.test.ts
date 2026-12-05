@@ -175,7 +175,7 @@ describe("default build engines", () => {
     try {
       const engines = (await (await fetch(`${url}/builds/engines`, { headers: hdr })).json()) as { engines: { id: string; preflight: { ok: boolean; reason?: string } }[] };
       // Strands first (the default), then one agent-CLI engine per CLI (item 4), each OFF by default.
-      expect(engines.engines.map((e) => e.id)).toEqual(["strands", "claude-code", "gemini-cli", "antigravity-cli", "codex-cli", "kiro-cli"]);
+      expect(engines.engines.map((e) => e.id)).toEqual(["strands", "claude-code", "antigravity-cli", "codex-cli", "kiro-cli"]);
       expect(engines.engines[0]!.preflight).toMatchObject({ ok: false, reason: expect.stringMatching(/mock/) });
       for (const e of engines.engines.slice(1)) expect(e.preflight).toMatchObject({ ok: false, reason: expect.stringMatching(/off/) });
 

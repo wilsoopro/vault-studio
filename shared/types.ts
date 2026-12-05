@@ -251,7 +251,7 @@ export type SessionRecord = z.infer<typeof SessionRecordSchema>;
 export const SseEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), delta: z.string() }),
   // `external` (phase 3, item 4): the tool was run by an EXTERNAL agent CLI
-  // (claude / gemini / codex / kiro-cli) under that CLI's own permission mode.
+  // (claude / agy / codex / kiro-cli) under that CLI's own permission mode.
   // The orchestrator never executes it; it only shows it as a read-only card
   // and forwards the CLI's matching tool_result.
   z.object({ type: z.literal("tool_call"), id: z.string(), name: z.string(), args: z.record(z.unknown()), external: z.boolean().optional() }),
@@ -316,9 +316,16 @@ export type SseEnvelope = z.infer<typeof SseEnvelopeSchema>;
  * only RUNS the user's already-installed, already-logged-in binary: it never
  * offers, collects, stores or relays a login or token for any of them.
  */
-export const CLI_IDS = ["claude", "gemini", "antigravity", "codex", "kiro"] as const;
+export const CLI_IDS = ["claude", "antigravity", "codex", "kiro"] as const;
 export const CliIdSchema = z.enum(CLI_IDS);
 export type CliId = z.infer<typeof CliIdSchema>;
+
+/**
+ * The Gemini CLI was removed on 2026-12-05: Google replaced it with the
+ * Antigravity CLI. A saved provider or cliTools entry for it is dropped when
+ * the config is loaded (server/config.ts, dropRetiredClis).
+ */
+export const RETIRED_CLI_IDS = ["gemini"] as const;
 
 /**
  * Fix round F2 (A): what a host CLI WRAPPER (e.g. a tool-manager shim that
@@ -430,7 +437,7 @@ export const ProviderConfigSchema = z.object({
    * one. `binaryPath` follows the cliTools rules (an absolute path or a bare
    * program name; no shells, no command lines). `configDir` is an absolute
    * folder handed to the CLI as its own config variable (claude:
-   * CLAUDE_CONFIG_DIR, codex: CODEX_HOME, gemini: GEMINI_CLI_HOME) and may not
+   * CLAUDE_CONFIG_DIR, codex: CODEX_HOME) and may not
    * sit inside Studio's data home. Absent = the shared cliTools settings.
    * Studio still never performs the sign-in: the user signs in once with the
    * CLI itself, with that folder set, and Studio only points the run at it.

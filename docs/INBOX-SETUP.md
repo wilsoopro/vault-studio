@@ -31,7 +31,7 @@ summary. See `brief.mail`, `calendar`, `digests.slack` and `brief.digest` in [CO
 ## The schedule
 
 The brief runs on Bedrock if you have it, else on your default provider if that is an API account.
-Set up does not schedule it on a personal Claude or Gemini sign-in. If Studio is closed at the time,
+Set up does not schedule it on an agent CLI sign-in. If Studio is closed at the time,
 the brief runs when you next open it. While the kill switch is on, scheduled runs are paused, and Set
 up says so.
 

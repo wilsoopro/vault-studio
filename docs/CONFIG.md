@@ -54,7 +54,7 @@ invalid value fails fast with a message.
 | `budget.warnAtPct` | number | `80` | Usage turns amber at this share (1–100). |
 | `budget.allowUnpriced` | boolean | `false` | Let a **blocking** budget pass calls to a model with no price (their cost is not counted). Useful when only some of a provider's models are priced: Usage then lists the unpriced models in use (see [Model prices and import](#model-prices-and-import)). |
 | `budget.reserveUsd` | number | `0.05` | The estimate each running model call holds against a blocking budget, and what a priced call that reports no usage is charged. |
-| `budget.engineRunUsd` | object | `{}` | Per-run cost for build engines that report no token usage, keyed by engine id (`claude-code`, `codex-cli`, `gemini-cli`, `kiro-cli`). Under a blocking budget an engine not listed here is refused. The same prices apply when the CLI panel or a service launcher starts that agent CLI (wave 6). |
+| `budget.engineRunUsd` | object | `{}` | Per-run cost for build engines that report no token usage, keyed by engine id (`claude-code`, `kiro-cli`, `antigravity-cli`, `codex-cli`). Under a blocking budget an engine not listed here is refused. The same prices apply when the CLI panel or a service launcher starts that agent CLI (wave 6). |
 | `health.probes` | object[] | provider, mcp, cli, vault, disk | The Health view's read-only probes, at most 32 (see [Health](#health)). |
 | `cliPanel.allowShell` | boolean | `false` | Let the CLI panel take a shell string. Each one still runs only after its own one-time approval (see [CLI panel](#cli-panel)). |
 | `cliPanel.timeoutSec` | number | `60` | Time limit per CLI run (1–600 s). A request may only shorten it. |
@@ -97,8 +97,8 @@ file — see below).
   it to `$VAULT_STUDIO_HOME/secrets.json` (mode 0600) and afterwards shows only a
   masked "set" indicator. Prefer the provider's own API-key environment variable
   in real deployments.
-- `cli` — **cli.** Which agent CLI serves this entry (`claude`, `gemini`,
-  `antigravity`, `codex`, `kiro`).
+- `cli`: **cli.** Which agent CLI serves this entry (`claude`, `kiro`,
+  `antigravity`, `codex`).
 - `binaryPath`, `configDir` — **cli (optional, 2026-11-01).** Two accounts for
   one CLI: a second `cli` entry with its own program and/or its own config
   folder holds a second sign-in, e.g. a personal Claude Code next to a work one.
@@ -111,8 +111,8 @@ file — see below).
   ```
 
   `configDir` is handed to the CLI as its own config variable (claude
-  `CLAUDE_CONFIG_DIR`, codex `CODEX_HOME`, gemini `GEMINI_CLI_HOME`; Kiro and
-  Antigravity have none, so it is refused for them). It must be an absolute
+  `CLAUDE_CONFIG_DIR`, codex `CODEX_HOME`; Kiro and Antigravity have none,
+  so it is refused for them). It must be an absolute
   folder outside the data home, and it must exist: you sign in once with the
   CLI itself with that variable set to the folder, and Studio only points runs
   and the **Test connection** probe at it. `binaryPath` follows the
@@ -133,12 +133,33 @@ file — see below).
 
 ### Agent CLIs: chat, builds and "use my own agents & plugins" (W1-B)
 
-Settings → Agent CLIs has one row per CLI (Claude Code, Gemini CLI, Codex CLI,
-Kiro CLI): its status (Not detected on host / Installed · login unverified /
-Sign-in needed / Login reported by CLI, the same words as the Tools board), three
-toggles, a **How to log in** expander with the CLI's own commands, and a plain
-label for what does not work from here. Each toggle is saved to
-`cliTools.<id>` in config.json and applied **without a restart**.
+Settings → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
+Antigravity CLI, Codex CLI. Each shows its status (Not found / Installed,
+sign-in not checked / Sign-in needed / Signed in, the same words as the Tools
+board), a one-line next step and a **Chat default** chip on the default tool.
+**Sign in** on an installed tool opens its own sign-in window on Windows,
+from loopback only. Studio never sees your password and re-checks when its
+window gets focus after opening sign-in. On other hosts, use the CLI's own
+commands in your terminal.
+
+**Make default** appears for an installed, non-default tool that does not
+report Sign-in needed. Like **Save and continue** on the wizard's Choose your
+AI step, it turns on **Use for chat**, runs the provider check (installed and
+signed in), and only if that check passes creates the unrestricted agent
+named `cli` if missing, then saves the default provider with model `default`.
+A check that cannot confirm sign-in reports that limitation; it does not prove
+a model request will work.
+
+Each row also has **Use for chat** and **Use for builds** toggles. **Advanced**
+contains **Use my own agents & plugins**; **How to log in** lists the CLI's own
+commands. Toggles save to `cliTools.<id>` in config.json and apply **without a
+restart**.
+
+On load, `dropRetiredClis` removes retired CLI provider entries (`type: "cli"`
+with `cli: "gemini"`) and `cliTools.gemini` before validation. If a removed
+provider was the default, it selects an Antigravity provider if one remains,
+otherwise the first remaining provider, and clears the default model. Loading
+does not write the file; the next ordinary save persists the cleaned config.
 
 ```jsonc
 "cliTools": {
@@ -169,13 +190,25 @@ read-only agent profile scoped to the workspace roots; Claude Code gets
 loaded; builds run under the build's private HOME. Your own agents, plugins,
 extensions and MCP servers are therefore **not** loaded.
 
+Kiro on Windows (checked on kiro-cli 3.8.2, 5 December 2026): kiro-cli looks
+for its sign-in under the profile folder, so the private HOME gets a link to
+kiro's own sign-in store for the length of the run. The generated profile
+denies the model both that link and the store, and the link (never the store)
+is removed when the run ends. kiro-cli 3.x reads the profile as permission
+rules and no tool is trusted by name; 2.x keeps the older profile. When a
+workspace root is the desktop app's own `workspace` folder inside the data
+home, that folder stays usable and everything else in the data home is denied
+by name; any other root inside the data home keeps the whole data home denied.
+Not checked: a Kiro build through the app on Windows, and kiro-cli 3.x on
+Linux or macOS.
+
 With it **on**, that CLI runs with your real home folder and its own config:
 
 | CLI | What changes when on |
 |---|---|
 | Kiro | Chat: no generated profile, `--agent <agentName>` from your `~/.kiro/agents` (its own tools, paths and MCP servers apply), real HOME. **Builds are not affected**: a Kiro build always uses the confined profile, because an unattended `fs_write` with no path scope could write anywhere you can. |
 | Claude Code | No `--strict-mcp-config` and no app MCP file, so `~/.claude` plugins and MCP servers load. Builds keep `acceptEdits` and the `git push` / `git remote` deny list; the build runs under your real HOME. |
-| Gemini CLI | Real HOME, so `~/.gemini` extensions load. Builds keep `--approval-mode auto_edit`. |
+| Antigravity CLI | Real HOME lets it find its cached sign-in under `~/.gemini`. Builds keep `--mode accept-edits`; this option is needed because Antigravity has no config-folder pointer for a private HOME. |
 | Codex CLI | Real HOME, so `~/.codex` plugins load. Builds keep `--sandbox workspace-write`. |
 
 What you give up: the CLI can reach whatever your own config allows (every
@@ -190,9 +223,8 @@ everything the CLI prints, the build runner's own checks (branch, remotes,
 allowed paths, verify), and the usage budget. Turn it on only for a CLI whose
 config you trust.
 
-Because API-key env vars are scrubbed, keep a CLI's key in its own config
-(for example `GEMINI_API_KEY` in `~/.gemini/.env`), not in the environment of
-the Vault Studio server.
+Because API-key env vars are scrubbed, use the CLI's own documented
+credential storage, not the environment of the Vault Studio server.
 
 ### Default model
 
@@ -1578,7 +1610,7 @@ could not be written; nothing ran).
   checks refuse), which is why each one needs your own approval of its exact
   text; the folder is re-checked when it runs.
 - Usage budget: a run whose launcher chain starts an agent CLI (`claude`,
-  `codex`, `gemini`, `kiro-cli`, or a configured `binaryPath`), and a shell
+  `kiro-cli`, `agy`, `codex`, or a configured `binaryPath`), and a shell
   string that names one, makes model calls the server cannot meter. It is
   gated and charged like a CLI build engine run: `budget.engineRunUsd[<engine
   id>]` per run, and under a **blocking** budget it is refused (`402
@@ -2264,7 +2296,7 @@ add the id in the agent editor.
 |---|---|
 | Bedrock, Anthropic and OpenAI chat (in-process) | Yes: the agent's allowed servers' tools, through the approval engine. |
 | Claude Code (CLI) chat | Yes: a 0600 temp `--mcp-config` with only the agent's allowed servers. Builds get only servers marked *Offer to CI builds*. |
-| Kiro, Gemini and Codex CLIs | No. They use their own MCP configuration, or yours with *use my own agents & plugins* (own-config mode, see [Agent CLIs](#agent-clis-chat-builds-and-use-my-own-agents--plugins-w1-b)). |
+| Kiro, Antigravity and Codex CLIs | No. They use their own MCP configuration, or yours with *use my own agents & plugins* (own-config mode, see [Agent CLIs](#agent-clis-chat-builds-and-use-my-own-agents--plugins-w1-b)). |
 
 Automations, the Morning brief and the Calendar call a named server's tool
 directly; that server must be enabled.

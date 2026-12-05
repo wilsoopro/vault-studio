@@ -64,7 +64,7 @@ export interface PassthroughDefaults {
 export const NO_PASSTHROUGH: PassthroughDefaults = Object.freeze({ home: [], env: [] });
 
 /**
- * Defaults for an npm-installed CLI (claude / gemini / codex): the Node
+ * Defaults for an npm-installed CLI (claude / codex): the Node
  * version managers whose PATH shims find their installs through HOME. NOT
  * verified live — none of those CLIs is installed on the build host; covered
  * by fixture tests only.

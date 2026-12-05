@@ -1,6 +1,6 @@
 /**
  * server/builds/engines/types.ts — the contract every CI build engine
- * implements (Strands today; the CLI engines — claude / gemini / codex /
+ * implements (Strands today; the CLI engines — claude / antigravity / codex /
  * kiro-cli — plug into the same interface later).
  *
  * Division of labour (the runner owns everything that must be trustworthy):

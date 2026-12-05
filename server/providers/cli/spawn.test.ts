@@ -81,7 +81,7 @@ describe("spawnCli", () => {
   it("times out a hung CLI and kills its whole process group, grandchild included", async () => {
     const c = collect();
     const exit = await spawnCli({
-      argv: [fake.bin("gemini"), "-p", "x"],
+      argv: [fake.bin("antigravity"), "-p", "x"],
       cwd,
       timeoutMs: 800,
       baseEnv: fake.env("hang"),

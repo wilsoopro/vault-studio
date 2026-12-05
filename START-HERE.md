@@ -63,8 +63,19 @@ of the complete app. External documentation links leave the preview when clicked
    model, click **Test connection** and save. A model list alone does not prove access, and
    a real chat may cost money.
 5. Set a monthly budget on the **Usage** page before real use.
-6. For a personal Claude or Gemini CLI account, sign in through that CLI yourself. Never
-   paste passwords, tokens or codes into a chat.
+6. For Claude Code, Kiro CLI, Antigravity CLI or Codex CLI, complete the tool's own
+   sign-in. **Sign in** in the wizard or **Settings → Agent CLIs** opens its window on
+   Windows, from loopback only. Studio never sees your password and checks again when
+   you return. Never paste passwords, tokens or codes into a chat.
+
+The first-run wizard has four steps: **Choose your AI**, **Cost**, **Folders**, **Done**.
+Step 1 shows cards for Claude Code, Kiro CLI, Antigravity CLI and Codex CLI in that order,
+each with a state chip and, when installed, **Sign in**. **Or use an API provider** below
+them offers AWS Bedrock, Anthropic and Local Ollama. With a CLI picked, **Save and continue**
+turns on **Use for chat**, runs its install and sign-in check, and only if it passes creates
+the unrestricted `cli` agent if missing, then makes the tool the default provider on model
+`default`. A check can report that sign-in could not be confirmed; it is not proof that a
+model request will work. There is no separate Agent CLIs step.
 
 ## 3. Full app, including your own uploads (explicit opt-in)
 

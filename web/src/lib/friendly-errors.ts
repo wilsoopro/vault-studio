@@ -31,7 +31,7 @@ const RULES: Rule[] = [
     test: /restricts its tools.*controls its own tools/i,
     result: {
       title: "This agent can't run with an agent CLI",
-      hint: "Gemini, Kiro and Claude CLIs use their own tools. Switch this chat to the cli agent and send again.",
+      hint: "Kiro, Claude, Antigravity and Codex CLIs use their own tools. Switch this chat to the cli agent and send again.",
       action: { kind: "use-cli-agent", label: "Switch to cli agent" },
     },
   },
@@ -89,6 +89,17 @@ const RULES: Rule[] = [
       title: "Choose a model first",
       hint: "Pick a model in the chat bar, then send again.",
       action: { kind: "pick-model", label: "Pick a model" },
+    },
+  },
+  {
+    // Kiro CLI could not find a home folder inside the private folder Studio
+    // gives it per chat. Studio now prepares that folder on Windows, so this
+    // is rare; the user's own Kiro settings remain the way round it.
+    test: /home directory not found/i,
+    result: {
+      title: "Kiro CLI couldn't start",
+      hint: "Kiro CLI could not start in the private folder Studio gives it for a chat. Open Settings, find Kiro CLI under Agent CLIs, turn on \"Use my own agents & plugins\", then send again.",
+      action: { kind: "open-providers", label: "Open Settings" },
     },
   },
   {

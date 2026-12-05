@@ -70,10 +70,10 @@ const okTxt = (b: { worktreePath?: string }) => fs.readFileSync(path.join(b.work
 
 describe("CLI build engines", () => {
   it("ids and labels are stable (kiro-cli is the self-build engine)", () => {
-    expect(Object.values(CLI_ADAPTERS).map((a) => a.engineId)).toEqual(["claude-code", "gemini-cli", "antigravity-cli", "codex-cli", "kiro-cli"]);
+    expect(Object.values(CLI_ADAPTERS).map((a) => a.engineId)).toEqual(["claude-code", "antigravity-cli", "codex-cli", "kiro-cli"]);
   });
 
-  for (const cli of ["claude", "gemini", "antigravity", "codex", "kiro"] as const) {
+  for (const cli of ["claude", "antigravity", "codex", "kiro"] as const) {
     it(`${cli}: runs in the worktree, runner commits + verifies, tool events on the timeline -> ready`, async () => {
       const { runner, queued } = await runWith(cli);
       const { done } = await runner.start(queued.id);
@@ -143,7 +143,7 @@ describe("CLI build engines", () => {
     for (const [cli, o, msg] of [
       ["claude", { scenario: "error" }, /authentication_error/],
       ["codex", { scenario: "exit3" }, /exited with code 3/],
-      ["gemini", { scenario: "hang", timeoutMs: 800 }, /timed out/],
+      ["antigravity", { scenario: "hang", timeoutMs: 800 }, /timed out/],
     ] as const) {
       const { runner, queued } = await runWith(cli, o);
       const b = await (await runner.start(queued.id)).done;

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeFakeBins, FAKE_ENV_PASSTHROUGH, type FakeBins } from "./testing.js";
-import { CliProvider, chatPrompt } from "./provider.js";
+import { CliProvider, chatPrompt, resetCliModelCache } from "./provider.js";
 import { CLI_ADAPTERS } from "./adapters.js";
 import type { CliId, SseEvent } from "../../../shared/types.js";
 import { runChat } from "../../sse.js";
@@ -57,6 +57,25 @@ describe("CliProvider", () => {
     expect(models[0]!.id).toBe("default");
   });
 
+  it("lists kiro's real models after the default, and remembers them instead of asking the CLI again", async () => {
+    resetCliModelCache();
+    const make = (env: NodeJS.ProcessEnv) => new CliProvider(CLI_ADAPTERS.kiro, { binary: () => fake.bin("kiro"), cwd: () => root, baseEnv: env, envPassthrough: FAKE_ENV_PASSTHROUGH });
+    // Signed out: the listing fails, only the default is offered, and nothing is remembered.
+    expect((await make(fake.env(undefined, "logged-out")).listModels()).map((m) => m.id)).toEqual(["default"]);
+    const first = await make(fake.env()).listModels();
+    expect(first.map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
+    expect(first[2]).toEqual({ id: "fixture-large", label: "fixture-large (2x credits)", provider: "cli:kiro" });
+    // The fake would now answer with a different list; a remembered list is served without a new run.
+    const changed = { ...fake.env(), FAKE_CLI_PAYLOAD: "fixture-other" };
+    expect((await make(changed).listModels()).map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
+    resetCliModelCache();
+    expect((await make(changed).listModels()).map((m) => m.id)).toEqual(["default", "fixture-other"]);
+    // A different account (another home folder) is asked for its own list, never served this one.
+    const otherHome = { ...fake.env(), HOME: path.join(root, "someone-else"), USERPROFILE: path.join(root, "someone-else") };
+    expect((await make(otherHome).listModels()).map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
+    resetCliModelCache();
+  }, 60_000);
+
   it("maps claude stream-json to text, external tool cards and usage", async () => {
     const evs = await streamAll(provider("claude"));
     const text = evs.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta).join("");
@@ -74,14 +93,14 @@ describe("CliProvider", () => {
   });
 
   it("surfaces exactly one error for a CLI error event, a non-zero exit, and a timeout", async () => {
-    for (const cli of ["claude", "gemini", "antigravity", "codex", "kiro"] as const) {
+    for (const cli of ["claude", "antigravity", "codex", "kiro"] as const) {
       const errs = (await streamAll(provider(cli, "error"))).filter((e) => e.type === "error");
       expect(errs, cli).toHaveLength(1);
     }
     const exit3 = (await streamAll(provider("codex", "exit3"))).filter((e) => e.type === "error");
     expect(exit3).toHaveLength(1);
     expect((exit3[0] as { message: string }).message).toMatch(/exited with code 3/);
-    const hung = (await streamAll(provider("gemini", "hang", { timeoutMs: 600 }))).filter((e) => e.type === "error");
+    const hung = (await streamAll(provider("antigravity", "hang", { timeoutMs: 600 }))).filter((e) => e.type === "error");
     expect(hung).toHaveLength(1);
     expect((hung[0] as { message: string }).message).toMatch(/timed out/);
   }, 30_000);
@@ -96,7 +115,7 @@ describe("CliProvider", () => {
   }, 15_000);
 
   it("reports a missing binary as an error with the install hint, never a throw", async () => {
-    const p = new CliProvider(CLI_ADAPTERS.gemini, { binary: () => path.join(root, "missing-gemini"), cwd: () => root });
+    const p = new CliProvider(CLI_ADAPTERS.antigravity, { binary: () => path.join(root, "missing-antigravity"), cwd: () => root });
     const errs = (await streamAll(p)).filter((e) => e.type === "error");
     expect(errs).toHaveLength(1);
     expect((errs[0] as { message: string }).message).toMatch(/not installed|could not start/i);
@@ -139,13 +158,13 @@ describe("runChat with an external CLI provider", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "vs-cliprov-home-"));
     try {
       const registry = createDefaultRegistry();
-      // gemini's recorded tool is read_file: the SAME name as an app builtin.
+      // antigravity's recorded tool is read_file: the SAME name as an app builtin.
       expect(registry.get("read_file")).toBeDefined();
       const engine = new ApprovalEngine({ auditLogPath: path.join(home, "audit.log"), yolo: new YoloController() });
       const coder = BUILTIN_AGENTS.find((a) => a.name === "coder")!;
       const events: SseEvent[] = [];
       for await (const ev of runChat({
-        provider: provider("gemini"),
+        provider: provider("antigravity"),
         registry,
         engine,
         toolCtx: { sandbox: new Sandbox([root]), memoryDir: path.join(home, "memory"), todos: { items: [] } },
@@ -158,10 +177,10 @@ describe("runChat with an external CLI provider", () => {
       expect(events.some((e) => e.type === "approval_request")).toBe(false);
       const results = events.filter((e) => e.type === "tool_result");
       // Exactly the CLI's own result, once — the app's read_file never ran.
-      expect(results).toEqual([{ type: "tool_result", id: "read_file-1", result: "# fixture", isError: false }]);
+      expect(results).toEqual([{ type: "tool_result", id: "step-1", result: "# fixture", isError: false }]);
       const resolved = events.find((e) => e.type === "approval_resolved") as { decision: { reason?: string; auto: boolean } } | undefined;
       expect(resolved?.decision.auto).toBe(true);
-      expect(resolved?.decision.reason).toMatch(/gemini/i);
+      expect(resolved?.decision.reason).toMatch(/antigravity/i);
       expect(events[events.length - 1]).toEqual({ type: "done" });
       // One model turn only: the external call does not loop the orchestrator.
       expect(events.filter((e) => e.type === "token_usage")).toHaveLength(1);

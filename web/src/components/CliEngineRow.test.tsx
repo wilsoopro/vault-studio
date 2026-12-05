@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CliId, CliStatus } from "@shared/types";
 import { CLI_CAPABILITY_LABEL, CLI_LOGIN_STEPS } from "../../../shared/cli-engines";
-import { CliEngineRow, cliStatusText, ownConfigCost } from "./CliEngineRow";
+import { CliEngineRow, cliNextStep, cliStatusText, ownConfigCost } from "./CliEngineRow";
 
 function status(id: CliId, over: Partial<CliStatus> = {}): CliStatus {
   return {
@@ -32,11 +32,11 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").repl
 
 describe("CliEngineRow", () => {
   it("pins the honest labels (FINAL-REVIEW item 10) and shows them on the right rows", () => {
-    expect(CLI_CAPABILITY_LABEL.gemini).toContain("Google sign-in, API key or Vertex AI");
+    expect(Object.keys(CLI_CAPABILITY_LABEL).sort()).toEqual(["antigravity", "claude", "codex", "kiro"]);
     expect(CLI_CAPABILITY_LABEL.claude).toMatch(/^Phone Remote Control is not available on Bedrock/);
     expect(CLI_CAPABILITY_LABEL.codex).toBe("Phone use needs the Codex desktop app.");
     expect(CLI_CAPABILITY_LABEL.kiro).toBeNull();
-    for (const id of ["gemini", "claude", "codex"] as const) {
+    for (const id of ["claude", "codex"] as const) {
       expect(render(status(id))).toContain(`data-testid="cli-label-${id}"`);
       expect(render(status(id))).toContain(esc(CLI_CAPABILITY_LABEL[id]!));
     }
@@ -47,7 +47,6 @@ describe("CliEngineRow", () => {
     const want: Record<CliId, string[]> = {
       kiro: ["kiro-cli login"],
       claude: ["claude", "/status"],
-      gemini: ["gemini"],
       antigravity: ["agy", "agy -p /quota"],
       codex: ["codex login --device-auth"],
     };
@@ -62,16 +61,50 @@ describe("CliEngineRow", () => {
       expect(cmds).toEqual(expect.arrayContaining(want[id]));
       for (const c of cmds) expect(html).toContain(`<code class="mono">${esc(c)}</code>`);
     }
-    expect(CLI_LOGIN_STEPS.gemini[0]!.note).toMatch(/GEMINI_API_KEY/);
+    expect(Object.keys(CLI_LOGIN_STEPS)).not.toContain("gemini");
     // Never a field that collects a login.
     expect(render(status("claude"))).not.toMatch(/type="password"|token/i);
   });
 
   it("status: the same words as the Tools board and Connections", () => {
-    expect(cliStatusText({ installed: false, auth: "unknown" })).toBe("Not detected on host");
+    expect(cliStatusText({ installed: false, auth: "unknown" })).toBe("Not found");
     expect(cliStatusText({ installed: true, auth: "login-needed" })).toBe("Sign-in needed");
-    expect(cliStatusText({ installed: true, auth: "ok" })).toBe("Login reported by CLI");
-    expect(cliStatusText({ installed: true, auth: "unknown" })).toBe("Installed · login unverified");
+    expect(cliStatusText({ installed: true, auth: "ok" })).toBe("Signed in");
+    expect(cliStatusText({ installed: true, auth: "unknown" })).toBe("Installed, sign-in not checked");
+  });
+
+  it("sign-in section (2026-12-05): one next step per state, one filled button, and the chat default is marked", () => {
+    const row = (c: CliStatus, extra: { isDefault?: boolean; busy?: boolean } = {}) =>
+      renderToStaticMarkup(<CliEngineRow cli={c} path="" onPath={() => {}} onSave={() => {}} onLogin={() => {}} onMakeDefault={() => {}} {...extra} />);
+    const filled = (html: string, testId: string) => new RegExp(`class="vs-btn" data-testid="${testId}"`).test(html);
+    // Not signed in: Sign in is the filled button; no Make default yet.
+    const needs = row(status("kiro", { auth: "login-needed" }));
+    expect(needs).toMatch(/class="vs-chip vs-chip-warn" data-testid="cli-installed-kiro">Sign-in needed</);
+    expect(filled(needs, "cli-signin-kiro")).toBe(true);
+    expect(needs).not.toContain("cli-make-default-kiro");
+    expect(needs).toContain("Press Sign in and finish in the window that opens.");
+    // Signed in, not the default: Make default is the filled button, Sign in again steps back.
+    const ready = row(status("kiro"));
+    expect(ready).toMatch(/class="vs-chip vs-chip-ok" data-testid="cli-installed-kiro">Signed in</);
+    expect(filled(ready, "cli-make-default-kiro")).toBe(true);
+    expect(ready).toMatch(/class="vs-btn-ghost vs-btn" data-testid="cli-signin-kiro">Sign in again</);
+    expect(ready).not.toContain("cli-default-kiro");
+    // The chat default: marked, and nothing left to press but Sign in again.
+    const def = row(status("kiro", { chatEnabled: true, chatProvider: "kiro" }), { isDefault: true });
+    expect(def).toMatch(/data-testid="cli-default-kiro">Chat default</);
+    expect(def).not.toContain("cli-make-default-kiro");
+    expect(def).toContain("Chat uses this tool.");
+    // Not installed: no Sign in, no Make default, and the line says what to do.
+    const missing = row(status("codex", { installed: false, auth: "unknown" }));
+    expect(missing).not.toContain("cli-signin-codex");
+    expect(missing).not.toContain("cli-make-default-codex");
+    expect(missing).toContain("Studio could not find codex on this computer.");
+    // While a save or check runs the buttons wait.
+    expect(row(status("kiro"), { busy: true })).toMatch(/data-testid="cli-make-default-kiro" disabled=""/);
+    // Without the callback (an older caller) there is no Make default button.
+    expect(render(status("kiro"))).not.toContain("cli-make-default-kiro");
+    expect(cliNextStep({ installed: true, auth: "unknown", label: "Antigravity CLI" })).toMatch(/no sign-in check Studio can run/);
+    expect(cliNextStep({ installed: true, auth: "ok", label: "Kiro CLI" })).toBe("Signed in. Press Make default to chat through it.");
   });
 
   it("kiro with own config: the agent dropdown lists the agents and selects the chosen one; others have none", () => {

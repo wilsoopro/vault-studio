@@ -1,13 +1,14 @@
 /**
  * e2e/setup-wizard.spec.ts — S7: the first-run setup wizard on the mock
  * provider. A fresh home (no setup.json) opens the wizard by itself; the spec
- * keeps Mock, loads the bundled prices, sets a $50 warn budget, picks a
- * workspace folder and a notes vault inside it with the folder picker, skips
- * the agent CLIs, finishes, and chats "hi" (the mock echoes it). After a
- * reload the wizard stays closed: setup.json now says it was finished.
+ * sees the four AI tools on step 1 and skips it (so the fixture's Mock stays),
+ * loads the bundled prices, sets a $50 warn budget, picks a workspace folder
+ * and a notes vault inside it with the folder picker, finishes, and chats
+ * "hi" (the mock echoes it). After a reload the wizard stays closed:
+ * setup.json now says it was finished.
  *
  * With VS_SHOTS_DIR set it also saves the README/report screenshots: steps
- * 1, 3 and 5 at 1280 wide and step 3 at 390 wide.
+ * 1, 3 and 4 at 1280 wide and step 3 at 390 wide.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +23,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 test.describe("setup wizard (S7)", () => {
-  test("fresh home: wizard opens, five steps on mock, chat answers, and it stays closed on reload", async ({ page, server }) => {
+  test("fresh home: wizard opens, four steps on mock, chat answers, and it stays closed on reload", async ({ page, server }) => {
     // boot.ts marks setup finished for every other spec; this one starts fresh.
     fs.rmSync(path.join(server.home, "setup.json"), { force: true });
     fs.mkdirSync(path.join(server.root, "workspace", "notes"), { recursive: true });
@@ -35,16 +36,22 @@ test.describe("setup wizard (S7)", () => {
     await expect(wizard).toBeVisible();
     const title = page.getByTestId("setup-step-title");
 
-    // 1. Model provider: no demo (mock) choice is offered any more; the step is
-    // skipped, so the fixture home's own mock provider stays in force.
-    await expect(title).toHaveText("Step 1 of 5: Model provider");
+    // 1. Choose your AI: the four agent CLIs (no Gemini CLI: Antigravity replaced
+    // it) each with a state, then the API providers; no demo (mock) choice. The
+    // step is skipped, so the fixture home's own mock provider stays in force.
+    await expect(title).toHaveText("Step 1 of 4: Choose your AI");
+    for (const id of ["claude", "kiro", "antigravity", "codex"]) {
+      await expect(page.getByTestId(`setup-tool-${id}`)).toBeVisible();
+      await expect(page.getByTestId(`setup-tool-state-${id}`)).not.toBeEmpty();
+    }
+    await expect(page.getByTestId("setup-tool-gemini")).toHaveCount(0);
     await expect(page.getByTestId("setup-choice-mock")).toHaveCount(0);
-    await expect(page.getByTestId("setup-step-provider")).toContainText("skip this step");
+    await expect(page.getByTestId("setup-step-provider")).toContainText("Studio never sees your password");
     await shot(page, "step1-provider-1280.png");
     await page.getByTestId("setup-skip").click();
 
     // 2. Cost: bundled prices + $50 a month, warn.
-    await expect(title).toHaveText("Step 2 of 5: Cost");
+    await expect(title).toHaveText("Step 2 of 4: Cost");
     await page.getByTestId("setup-load-prices").click();
     await expect(page.getByTestId("setup-prices-status")).toContainText(/Loaded \d+ bundled prices/);
     await expect(page.getByTestId("setup-budget-mode")).toHaveValue("warn");
@@ -52,7 +59,7 @@ test.describe("setup wizard (S7)", () => {
     await page.getByTestId("setup-next").click();
 
     // 3. Folders: pick a workspace folder, then the notes vault inside it.
-    await expect(title).toHaveText("Step 3 of 5: Folders");
+    await expect(title).toHaveText("Step 3 of 4: Folders");
     await expect(page.getByTestId("setup-step-folders")).toContainText("Studio may only read and write inside these folders");
     await page.getByTestId("setup-pick-root").click();
     const picker = page.getByTestId("folder-picker");
@@ -77,20 +84,16 @@ test.describe("setup wizard (S7)", () => {
     }
     await page.getByTestId("setup-next").click();
 
-    // 4. Agent CLIs: skip.
-    await expect(title).toHaveText("Step 4 of 5: Agent CLIs");
-    await expect(page.getByTestId("cli-tools-section")).toBeVisible();
-    await page.getByTestId("setup-skip").click();
-
-    // 5. Done: the summary is what the server now has in force.
-    await expect(title).toHaveText("Step 5 of 5: Done");
+    // 4. Done: the summary is what the server now has in force.
+    await expect(title).toHaveText("Step 4 of 4: Done");
     await expect(page.getByTestId("setup-summary-provider")).toContainText("mock");
     await expect(page.getByTestId("setup-summary-prices")).toContainText(/\d+ models priced/);
     await expect(page.getByTestId("setup-summary-budget")).toContainText("warn at $50 a month");
     await expect(page.getByTestId("setup-summary-folders")).toContainText("workspace");
     await expect(page.getByTestId("setup-summary-vault")).toContainText("notes");
-    await expect(page.getByTestId("setup-summary-clis")).toContainText("(skipped)");
-    await shot(page, "step5-done-1280.png");
+    await expect(page.getByTestId("setup-summary-provider")).toContainText("(skipped)");
+    await expect(page.getByTestId("setup-summary-clis")).toHaveCount(0);
+    await shot(page, "step4-done-1280.png");
     await page.getByTestId("setup-open-chat").click();
     await expect(wizard).toHaveCount(0);
     // The budget is on now, so the composer no longer offers to set one.
@@ -124,9 +127,9 @@ test.describe("setup wizard (S7)", () => {
     // Settings is a page now (Phase B): the wizard opens over it.
     await expect(page.getByTestId("setup-wizard")).toBeVisible();
     await page.getByTestId("setup-skip").click();
-    await expect(page.getByTestId("setup-step-title")).toHaveText("Step 2 of 5: Cost");
+    await expect(page.getByTestId("setup-step-title")).toHaveText("Step 2 of 4: Cost");
     await page.getByTestId("setup-back").click();
-    await expect(page.getByTestId("setup-step-title")).toHaveText("Step 1 of 5: Model provider");
+    await expect(page.getByTestId("setup-step-title")).toHaveText("Step 1 of 4: Choose your AI");
     await page.getByTestId("setup-close").click();
     await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
   });
@@ -143,11 +146,11 @@ test.describe("setup wizard (S7)", () => {
     // ...but not while the wizard (whose Cost step asks the same) is open.
     await expect(page.getByTestId("composer-budget-prompt")).toHaveCount(0);
     await page.getByTestId("setup-skip").click();
-    await expect(title).toHaveText("Step 2 of 5: Cost");
+    await expect(title).toHaveText("Step 2 of 4: Cost");
     await expect(title).toBeFocused();
     await expect(page.getByTestId("setup-step-panel")).toHaveAttribute("data-dir", "forward");
     await page.getByTestId("setup-back").click();
-    await expect(title).toHaveText("Step 1 of 5: Model provider");
+    await expect(title).toHaveText("Step 1 of 4: Choose your AI");
     await expect(title).toBeFocused();
     await expect(page.getByTestId("setup-step-panel")).toHaveAttribute("data-dir", "back");
     await page.getByTestId("setup-close").click();

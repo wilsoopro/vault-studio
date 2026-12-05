@@ -19,7 +19,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigSchema, type Config } from "../shared/types.js";
-import { studioPaths, writeConfigAtomic } from "./config.js";
+import { dropRetiredClis, studioPaths, writeConfigAtomic } from "./config.js";
+import { folderGuard, newRootRefusal, type FolderGuard } from "./folders.js";
 import { createApp, type AppContext } from "./index.js";
 
 const LOOPBACK = "127.0.0.1";
@@ -34,6 +35,12 @@ export interface DesktopOptions {
   bindHost?: string;
   /** Let spawned CLIs see the caller's PATH. Off here = empty PATH (the launcher turns it on unless --no-cli-path). */
   allowCliPath?: boolean;
+  /**
+   * The home the folder safety rules are judged against (the picker, which
+   * folder may be a workspace root, the tools' deny list). Default: the OS
+   * home. Tests point it at a fixture home. Nothing is imported from it.
+   */
+  guardHome?: string;
 }
 
 export interface DesktopHandle {
@@ -135,17 +142,43 @@ export function desktopRequestAllowed(host: string | undefined, origin: string |
   return SENSOR_ROUTES.some((route) => method === route.method && urlPath === route.path);
 }
 
-/** Build the config: persisted user choices survive, boundary settings are forced every launch. */
-export function buildDesktopConfig(existing: unknown, workspace: string, port: number): Config {
+/**
+ * Build the config: persisted user choices survive, boundary settings are forced every launch.
+ *
+ * Workspace roots: a root inside the dedicated workspace is kept (as before).
+ * A root OUTSIDE it is kept only when `outside` (the folder rules, judged
+ * against the real home) is given AND the root is a folder the user could add
+ * in Settings > Workspace right now: it exists, is a folder, and neither its
+ * written path nor its real path is the whole disk, the home, a folder
+ * holding the home, a credential or hidden home folder, or the data home (or
+ * inside it, or holding it). Everything else is dropped for this launch, so a
+ * settings file edited by hand cannot widen the boundary past what the
+ * Settings page itself would accept. Nothing is ever ADDED here.
+ */
+export function buildDesktopConfig(existing: unknown, workspace: string, port: number, outside?: FolderGuard): Config {
+  // A settings file saved before an agent CLI was retired still names it:
+  // drop those entries first, or the schema refuses the file and the app
+  // cannot start (same clean-up loadConfig does).
   const base: Record<string, unknown> =
-    existing && typeof existing === "object" ? { ...(existing as Record<string, unknown>) } : {
+    existing && typeof existing === "object" ? dropRetiredClis({ ...(existing as Record<string, unknown>) }) : {
       providers: {}, killSwitch: true, cliTools: {}, insights: { sources: [] }, health: { probes: [] },
     };
   const roots = Array.isArray(base["workspaceRoots"]) ? (base["workspaceRoots"] as unknown[]) : [];
-  // Only roots inside the dedicated workspace survive; never the Vault or home.
   const realWorkspace = realResolve(workspace);
+  /** A root outside the workspace: only a folder the Settings page would accept today. */
+  const userAdded = (r: string): boolean => {
+    if (!outside) return false;
+    try {
+      const real = fs.realpathSync.native(path.resolve(r));
+      if (!fs.statSync(real).isDirectory()) return false;
+      return newRootRefusal(real, outside) === null && newRootRefusal(path.resolve(r), outside) === null;
+    } catch {
+      return false; // missing or unreadable: not kept this launch
+    }
+  };
   const kept = roots.filter((r): r is string => {
-    if (typeof r !== "string" || !path.isAbsolute(r) || !inside(workspace, r)) return false;
+    if (typeof r !== "string" || !path.isAbsolute(r)) return false;
+    if (!inside(workspace, r)) return userAdded(r);
     // A junction/symlink inside the workspace must not point outside it.
     try { return inside(realWorkspace, realResolve(r)); } catch { return false; }
   });
@@ -185,7 +218,9 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
   try { existing = JSON.parse(fs.readFileSync(paths.configJson, "utf8")); } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`Cannot read ${paths.configJson}: ${(err as Error).message}`);
   }
-  const config = buildDesktopConfig(existing, workspace, opts.port || 5480);
+  // The real home, for the folder safety rules only (see CreateAppOptions.guardHome).
+  const guardHome = opts.guardHome ?? os.homedir();
+  const config = buildDesktopConfig(existing, workspace, opts.port || 5480, folderGuard(dataHome, guardHome));
   if (existing === undefined) {
     const toWrite = structuredClone(config);
     writeConfigAtomic(paths.configJson, toWrite);
@@ -195,7 +230,9 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
   const ctx: AppContext = createApp({
     config, paths, allowedOrigins: origins, webDistDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist"),
     bundledIntroDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "intro"),
-    kiroAgentsDir: null, mcpImportHome: null, historyHome: emptyHome, userHome: emptyHome,
+    // userHome stays empty (nothing is imported from the real home); the
+    // folder picker and the folder safety rules get the real home.
+    kiroAgentsDir: null, mcpImportHome: null, historyHome: emptyHome, userHome: emptyHome, guardHome,
     cliBaseEnv: desktopCliBaseEnv(process.env, opts.allowCliPath === true),
     sandbox: () => ({ mode: "none" }),
   });

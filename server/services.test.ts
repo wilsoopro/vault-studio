@@ -279,7 +279,7 @@ describe("services.json: the argv launcher", () => {
 
   it("rebase onto wave 5: a launcher that starts an agent CLI passes the usage budget (402 when blocked)", async () => {
     h = await startHarness("vs-svc-budget-", { config: { budget: { mode: "block", monthlyUsd: 5 } } });
-    writeServices(h.home, [{ id: "agent", port: await freePort(), argv: ["gemini", "--yolo"] }]);
+    writeServices(h.home, [{ id: "agent", port: await freePort(), argv: ["agy", "-p", "hi"] }]);
     const r = await h.api<{ error?: string }>("POST", "/services/agent/start", {});
     expect(r.status).toBe(402);
     expect(r.body.error).toBe("budget_blocked");
