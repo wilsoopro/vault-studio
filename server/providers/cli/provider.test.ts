@@ -49,12 +49,12 @@ async function streamAll(p: CliProvider, content = "hi", signal?: AbortSignal): 
 }
 
 describe("CliProvider", () => {
-  it("lists one 'default' model (the CLI's own configured model)", async () => {
+  it("lists 'default' first, then Claude's fixed models (no process spawned)", async () => {
     const p = provider("claude");
     expect(p.name).toBe("cli:claude");
     const models = await p.listModels();
-    expect(models).toHaveLength(1);
     expect(models[0]!.id).toBe("default");
+    expect(models.map((m) => m.id)).toEqual(["default", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
   });
 
   it("lists kiro's real models after the default, and remembers them instead of asking the CLI again", async () => {

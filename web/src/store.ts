@@ -353,7 +353,7 @@ export interface StoreState {
   refreshConfig: () => Promise<void>;
   testProvider: (name: string, provider?: ProviderInput) => Promise<TestConnectionResult>;
 
-  send: (paneId: string, text: string) => Promise<void>;
+  send: (paneId: string, text: string, images?: { mediaType: string; data: string }[]) => Promise<void>;
   stop: (paneId: string) => void;
   retryLast: (paneId: string) => Promise<void>;
   resolveApproval: (
@@ -1423,9 +1423,11 @@ export const useStore = create<StoreState>((set, get) => {
       return api.testProvider(name, provider);
     },
 
-    async send(paneId, text) {
+    async send(paneId, text, images) {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      const pics = images ?? [];
+      if (!trimmed && pics.length === 0) return;
+      const shown = pics.length > 0 ? `${trimmed}${trimmed ? "\n" : ""}📎 ${pics.length} image${pics.length === 1 ? "" : "s"} attached` : trimmed;
       let pane = get().panes.find((p) => p.id === paneId);
       if (!pane) return;
       if (!pane.sessionId) {
@@ -1442,7 +1444,7 @@ export const useStore = create<StoreState>((set, get) => {
         return {
           chats: {
             ...state.chats,
-            [sessionId]: { ...chat, items: [...chat.items, { kind: "user", text: trimmed, at: Date.now() }], streaming: true },
+            [sessionId]: { ...chat, items: [...chat.items, { kind: "user", text: shown, at: Date.now() }], streaming: true },
           },
           panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)),
         };
@@ -1451,6 +1453,7 @@ export const useStore = create<StoreState>((set, get) => {
         await api.send({
           session: sessionId,
           content: trimmed,
+          ...(pics.length > 0 ? { images: pics } : {}),
           ...(pane.agent ? { agent: pane.agent } : {}),
           ...(pane.provider ? { provider: pane.provider } : {}),
           ...(pane.model ? { model: pane.model } : {}),

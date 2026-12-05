@@ -26,6 +26,7 @@ import { budgetChipLabel, createThrottledLoader } from "../lib/budget-chip";
 import { showBudgetPrompt } from "../lib/onboarding";
 import { BudgetPromptLink } from "./OnboardingPrompts";
 import { isMemorySlash, memorySlashDone, parseMemorySlash } from "../lib/memory-slash";
+import { imageFilesFrom, MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "../lib/chat-images";
 
 const APPROVAL_MODES: ApprovalMode[] = ["ask", "trust-reads", "trust", "yolo"];
 
@@ -97,6 +98,33 @@ export function Composer({ pane }: { pane: Pane }) {
   const [pickersOpen, setPickersOpen] = useState(false);
   const [presets, setPresets] = useState<DeckPreset[]>([]);
   const [slashNote, setSlashNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  async function addImages(files: File[]) {
+    if (files.length === 0) return;
+    const room = MAX_CHAT_IMAGES - images.length;
+    if (room <= 0) {
+      setSlashNote({ ok: false, text: `At most ${MAX_CHAT_IMAGES} images per message.` });
+      return;
+    }
+    const added: ChatImage[] = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        added.push(await prepareChatImage(f));
+      } catch (e) {
+        setSlashNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (files.length > room) setSlashNote({ ok: false, text: `At most ${MAX_CHAT_IMAGES} images per message.` });
+    if (added.length > 0) setImages((cur) => [...cur, ...added]);
+  }
+  function removeImage(i: number) {
+    setImages((cur) => {
+      const gone = cur[i];
+      if (gone) URL.revokeObjectURL(gone.preview);
+      return cur.filter((_, k) => k !== i);
+    });
+  }
   useEffect(() => {
     let live = true;
     void loadPresets().then((p) => {
@@ -204,7 +232,12 @@ export function Composer({ pane }: { pane: Pane }) {
       const handled = await runSlash(text.trim());
       if (handled) return;
     }
-    await send(pane.id, text);
+    const pics = images.map(({ mediaType, data }) => ({ mediaType, data }));
+    if (pics.length > 0) {
+      for (const im of images) URL.revokeObjectURL(im.preview);
+      setImages([]);
+    }
+    await send(pane.id, text, pics);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -397,8 +430,42 @@ export function Composer({ pane }: { pane: Pane }) {
         </div>
       )}
 
+      {images.length > 0 && (
+        <div data-testid="composer-images" style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "2px 0 6px" }}>
+          {images.map((im, i) => (
+            <div key={im.preview} style={{ position: "relative" }}>
+              <img src={im.preview} alt={`Attached image ${i + 1}`} style={{ height: 56, maxWidth: 96, objectFit: "cover", borderRadius: 6, border: "1px solid var(--border)" }} />
+              <button
+                type="button"
+                aria-label={`Remove image ${i + 1}`}
+                onClick={() => removeImage(i)}
+                style={{ position: "absolute", top: -6, right: -6, width: 18, height: 18, borderRadius: 9, border: "none", cursor: "pointer", background: "var(--danger)", color: "#fff", fontSize: 11, lineHeight: "18px", padding: 0 }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="vs-composer-row">
         <textarea
+          onPaste={(e) => {
+            const files = imageFilesFrom(e.clipboardData);
+            if (files.length > 0) {
+              e.preventDefault();
+              void addImages(files);
+            }
+          }}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            const files = imageFilesFrom(e.dataTransfer);
+            if (files.length > 0) {
+              e.preventDefault();
+              void addImages(files);
+            }
+          }}
           className="vs-textarea"
           aria-label="Message"
           data-testid="composer-input"
@@ -409,6 +476,27 @@ export function Composer({ pane }: { pane: Pane }) {
           onKeyDown={onKeyDown}
         />
         <div className="vs-composer-actions">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              void addImages(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="vs-btn-ghost vs-btn"
+            data-testid="attach-image-button"
+            aria-label="Attach image"
+            title="Attach image (or paste / drop one into the message box)"
+            onClick={() => fileInput.current?.click()}
+          >
+            📎
+          </button>
           <button
             type="button"
             className="vs-btn-ghost vs-btn"
