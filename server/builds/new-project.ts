@@ -5,8 +5,9 @@
  *
  * The folder is a slug of the name and must not exist yet. It gets a README,
  * a test that passes, and one commit on `main`. git runs with no shell. When
- * git has no user identity yet, the first commit is authored as
- * "Vault Studio" for this repository only (the user's global config is untouched).
+ * git has no usable identity (none set, a blank name, or a name git refuses),
+ * the first commit is authored as "Vault Studio" for this repository only
+ * (the user's global config is untouched).
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -140,9 +141,16 @@ export async function createStarterRepo(root: string, name: string, template: St
     const files: Record<string, string> = { "README.md": README(trimmed, tpl.firstBuild), ...tpl.files, "package.json": PKG(slug) };
     for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), text);
     await git(dir, ["init", "-q", "-b", "main"]);
+    // Usable means: an email is set AND git itself accepts the author and the
+    // committer for a commit. An email alone is not enough: a blank name, or
+    // one made only of punctuation, makes `git commit` refuse.
     let hasIdentity = true;
     try {
       hasIdentity = (await git(dir, ["config", "user.email"])).length > 0;
+      if (hasIdentity) {
+        await git(dir, ["var", "GIT_AUTHOR_IDENT"]);
+        await git(dir, ["var", "GIT_COMMITTER_IDENT"]);
+      }
     } catch {
       hasIdentity = false;
     }
