@@ -13,6 +13,8 @@
 export const DRAFTS_STORAGE_KEY = "vault-studio.chat-drafts";
 /** The stash key for a draft typed into an empty pane. A session id never contains ":" (server/store.ts validateSessionId). */
 export const NEW_CHAT_DRAFT = ":new";
+/** The chat a box belongs to while + New chat is still creating it (its id is not known yet). Saved as the new-chat draft. */
+export const CREATING_CHAT = ":creating";
 /** Drafts kept in storage, most recently edited first. */
 export const MAX_DRAFTS = 50;
 /** A longer draft (a pasted log, say) stays in memory only, so it cannot fill the browser's storage. */
@@ -131,15 +133,20 @@ export function switchPaneDraft(
 
 /**
  * Every draft to save: the stash, overlaid with what each pane's box holds
- * for the chat it shows. An empty box in an empty pane does not erase the
- * stashed new-chat draft (that pane may be about to load it); where two
- * panes show the same chat, a box with text wins over an empty one.
+ * for the chat it belongs to (the chat the pane is opening, else the one it
+ * shows). An empty box in an empty pane does not erase the stashed new-chat
+ * draft (that pane may be about to load it); where two panes hold the same
+ * chat, a box with text wins over an empty one.
  */
-export function collectDraftTexts(stash: DraftTexts, panes: ReadonlyArray<{ sessionId?: string | undefined; draft: string }>): Record<string, string> {
+export function collectDraftTexts(
+  stash: DraftTexts,
+  panes: ReadonlyArray<{ sessionId?: string | undefined; opening?: string | undefined; draft: string }>,
+): Record<string, string> {
   const live: Record<string, string> = {};
   for (const p of panes) {
-    const key = p.sessionId ?? NEW_CHAT_DRAFT;
-    if (!p.sessionId && !p.draft.trim()) continue;
+    const owner = p.opening ?? p.sessionId;
+    const key = owner === undefined || owner === CREATING_CHAT ? NEW_CHAT_DRAFT : owner;
+    if (key === NEW_CHAT_DRAFT && !p.draft.trim()) continue;
     if (!live[key]?.trim()) live[key] = p.draft;
   }
   return { ...stash, ...live };

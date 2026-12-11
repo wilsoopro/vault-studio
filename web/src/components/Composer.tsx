@@ -130,6 +130,15 @@ export function Composer({ pane }: { pane: Pane }) {
   const newSession = useStore((s) => s.newSession);
   const forkSession = useStore((s) => s.forkSession);
   const streaming = useStore((s) => (pane.sessionId ? Boolean(s.chats[pane.sessionId]?.streaming) : false));
+  // Retry needs something to send again: a message sent in this chat, or one
+  // the server refused (kept on its error card). A boolean, so a streamed
+  // chunk re-renders nothing here.
+  const canRetry = useStore((s) => {
+    const items = pane.sessionId ? s.chats[pane.sessionId]?.items : undefined;
+    if (!items) return false;
+    const last = items[items.length - 1];
+    return (last?.kind === "error" && Boolean(last.unsent)) || items.some((i) => i.kind === "user");
+  });
   const [yoloConfirm, setYoloConfirm] = useState(false);
   // With 2 or 4 panes the pickers fold into one summary line (click to change).
   const compact = useStore((s) => s.layout > 1);
@@ -186,13 +195,21 @@ export function Composer({ pane }: { pane: Pane }) {
     const el = inputRef.current;
     if (!el || typeof ResizeObserver !== "function") return;
     let width = el.clientWidth;
+    let frame = 0;
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      fitTextarea(el);
+      // Resized on the next frame, not inside the observer: changing the box's
+      // height here would resize the chat above it mid-delivery ("ResizeObserver
+      // loop completed with undelivered notifications").
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitTextarea(el));
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   }, [locked]);
 
   // An agent CLI (Kiro, Claude, Antigravity, Codex) runs its own tools, so the server
@@ -290,8 +307,10 @@ export function Composer({ pane }: { pane: Pane }) {
       if (handled) return;
     }
     // The server runs one reply per session at a time and refuses a second
-    // (409): keep the text rather than lose it to the refusal.
-    if (streaming) {
+    // (409): keep the text rather than lose it to the refusal. The text is
+    // for the chat the pane is opening, if it is switching, else the one shown.
+    const boxChat = pane.opening ?? pane.sessionId;
+    if (boxChat && useStore.getState().chats[boxChat]?.streaming) {
       setNote({ ok: false, text: BUSY_NOTE, busy: true });
       return;
     }
@@ -562,7 +581,15 @@ export function Composer({ pane }: { pane: Pane }) {
           >
             ✦
           </button>
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="retry-button" aria-label="Retry last" title="Retry last message" onClick={() => void retryLast(pane.id)}>
+          <button
+            type="button"
+            className="vs-btn-ghost vs-btn"
+            data-testid="retry-button"
+            aria-label="Retry last"
+            title={streaming ? "A reply is still running" : canRetry ? "Retry last message" : "Nothing to retry yet"}
+            disabled={streaming || !canRetry}
+            onClick={() => void retryLast(pane.id)}
+          >
             ↻
           </button>
           {/* A mouse press on Send or Stop leaves focus in the message box (no
@@ -586,6 +613,8 @@ export function Composer({ pane }: { pane: Pane }) {
               type="button"
               className="vs-btn"
               data-testid="send-button"
+              disabled={!pane.draft.trim()}
+              title={pane.draft.trim() ? "Send (Enter)" : "Type a message to send"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 if (e.detail === 0) inputRef.current?.focus();

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  CREATING_CHAT,
   DRAFTS_STORAGE_KEY,
   DRAFT_MAX_AGE_MS,
   MAX_DRAFTS,
@@ -143,5 +144,15 @@ describe("collectDraftTexts", () => {
   it("two panes on one chat: the box with text wins", () => {
     expect(collectDraftTexts({}, [{ sessionId: "a", draft: "" }, { sessionId: "a", draft: "text" }])).toEqual({ a: "text" });
     expect(collectDraftTexts({}, [{ sessionId: "a", draft: "text" }, { sessionId: "a", draft: "" }])).toEqual({ a: "text" });
+  });
+
+  it("a pane still opening a chat saves its box under that chat", () => {
+    expect(collectDraftTexts({ a: "a's draft" }, [{ sessionId: "a", opening: "b", draft: "typed for b" }])).toEqual({ a: "a's draft", b: "typed for b" });
+    expect(collectDraftTexts({}, [{ opening: "b", draft: "" }])).toEqual({ b: "" });
+  });
+
+  it("a box whose new chat is still being created saves as the new-chat draft", () => {
+    expect(collectDraftTexts({}, [{ sessionId: "a", opening: CREATING_CHAT, draft: "first words" }])).toEqual({ [NEW_CHAT_DRAFT]: "first words" });
+    expect(collectDraftTexts({ [NEW_CHAT_DRAFT]: "kept" }, [{ opening: CREATING_CHAT, draft: "" }])).toEqual({ [NEW_CHAT_DRAFT]: "kept" });
   });
 });

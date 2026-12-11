@@ -652,6 +652,37 @@ a:hover,
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
+/* Chat window UX: Copy on each message. With a mouse it appears on hover or
+   keyboard focus; on a touch screen it is always shown. */
+.vs-msg-copy {
+  font: inherit;
+  font-size: 11.5px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.vs-msg-copy:hover {
+  color: var(--accent);
+  border-color: var(--border);
+}
+.vs-msg-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .vs-msg .vs-msg-copy {
+    opacity: 0;
+    transition: opacity var(--vs-dur-fast) var(--vs-ease-out);
+  }
+  .vs-msg:hover .vs-msg-copy,
+  .vs-msg .vs-msg-copy:focus-visible,
+  .vs-msg .vs-msg-copy:not([data-state="idle"]) {
+    opacity: 1;
+  }
+}
 .vs-avatar {
   display: inline-grid;
   place-items: center;
@@ -701,7 +732,13 @@ a:hover,
 .vs-msg-assistant[aria-busy="true"] .vs-msg-body {
   border-left-color: var(--accent);
 }
-.vs-msg-body .vs-markdown > :last-child {
+/* Chat window UX: markdown renders block by block (cards.tsx). The block
+   wrapper draws no box, so spacing and margins behave as one flow. */
+.vs-md-block {
+  display: contents;
+}
+.vs-msg-body .vs-markdown > :last-child,
+.vs-msg-body .vs-markdown > .vs-md-block:last-child > :last-child {
   margin-bottom: 0;
 }
 

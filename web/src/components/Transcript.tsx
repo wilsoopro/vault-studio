@@ -14,7 +14,7 @@
  * changed; typing in the composer re-renders nothing here (the pane list is
  * read inside handlers, not subscribed to).
  */
-import { memo, useCallback, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore, type ChatItem, type ChatState, type ToolItem } from "../store";
 import { ApprovalCard, DiffCard, LessonsAppliedChip, Markdown, OptionsChips, TokenCostBadge, ToolCallCard, parseOptions } from "./cards";
 import { ProviderSetupPrompt } from "./OnboardingPrompts";
@@ -24,6 +24,7 @@ import { CLI_AGENT_SPEC } from "../lib/cli-agent";
 import type { ThemeId } from "../lib/theme";
 import { api } from "../api/client";
 import { focusComposerAtEnd } from "../lib/composer-focus";
+import { copyText } from "../lib/clipboard";
 import { useTranscriptFollow } from "./useTranscriptFollow";
 
 type UserItem = Extract<ChatItem, { kind: "user" }>;
@@ -75,10 +76,33 @@ async function runFix(kind: FixAction, paneId: string): Promise<void> {
   }
 }
 
+/** Copy a whole message (its markdown source for a reply). The label says how it went for a moment. */
+function CopyMessageButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 1500);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  return (
+    <button
+      type="button"
+      className="vs-msg-copy"
+      data-testid="message-copy"
+      data-state={state}
+      aria-label={state === "copied" ? "Copied the message" : state === "failed" ? "Copy failed" : "Copy message"}
+      onClick={() => void copyText(text).then((ok) => setState(ok ? "copied" : "failed"))}
+    >
+      {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy"}
+    </button>
+  );
+}
+
 const UserMessage = memo(function UserMessage({ item }: { item: UserItem }) {
   return (
     <article className="vs-msg vs-msg-user" aria-label="You">
       <div className="vs-msg-meta" data-testid="message-meta">
+        <CopyMessageButton text={item.text} />
         <span className="vs-msg-role">You</span>
         <MessageTime at={item.at} />
       </div>
@@ -97,9 +121,11 @@ const AssistantMessage = memo(function AssistantMessage({ item, theme, onPick }:
         <span className="vs-avatar vs-avatar-assistant" aria-hidden="true">✦</span>
         <span className="vs-msg-role">Assistant{item.streaming ? " · …" : ""}</span>
         <MessageTime at={item.at} />
+        {/* Offered once the reply is complete. */}
+        {!item.streaming && <CopyMessageButton text={item.text} />}
       </div>
       <div className="vs-msg-body">
-        <Markdown text={item.text} theme={theme} />
+        <Markdown text={item.text} theme={theme} streaming={item.streaming === true} />
         <OptionsChips options={opts} onPick={onPick} />
         <LessonsAppliedChip ids={item.lessonsApplied} />
       </div>
@@ -224,24 +250,28 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
 
   return (
     <div className="vs-transcript-wrap">
-      {/* key: a new scroller per session, so each one starts at its own end. */}
-      <div key={sessionId} ref={scrollRef} className="vs-scroll vs-transcript" data-testid="transcript">
+      {/* key: a new scroller per session, so each one starts at its own end.
+          role="log": new messages are announced politely by screen readers;
+          a reply still streaming is aria-busy, so it is read once complete. */}
+      <div key={sessionId} ref={scrollRef} className="vs-scroll vs-transcript" data-testid="transcript" role="log" aria-label="Conversation">
         <div ref={contentRef} className="vs-transcript-col">
           {items.map((item, i) => {
+            // Each item keeps its own key (uid) when items before it go away.
+            const key = item.uid ?? `i${i}`;
             switch (item.kind) {
               case "user":
-                return <UserMessage key={i} item={item} />;
+                return <UserMessage key={key} item={item} />;
               case "assistant":
-                return <AssistantMessage key={i} item={item} theme={theme} onPick={pickOption} />;
+                return <AssistantMessage key={key} item={item} theme={theme} onPick={pickOption} />;
               case "tool":
-                return <ToolRow key={i} item={item} sessionId={sessionId} />;
+                return <ToolRow key={key} item={item} sessionId={sessionId} />;
               case "diff":
-                return <DiffRow key={i} item={item} />;
+                return <DiffRow key={key} item={item} />;
               case "error": {
                 // A repeat of the error just above adds nothing; show it once.
                 const prev = items[i - 1];
                 if (prev?.kind === "error" && prev.message === item.message) return null;
-                return <ErrorRow key={i} item={item} paneId={paneId} />;
+                return <ErrorRow key={key} item={item} paneId={paneId} />;
               }
             }
           })}

@@ -20,7 +20,9 @@ import { dismissedIntros, restoreAllIntros, setIntroDismissed } from "./lib/sect
 import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
 import { SETUP_LATER_KEY } from "./lib/setup-wizard";
 import { addTab, canOpenTab, markSeen, markUnread, moveTab, neighbourAfterClose, persistTabs, readStoredTabs, restoreTabs, type Tab } from "./lib/tabs";
+import { createDeltaBatcher } from "./lib/delta-batch";
 import {
+  CREATING_CHAT,
   DRAFT_SAVE_DELAY_MS,
   NEW_CHAT_DRAFT,
   collectDraftTexts,
@@ -54,8 +56,17 @@ export type SettingsFocus = "providers" | "slacker" | "mcp-import";
 
 /* ----------------------------- chat item model ---------------------------- */
 
+/**
+ * Chat window UX: a page-wide id for each chat item (`uid` below), so the
+ * item's row keeps its React key when items before it go away. Display only;
+ * never saved or sent.
+ */
+let itemUidSeq = 0;
+const nextItemUid = (): number => ++itemUidSeq;
+
 export interface ToolItem {
   kind: "tool";
+  uid?: number;
   id: string;
   name: string;
   args: Record<string, unknown>;
@@ -71,12 +82,12 @@ export interface ToolItem {
  * the persisted turn's `ts` on reload, or the browser clock for a live turn.
  */
 export type ChatItem =
-  | { kind: "user"; text: string; at?: number }
-  | { kind: "assistant"; text: string; streaming?: boolean; lessonsApplied?: string[]; at?: number }
+  | { kind: "user"; uid?: number; text: string; at?: number }
+  | { kind: "assistant"; uid?: number; text: string; streaming?: boolean; lessonsApplied?: string[]; at?: number }
   | ToolItem
-  | { kind: "diff"; path: string; unified: string }
+  | { kind: "diff"; uid?: number; path: string; unified: string }
   /** unsent: the text of a message the server never took (its Retry sends exactly that). */
-  | { kind: "error"; message: string; live?: boolean; unsent?: string };
+  | { kind: "error"; uid?: number; message: string; live?: boolean; unsent?: string };
 
 export interface ChatState {
   items: ChatItem[];
@@ -109,6 +120,12 @@ export interface Pane {
   approvalMode: ApprovalMode;
   /** The message box's text: the shown chat's unsent draft (it moves to `drafts` when the pane shows another chat). */
   draft: string;
+  /**
+   * Chat window UX: the chat this pane is opening (openInPane is loading its
+   * transcript). The box already holds that chat's draft, so text typed
+   * meanwhile is that chat's, and a send waits for it to open.
+   */
+  opening?: string;
 }
 
 export interface OptimizeModalState {
@@ -415,6 +432,41 @@ let tabCloseCount = 0;
 const tabClosedAt = new Map<string, number>();
 
 /*
+ * Chat window UX: a pane switches chats in two steps. Its box moves to the
+ * new chat at once (Pane.opening) and its transcript follows once loaded,
+ * so text typed during the load is the new chat's, never the old one's.
+ */
+/** By pane id: a chat still opening there. A send from that pane waits for it. */
+const openingPanes = new Map<string, Promise<void>>();
+
+/** The chat a pane's box belongs to: the one it is opening, else the one it shows. */
+function boxOwner(p: Pane): string | undefined {
+  return p.opening ?? p.sessionId;
+}
+
+/** A real session id for the box's chat, or undefined (no chat, or one still being created). */
+function boxSession(p: Pane): string | undefined {
+  const owner = boxOwner(p);
+  return owner === CREATING_CHAT ? undefined : owner;
+}
+
+function withoutOpening(p: Pane): Pane {
+  const { opening: _settled, ...rest } = p;
+  return rest;
+}
+
+/** Mark a pane as opening a chat until the returned function is called. */
+function trackOpening(paneId: string): () => void {
+  let done: () => void = () => undefined;
+  const opening = new Promise<void>((resolve) => (done = resolve));
+  openingPanes.set(paneId, opening);
+  return () => {
+    done();
+    if (openingPanes.get(paneId) === opening) openingPanes.delete(paneId);
+  };
+}
+
+/*
  * Chat window UX: drafts are written to this browser at most
  * DRAFT_SAVE_DELAY_MS after a change (and at once when the page is hidden or
  * closed), so a burst of typing is one write.
@@ -498,13 +550,14 @@ function itemsFromTurns(
   const items: ChatItem[] = [];
   for (const t of turns) {
     const m = t.message;
-    if (m.role === "user") items.push({ kind: "user", text: m.content, ...(t.ts !== undefined ? { at: t.ts } : {}) });
+    if (m.role === "user") items.push({ kind: "user", uid: nextItemUid(), text: m.content, ...(t.ts !== undefined ? { at: t.ts } : {}) });
     else if (m.role === "assistant") {
       // Item 3: carry any applied-lesson ids onto the assistant item so the
       // "lessons applied" chip survives a reload (persisted on the turn).
       if (m.content.trim().length > 0)
         items.push({
           kind: "assistant",
+          uid: nextItemUid(),
           text: m.content,
           ...(m.lessonsApplied && m.lessonsApplied.length > 0 ? { lessonsApplied: m.lessonsApplied } : {}),
           ...(t.ts !== undefined ? { at: t.ts } : {}),
@@ -517,6 +570,7 @@ function itemsFromTurns(
       // just without the name/args, exactly as before.
       const tool: ToolItem = {
         kind: "tool",
+        uid: nextItemUid(),
         id: m.toolCallId ?? crypto.randomUUID(),
         name: m.toolName ?? "tool",
         args: m.toolArgs ?? {},
@@ -529,7 +583,7 @@ function itemsFromTurns(
     } else if (m.role === "error") {
       // Round S1 (A2): a saved run error replays as the same red error box the
       // live `error` event showed, so it survives a reload / session switch.
-      items.push({ kind: "error", message: m.content });
+      items.push({ kind: "error", uid: nextItemUid(), message: m.content });
     }
   }
   return items;
@@ -564,7 +618,36 @@ export const useStore = create<StoreState>((set, get) => {
     });
   }
 
+  /**
+   * Chat window UX: streamed text is applied once per frame (lib/delta-batch.ts).
+   * Any other event of a chat applies that chat's queued text first, so the
+   * order of a reply never changes. Outside a browser (unit tests) and while
+   * the page is hidden, every event applies at once, as before.
+   */
   function applyEvent(sessionId: string, ev: SseEvent): void {
+    if (ev.type === "text") {
+      if (deltaBatcher.push(sessionId, ev.delta)) return;
+    } else if (deltaBatcher.has(sessionId)) {
+      deltaBatcher.flush();
+    }
+    applyEventNow(sessionId, ev);
+  }
+  const deltaBatcher = createDeltaBatcher({
+    schedule: (cb) => {
+      if (typeof requestAnimationFrame !== "function" || typeof document === "undefined" || document.visibilityState === "hidden") return null;
+      const id = requestAnimationFrame(cb);
+      return () => cancelAnimationFrame(id);
+    },
+    apply: (sessionId, delta) => applyEventNow(sessionId, { type: "text", delta }),
+  });
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    // No frames run in a hidden page: what is queued is applied now.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") deltaBatcher.flush();
+    });
+  }
+
+  function applyEventNow(sessionId: string, ev: SseEvent): void {
     set((state) => {
       const prev = state.chats[sessionId] ?? { items: [], streaming: false };
       const items = prev.items.slice();
@@ -585,13 +668,13 @@ export const useStore = create<StoreState>((set, get) => {
           if (last && last.kind === "assistant" && last.streaming) {
             items[items.length - 1] = { ...last, text: last.text + ev.delta };
           } else {
-            items.push({ kind: "assistant", text: ev.delta, streaming: true, at: Date.now(), ...(chat.pendingLessons && chat.pendingLessons.length > 0 ? { lessonsApplied: chat.pendingLessons } : {}) });
+            items.push({ kind: "assistant", uid: nextItemUid(), text: ev.delta, streaming: true, at: Date.now(), ...(chat.pendingLessons && chat.pendingLessons.length > 0 ? { lessonsApplied: chat.pendingLessons } : {}) });
           }
           chat.streaming = true;
           break;
         }
         case "tool_call":
-          items.push({ kind: "tool", id: ev.id, name: ev.name, args: ev.args });
+          items.push({ kind: "tool", uid: nextItemUid(), id: ev.id, name: ev.name, args: ev.args });
           break;
         case "approval_request": {
           const t = findTool(ev.id);
@@ -599,7 +682,7 @@ export const useStore = create<StoreState>((set, get) => {
             const idx = items.indexOf(t);
             items[idx] = { ...t, approvalPending: true };
           } else {
-            items.push({ kind: "tool", id: ev.id, name: ev.toolCall.name, args: ev.toolCall.args, approvalPending: true });
+            items.push({ kind: "tool", uid: nextItemUid(), id: ev.id, name: ev.toolCall.name, args: ev.toolCall.args, approvalPending: true });
           }
           break;
         }
@@ -624,7 +707,7 @@ export const useStore = create<StoreState>((set, get) => {
           break;
         }
         case "diff":
-          items.push({ kind: "diff", path: ev.path, unified: ev.unified });
+          items.push({ kind: "diff", uid: nextItemUid(), path: ev.path, unified: ev.unified });
           break;
         case "token_usage":
           chat.usage = { in: ev.in, out: ev.out, ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) };
@@ -642,7 +725,7 @@ export const useStore = create<StoreState>((set, get) => {
           // live: true marks an error that just happened in this tab, so the
           // transcript announces it (role="alert"); errors replayed from saved
           // turns (itemsFromTurns) carry no flag and stay silent on load.
-          items.push({ kind: "error", message: ev.message, live: true });
+          items.push({ kind: "error", uid: nextItemUid(), message: ev.message, live: true });
           chat.streaming = false;
           break;
         case "done": {
@@ -677,6 +760,9 @@ export const useStore = create<StoreState>((set, get) => {
     } catch {
       return; // deleted or unreachable — leave the pane as it is
     }
+    // Text queued before the reload belongs to the items being replaced (it
+    // was wiped with them before batching, too).
+    deltaBatcher.drop(sessionId);
     set((state) => {
       const prev = state.chats[sessionId];
       if (!prev) return {};
@@ -717,13 +803,142 @@ export const useStore = create<StoreState>((set, get) => {
    * leaves the strip empty and never blocks the app from loading.
    */
   /**
+   * openInPane's second step: load the chat's transcript, then show it in the
+   * pane (unless a newer open in that pane took over: then only its tab is
+   * added), make it a tab and subscribe it. The box already holds this chat's
+   * draft (the first step moved it).
+   */
+  async function openInPaneLoaded(paneId: string, sessionId: string, startedAt: number): Promise<void> {
+    let record: Awaited<ReturnType<typeof api.loadSession>>;
+    try {
+      record = await api.loadSession(sessionId);
+    } catch (err) {
+      // It could not be opened: the box goes back to the chat the pane shows.
+      settleFailedOpen(paneId, sessionId, false);
+      throw err;
+    }
+    if ((tabClosedAt.get(sessionId) ?? -1) > startedAt) {
+      // Its tab was closed while the transcript loaded: it stays closed, and
+      // a pane left empty because of it shows another open chat instead.
+      const s = get();
+      const pane = s.panes.find((p) => p.id === paneId);
+      if (!pane || pane.opening !== sessionId) return;
+      const taken = shownSessions(s.panes);
+      const next = !pane.sessionId ? s.tabs.find((t) => !taken.has(t.id)) : undefined;
+      settleFailedOpen(paneId, sessionId, next !== undefined);
+      if (next) await get().openInPane(paneId, next.id);
+      return;
+    }
+    // Round S1 (A1): the pane adopts the session's stored provider / model /
+    // agent. A field the session does not carry (a session saved before S1)
+    // or a provider / agent that no longer exists leaves the pane's own
+    // value unchanged — today's behaviour. A stored model is only taken with
+    // a provider the pane can use.
+    const { providers, agents } = get();
+    const meta = record.meta;
+    const adopt: Partial<Pane> = {};
+    if (meta.provider && providers.includes(meta.provider)) {
+      adopt.provider = meta.provider;
+      // A session that names a provider but no model gets the Composer's
+      // usual preselect (model cleared), not the previous provider's model.
+      adopt.model = meta.model;
+    }
+    if (meta.agent && agents.some((a) => a.name === meta.agent)) adopt.agent = meta.agent;
+    let evictedClose: (() => void) | undefined;
+    set((state) => {
+      // A newer open in this pane wins over this one.
+      const target = state.panes.find((p) => p.id === paneId);
+      const showHere = target !== undefined && (target.opening === undefined || target.opening === sessionId);
+      const panes = state.panes.map((p) => (p.id === paneId && showHere ? { ...withoutOpening(p), ...adopt, sessionId } : p));
+      const prev = state.chats[sessionId];
+      // Overhaul G: a session still streaming in the background (an open tab)
+      // keeps its live items; the saved transcript does not yet hold the
+      // in-flight reply, so reloading would drop what has streamed so far.
+      // Only for a chat whose history was loaded: a tab restored at boot is
+      // subscribed but empty, so it loads (and stays marked streaming).
+      const chat: ChatState = prev?.streaming && prev.close && prev.loaded
+        ? prev
+        : { items: itemsFromTurns(record.turns), streaming: prev?.streaming ?? false, usage: usageFromTurns(record.turns), close: prev?.close, ...(prev?.ready ? { ready: prev.ready } : {}), loaded: true };
+      // Overhaul G: the session becomes (or stays) a tab. At the 12-tab cap
+      // the least recently seen idle tab not in a pane is evicted (and
+      // unsubscribed below); when every tab is busy the cap is exceeded
+      // rather than refuse to open what the user asked for.
+      const pane = panes.find((p) => p.id === paneId);
+      const tab: Tab = { id: sessionId, sessionId, title: meta.title, ...(pane?.provider ? { provider: pane.provider } : {}), unread: false, lastSeenAt: Date.now() };
+      const added = addTab(state.tabs, tab, busyTabs({ panes, chats: state.chats }));
+      const tabs = markSeen(added.ok ? added.tabs : [...state.tabs, tab], shownSessions(panes), Date.now());
+      const chats = { ...state.chats, [sessionId]: chat };
+      if (added.ok && added.evicted) {
+        deltaBatcher.drop(added.evicted.id);
+        evictedClose = chats[added.evicted.id]?.close;
+        delete chats[added.evicted.id];
+      }
+      const activeTabId = panes.find((p) => p.id === state.activePaneId)?.sessionId;
+      return { panes, chats, tabs, activeTabId };
+    });
+    evictedClose?.();
+    if (adopt.provider) void get().loadModels(adopt.provider);
+    ensureStream(sessionId);
+  }
+
+  /**
+   * A chat a pane was opening will not be shown (it failed to load, or its
+   * tab was closed meanwhile). What was typed for it stays with it, and the
+   * box goes back to the chat the pane shows; `clearBox`: the pane opens
+   * another chat next, which brings its own draft.
+   */
+  function settleFailedOpen(paneId: string, sessionId: string, clearBox: boolean): void {
+    set((state) => {
+      const p = state.panes.find((x) => x.id === paneId);
+      if (!p || p.opening !== sessionId) return {};
+      if (clearBox) return { drafts: stashDraft(state.drafts, sessionId, p.draft), panes: state.panes.map((x) => (x.id === paneId ? { ...withoutOpening(x), draft: "" } : x)) };
+      const moved = switchPaneDraft(state.drafts, sessionId, p.sessionId, p.draft);
+      return { drafts: moved.stash, panes: state.panes.map((x) => (x.id === paneId ? { ...withoutOpening(x), draft: moved.box } : x)) };
+    });
+  }
+
+  /**
+   * Chat window UX: + New chat and Fork empty the box for the chat being
+   * created at once (the chat the pane showed keeps its draft; text typed
+   * into an empty pane comes along), so what is typed while the server
+   * creates it is the new chat's. Returns the step that ends the creation:
+   * call it with false when the chat could not be created.
+   */
+  function beginNewChat(paneId: string): (created: boolean) => void {
+    const done = trackOpening(paneId);
+    let leftDraft = "";
+    set((state) => {
+      const p = state.panes.find((x) => x.id === paneId);
+      if (!p || boxOwner(p) === CREATING_CHAT) return {};
+      const owner = boxSession(p);
+      if (owner === undefined) return { panes: state.panes.map((x) => (x.id === paneId ? { ...x, opening: CREATING_CHAT } : x)) };
+      leftDraft = p.draft;
+      return { drafts: stashDraft(state.drafts, owner, p.draft), panes: state.panes.map((x) => (x.id === paneId ? { ...x, opening: CREATING_CHAT, draft: "" } : x)) };
+    });
+    return (created) => {
+      if (!created) {
+        // Not created: the box goes back to the chat the pane shows, unless
+        // the user already typed something new into it.
+        set((state) => {
+          const p = state.panes.find((x) => x.id === paneId);
+          if (!p || p.opening !== CREATING_CHAT) return {};
+          const restore = !p.draft.trim() && p.sessionId !== undefined;
+          const drafts = restore ? stashDraft(state.drafts, p.sessionId!, "") : state.drafts;
+          return { drafts, panes: state.panes.map((x) => (x.id === paneId ? { ...withoutOpening(x), draft: restore ? leftDraft : x.draft } : x)) };
+        });
+      }
+      done();
+    };
+  }
+
+  /**
    * Chat window UX: the stashed new-chat draft (text typed into an empty pane)
    * moves into the first empty pane whose box is empty, if there is one.
    */
   function showNewChatDraft(): void {
     set((state) => {
       const text = state.drafts[NEW_CHAT_DRAFT];
-      const target = text ? state.panes.find((p) => !p.sessionId && !p.draft.trim()) : undefined;
+      const target = text ? state.panes.find((p) => !p.sessionId && !p.opening && !p.draft.trim()) : undefined;
       if (!text || !target) return {};
       const drafts = { ...state.drafts };
       delete drafts[NEW_CHAT_DRAFT];
@@ -882,7 +1097,7 @@ export const useStore = create<StoreState>((set, get) => {
         // its chat, or as the new-chat draft).
         let drafts = state.drafts;
         for (const gone of state.panes.slice(n)) {
-          if (gone.draft.trim()) drafts = stashDraft(drafts, gone.sessionId ?? NEW_CHAT_DRAFT, gone.draft);
+          if (gone.draft.trim()) drafts = stashDraft(drafts, boxSession(gone) ?? NEW_CHAT_DRAFT, gone.draft);
         }
         while (panes.length < n) {
           const base = state.config;
@@ -1291,79 +1506,44 @@ export const useStore = create<StoreState>((set, get) => {
       const { panes, providers, agents } = get();
       const pane = panes.find((p) => p.id === paneId);
       const provider = pane?.provider && providers.includes(pane.provider) ? pane.provider : undefined;
-      const meta = await api.createSession({
-        title: "New session",
-        ...(provider ? { provider } : {}),
-        ...(provider && pane?.model ? { model: pane.model } : {}),
-        ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
-      });
-      await get().refreshSessions();
-      await get().openInPane(paneId, meta.id);
+      // Chat window UX: the box is the new chat's from now on (see beginNewChat).
+      const finish = beginNewChat(paneId);
+      let created = false;
+      try {
+        const meta = await api.createSession({
+          title: "New session",
+          ...(provider ? { provider } : {}),
+          ...(provider && pane?.model ? { model: pane.model } : {}),
+          ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
+        });
+        created = true;
+        await get().refreshSessions();
+        await get().openInPane(paneId, meta.id);
+      } finally {
+        finish(created);
+      }
     },
 
     async openInPane(paneId, sessionId) {
       const startedAt = tabCloseCount;
-      const record = await api.loadSession(sessionId);
-      if ((tabClosedAt.get(sessionId) ?? -1) > startedAt) {
-        // Its tab was closed while the transcript loaded: it stays closed, and
-        // a pane still empty because of it shows another open chat instead.
-        const s = get();
-        const pane = s.panes.find((p) => p.id === paneId);
-        const taken = shownSessions(s.panes);
-        const next = pane && !pane.sessionId ? s.tabs.find((t) => !taken.has(t.id)) : undefined;
-        if (next) await get().openInPane(paneId, next.id);
-        return;
-      }
-      // Round S1 (A1): the pane adopts the session's stored provider / model /
-      // agent. A field the session does not carry (a session saved before S1)
-      // or a provider / agent that no longer exists leaves the pane's own
-      // value unchanged — today's behaviour. A stored model is only taken with
-      // a provider the pane can use.
-      const { providers, agents } = get();
-      const meta = record.meta;
-      const adopt: Partial<Pane> = {};
-      if (meta.provider && providers.includes(meta.provider)) {
-        adopt.provider = meta.provider;
-        // A session that names a provider but no model gets the Composer's
-        // usual preselect (model cleared), not the previous provider's model.
-        adopt.model = meta.model;
-      }
-      if (meta.agent && agents.some((a) => a.name === meta.agent)) adopt.agent = meta.agent;
-      let evictedClose: (() => void) | undefined;
+      // Chat window UX: the box switches to the opened chat's draft at once,
+      // while its transcript loads, so what the user types meanwhile is that
+      // chat's (and a send from this pane waits for the open; see send).
       set((state) => {
-        // Chat window UX: the box's text stays with the chat it was typed
-        // for, and the opened chat's own unsent draft comes back.
-        const before = state.panes.find((p) => p.id === paneId);
-        const moved = switchPaneDraft(state.drafts, before?.sessionId, sessionId, before?.draft ?? "");
-        const panes = state.panes.map((p) => (p.id === paneId ? { ...p, ...adopt, sessionId, draft: moved.box } : p));
-        const prev = state.chats[sessionId];
-        // Overhaul G: a session still streaming in the background (an open tab)
-        // keeps its live items; the saved transcript does not yet hold the
-        // in-flight reply, so reloading would drop what has streamed so far.
-        // Only for a chat whose history was loaded: a tab restored at boot is
-        // subscribed but empty, so it loads (and stays marked streaming).
-        const chat: ChatState = prev?.streaming && prev.close && prev.loaded
-          ? prev
-          : { items: itemsFromTurns(record.turns), streaming: prev?.streaming ?? false, usage: usageFromTurns(record.turns), close: prev?.close, ...(prev?.ready ? { ready: prev.ready } : {}), loaded: true };
-        // Overhaul G: the session becomes (or stays) a tab. At the 12-tab cap
-        // the least recently seen idle tab not in a pane is evicted (and
-        // unsubscribed below); when every tab is busy the cap is exceeded
-        // rather than refuse to open what the user asked for.
-        const pane = panes.find((p) => p.id === paneId);
-        const tab: Tab = { id: sessionId, sessionId, title: meta.title, ...(pane?.provider ? { provider: pane.provider } : {}), unread: false, lastSeenAt: Date.now() };
-        const added = addTab(state.tabs, tab, busyTabs({ panes, chats: state.chats }));
-        const tabs = markSeen(added.ok ? added.tabs : [...state.tabs, tab], shownSessions(panes), Date.now());
-        const chats = { ...state.chats, [sessionId]: chat };
-        if (added.ok && added.evicted) {
-          evictedClose = chats[added.evicted.id]?.close;
-          delete chats[added.evicted.id];
-        }
-        const activeTabId = panes.find((p) => p.id === state.activePaneId)?.sessionId;
-        return { panes, chats, tabs, activeTabId, drafts: moved.stash };
+        const p = state.panes.find((x) => x.id === paneId);
+        if (!p || boxOwner(p) === sessionId) return {};
+        const owner = boxOwner(p);
+        // A chat being created (+ New chat) is this one: its box is already this chat's.
+        if (owner === CREATING_CHAT) return { panes: state.panes.map((x) => (x.id === paneId ? { ...x, opening: sessionId } : x)) };
+        const moved = switchPaneDraft(state.drafts, owner, sessionId, p.draft);
+        return { drafts: moved.stash, panes: state.panes.map((x) => (x.id === paneId ? { ...x, opening: sessionId, draft: moved.box } : x)) };
       });
-      evictedClose?.();
-      if (adopt.provider) void get().loadModels(adopt.provider);
-      ensureStream(sessionId);
+      const done = trackOpening(paneId);
+      try {
+        await openInPaneLoaded(paneId, sessionId, startedAt);
+      } finally {
+        done();
+      }
     },
 
     async activateTab(id) {
@@ -1389,6 +1569,8 @@ export const useStore = create<StoreState>((set, get) => {
       const state = get();
       if (!state.tabs.some((t) => t.id === id)) return;
       tabClosedAt.set(id, ++tabCloseCount);
+      // Text queued for this frame would bring the closed chat's state back.
+      deltaBatcher.drop(id);
       // Closing is not deleting: the run (if any) stops updating here and the
       // session is unsubscribed; the server still saves whatever it finishes.
       const close = state.chats[id]?.close;
@@ -1397,7 +1579,8 @@ export const useStore = create<StoreState>((set, get) => {
       const taken = shownSessions(state.panes.filter((p) => p.sessionId !== id));
       const fallbacks: { paneId: string; sessionId: string }[] = [];
       for (const p of state.panes) {
-        if (p.sessionId !== id) continue;
+        // A pane already switching to another chat needs no fallback.
+        if (p.sessionId !== id || (p.opening !== undefined && p.opening !== id)) continue;
         const next = neighbourAfterClose(state.tabs, id, taken);
         if (next) {
           taken.add(next.id);
@@ -1413,6 +1596,8 @@ export const useStore = create<StoreState>((set, get) => {
         let drafts = s.drafts;
         const panes = s.panes.map((p) => {
           if (p.sessionId !== id) return p;
+          // Its box already belongs to the chat it is opening: leave it.
+          if (p.opening !== undefined && p.opening !== id) return { ...p, sessionId: undefined };
           if (fallbacks.some((f) => f.paneId === p.id)) {
             drafts = stashDraft(drafts, id, p.draft);
             return { ...p, sessionId: undefined, draft: "" };
@@ -1448,12 +1633,22 @@ export const useStore = create<StoreState>((set, get) => {
       await get().refreshSessions();
     },
     async forkSession(id) {
-      const meta = await api.forkSession(id);
-      await get().refreshSessions();
-      await get().openInPane(get().activePaneId, meta.id);
+      const paneId = get().activePaneId;
+      // Chat window UX: the box is the fork's from now on (see beginNewChat).
+      const finish = beginNewChat(paneId);
+      let created = false;
+      try {
+        const meta = await api.forkSession(id);
+        created = true;
+        await get().refreshSessions();
+        await get().openInPane(paneId, meta.id);
+      } finally {
+        finish(created);
+      }
     },
     async deleteSession(id) {
       await api.deleteSession(id);
+      deltaBatcher.drop(id);
       // Overhaul G: a deleted session's tab goes too (and is unsubscribed).
       const close = get().chats[id]?.close;
       set((state) => {
@@ -1462,6 +1657,8 @@ export const useStore = create<StoreState>((set, get) => {
         let drafts = stashDraft(state.drafts, id, "");
         const panes = state.panes.map((p) => {
           if (p.sessionId !== id) return p;
+          // Its box already belongs to the chat it is opening: leave it.
+          if (p.opening !== undefined && p.opening !== id) return { ...p, sessionId: undefined };
           const moved = switchPaneDraft(drafts, id, undefined, "");
           drafts = moved.stash;
           return { ...p, sessionId: undefined, draft: moved.box };
@@ -1567,24 +1764,36 @@ export const useStore = create<StoreState>((set, get) => {
     async send(paneId, text) {
       const trimmed = text.trim();
       if (!trimmed) return "empty";
-      const first = get().panes.find((p) => p.id === paneId);
-      if (!first) return "empty";
+      if (!get().panes.some((p) => p.id === paneId)) return "empty";
       // Chat window UX: one send at a time per pane, and never over a reply
       // that is still running (the server refuses it with 409, which used to
       // lose the text and split the running reply in two).
       if (sendsInFlight.has(paneId)) return "busy";
-      if (first.sessionId && get().chats[first.sessionId]?.streaming) return "busy";
       sendsInFlight.add(paneId);
-      // The box empties at once, so a quick second Enter has nothing to send,
-      // and gets the text back if the send fails (unless something new was
-      // typed meanwhile). Retry sends an older message and leaves the box alone.
-      const fromBox = first.draft.trim() === trimmed;
-      const restoreDraft = (): void => {
-        if (!fromBox) return;
-        set((state) => ({ panes: state.panes.map((p) => (p.id === paneId && !p.draft.trim() ? { ...p, draft: text } : p)) }));
-      };
-      if (fromBox) set((state) => ({ panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)) }));
       try {
+        // A chat still opening in this pane (a tab just picked, + New chat)
+        // is the one this message was typed for: wait until it is shown. If
+        // it could not be opened, the text stays with that chat's draft and
+        // nothing is sent to the chat the pane falls back to.
+        const opening = openingPanes.get(paneId);
+        if (opening) {
+          const typedInBox = get().panes.find((p) => p.id === paneId)?.draft.trim() === trimmed;
+          await opening;
+          const now = get().panes.find((p) => p.id === paneId);
+          if (typedInBox && now?.draft.trim() !== trimmed) return "failed";
+        }
+        const first = get().panes.find((p) => p.id === paneId);
+        if (!first) return "empty";
+        if (first.sessionId && get().chats[first.sessionId]?.streaming) return "busy";
+        // The box empties at once, so a quick second Enter has nothing to send,
+        // and gets the text back if the send fails (unless something new was
+        // typed meanwhile). Retry sends an older message and leaves the box alone.
+        const fromBox = first.draft.trim() === trimmed;
+        const restoreDraft = (): void => {
+          if (!fromBox) return;
+          set((state) => ({ panes: state.panes.map((p) => (p.id === paneId && !p.draft.trim() ? { ...p, draft: text } : p)) }));
+        };
+        if (fromBox) set((state) => ({ panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)) }));
         let pane = first;
         if (!pane.sessionId) {
           try {
@@ -1604,7 +1813,7 @@ export const useStore = create<StoreState>((set, get) => {
         // Wait (bounded) for the SSE connection so we don't miss early events.
         const ready = get().chats[sessionId]?.ready;
         if (ready) await Promise.race([ready, new Promise<void>((r) => setTimeout(r, 2000))]);
-        const userItem: ChatItem = { kind: "user", text: trimmed, at: Date.now() };
+        const userItem: ChatItem = { kind: "user", uid: nextItemUid(), text: trimmed, at: Date.now() };
         set((state) => {
           const chat = state.chats[sessionId] ?? { items: [], streaming: false };
           return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, userItem], streaming: true } } };
@@ -1627,7 +1836,7 @@ export const useStore = create<StoreState>((set, get) => {
           set((state) => {
             const chat = state.chats[sessionId];
             if (!chat) return {};
-            const items: ChatItem[] = [...chat.items.filter((i) => i !== userItem), { kind: "error", message, live: true, unsent: trimmed }];
+            const items: ChatItem[] = [...chat.items.filter((i) => i !== userItem), { kind: "error", uid: nextItemUid(), message, live: true, unsent: trimmed }];
             return { chats: { ...state.chats, [sessionId]: { ...chat, items, streaming: false } } };
           });
           restoreDraft();
@@ -1650,7 +1859,7 @@ export const useStore = create<StoreState>((set, get) => {
         set((state) => {
           const chat = state.chats[sessionId];
           if (!chat) return {};
-          return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, { kind: "error", message }] } } };
+          return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, { kind: "error", uid: nextItemUid(), message }] } } };
         });
       }
     },

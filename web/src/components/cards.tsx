@@ -4,10 +4,10 @@
  * clickable [OPTIONS: a | b] chips, and the per-turn token/cost badge.
  * Fix3: the shell isolation help line (ShellIsolationNote) Settings shows.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import type { ToolItem } from "../store";
-import { renderMarkdown, highlightCodeBlocks } from "../lib/markdown";
+import { renderMarkdown, highlightCodeBlocks, markdownBlocks } from "../lib/markdown";
 import type { ThemeId } from "../lib/theme";
 import { copyText } from "../lib/clipboard";
 import { SHELL_UNCONFINED_NOTE } from "@shared/types";
@@ -32,8 +32,13 @@ async function onCodeCopyClick(e: React.MouseEvent<HTMLDivElement>): Promise<voi
   window.setTimeout(() => show("Copy", "Copy code"), 1500);
 }
 
-/** Render untrusted model markdown safely, then highlight code blocks. */
-export function Markdown({ text, theme }: { text: string; theme: ThemeId }) {
+/**
+ * One top-level markdown block (lib/markdown.ts markdownBlocks), rendered and
+ * highlighted only when its own text changes. `live`: the growing last block
+ * of a reply still streaming; its code fence may be unclosed, so it is
+ * highlighted once it is complete.
+ */
+const MarkdownBlock = memo(function MarkdownBlock({ text, theme, live }: { text: string; theme: ThemeId; live: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // ui-themes: keep the SAME { __html } object across re-renders. React 19
   // re-assigns innerHTML whenever that prop object changes identity, so an
@@ -42,19 +47,30 @@ export function Markdown({ text, theme }: { text: string; theme: ThemeId }) {
   // e.g. the pane's mousedown-to-activate.
   const html = useMemo(() => ({ __html: renderMarkdown(text) }), [text]);
   useEffect(() => {
-    if (ref.current) void highlightCodeBlocks(ref.current, theme);
-  }, [text, theme]);
+    if (!live && ref.current) void highlightCodeBlocks(ref.current, theme);
+  }, [text, theme, live]);
+  return <div ref={ref} className="vs-md-block" dangerouslySetInnerHTML={html} />;
+});
+
+/**
+ * Render untrusted model markdown safely, then highlight code blocks.
+ *
+ * Chat window UX: rendered block by block, so a streamed chunk re-renders
+ * only the block it grew (each finished block keeps its DOM, its code
+ * highlighting and any text selection in it). Pass `streaming` while the
+ * text is still arriving.
+ */
+export function Markdown({ text, theme, streaming = false }: { text: string; theme: ThemeId; streaming?: boolean }) {
+  const blocks = useMemo(() => markdownBlocks(text), [text]);
   // key={theme}: an unchanged html object is never re-applied, so blocks
   // shiki already coloured would keep the OLD theme. Remounting on a theme
   // change re-renders the plain HTML for re-highlighting.
   return (
-    <div
-      key={theme}
-      ref={ref}
-      className="vs-markdown"
-      onClick={(e) => void onCodeCopyClick(e)}
-      dangerouslySetInnerHTML={html}
-    />
+    <div key={theme} className="vs-markdown" onClick={(e) => void onCodeCopyClick(e)}>
+      {blocks.map((block, i) => (
+        <MarkdownBlock key={i} text={block} theme={theme} live={streaming && i === blocks.length - 1} />
+      ))}
+    </div>
   );
 }
 

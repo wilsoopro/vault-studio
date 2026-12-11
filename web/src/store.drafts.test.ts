@@ -12,6 +12,11 @@ import { DRAFTS_STORAGE_KEY, DRAFT_SAVE_DELAY_MS, NEW_CHAT_DRAFT } from "./lib/d
 const sessions: { id: string; title: string; createdAt: number; updatedAt: number; pinned: boolean }[] = [];
 /** A session id whose next load waits until released (for the close-while-loading race). */
 const held = new Map<string, () => void>();
+/** Every message sent, in order. */
+const sentTo: { session: string; content: string }[] = [];
+/** When set, the next createSession waits until releaseCreate is called. */
+let holdCreate = false;
+let releaseCreate: (() => void) | undefined;
 
 vi.mock("./api/client", () => ({
   login: vi.fn(async () => undefined),
@@ -30,6 +35,10 @@ vi.mock("./api/client", () => ({
       return { meta, turns: [] };
     }),
     createSession: vi.fn(async () => {
+      if (holdCreate) {
+        holdCreate = false;
+        await new Promise<void>((r) => (releaseCreate = r));
+      }
       const meta = { id: `new-${sessions.length + 1}`, title: "New session", createdAt: 0, updatedAt: 0, pinned: false };
       sessions.push(meta);
       return meta;
@@ -39,6 +48,10 @@ vi.mock("./api/client", () => ({
       if (i >= 0) sessions.splice(i, 1);
     }),
     setSessionSettings: vi.fn(async () => ({})),
+    send: vi.fn(async (body: { session: string; content: string }) => {
+      sentTo.push({ session: body.session, content: body.content });
+      return { ok: true };
+    }),
   },
 }));
 
@@ -76,6 +89,9 @@ beforeEach(() => {
   useStore.setState({ ...pristine, tabs: [], activeTabId: undefined, chats: {}, drafts: {}, layout: 1, panes: [{ ...pristine.panes[0]!, sessionId: undefined, draft: "" }], activePaneId: pristine.panes[0]!.id }, true);
   sessions.splice(0);
   held.clear();
+  sentTo.splice(0);
+  holdCreate = false;
+  releaseCreate = undefined;
 });
 
 const pane0 = () => useStore.getState().panes[0]!;
@@ -167,6 +183,87 @@ describe("per-chat drafts", () => {
     const stored = JSON.parse(local.getItem(DRAFTS_STORAGE_KEY) ?? "{}") as Record<string, { text: string }>;
     expect(stored.a?.text).toBe("saved for a");
     expect(stored.b?.text).toBe("saved for b");
+  });
+});
+
+describe("typing while a chat opens", () => {
+  it("text typed while a picked tab is still loading stays in the box for that chat", async () => {
+    addSessions("a", "b");
+    await useStore.getState().openInPane(pane0().id, "a");
+    await useStore.getState().openInPane(pane0().id, "b");
+    held.set("a", () => undefined);
+    const opening = useStore.getState().openInPane(pane0().id, "a");
+    // The pane still shows b while a loads; the box is already a's.
+    expect(pane0().sessionId).toBe("b");
+    type("typed for a");
+    held.get("a")?.();
+    await opening;
+    expect(pane0().sessionId).toBe("a");
+    expect(pane0().draft).toBe("typed for a");
+    expect(useStore.getState().drafts.b).toBeUndefined();
+  });
+
+  it("a send pressed while the chat opens waits and goes to that chat", async () => {
+    addSessions("a", "b");
+    await useStore.getState().openInPane(pane0().id, "a");
+    await useStore.getState().openInPane(pane0().id, "b");
+    held.set("a", () => undefined);
+    const opening = useStore.getState().openInPane(pane0().id, "a");
+    type("for a");
+    const sent = useStore.getState().send(pane0().id, "for a");
+    held.get("a")?.();
+    await opening;
+    expect(await sent).toBe("sent");
+    expect(sentTo).toEqual([{ session: "a", content: "for a" }]);
+  });
+
+  it("closing the shown tab while the pane opens another keeps the box for the chat being opened", async () => {
+    addSessions("a", "b", "c");
+    for (const id of ["a", "b", "c"]) await useStore.getState().openInPane(pane0().id, id);
+    held.set("a", () => undefined);
+    const opening = useStore.getState().openInPane(pane0().id, "a");
+    type("for a");
+    useStore.getState().closeTab("c");
+    expect(useStore.getState().drafts.c).toBeUndefined();
+    held.get("a")?.();
+    await opening;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pane0().sessionId).toBe("a");
+    expect(pane0().draft).toBe("for a");
+  });
+
+  it("a send whose chat could not be opened is not sent to the chat shown instead", async () => {
+    addSessions("a", "b");
+    await useStore.getState().openInPane(pane0().id, "a");
+    await useStore.getState().openInPane(pane0().id, "b");
+    held.set("a", () => undefined);
+    const opening = useStore.getState().openInPane(pane0().id, "a");
+    type("for a");
+    const sent = useStore.getState().send(pane0().id, "for a");
+    // a's tab is closed while it loads: the pane stays on b.
+    useStore.getState().closeTab("a");
+    held.get("a")?.();
+    await opening;
+    expect(await sent).toBe("failed");
+    expect(sentTo).toEqual([]);
+    expect(pane0().sessionId).toBe("b");
+    expect(useStore.getState().drafts.a).toBe("for a");
+  });
+
+  it("+ New chat: text typed while the chat is created stays in its box", async () => {
+    addSessions("a");
+    await useStore.getState().openInPane(pane0().id, "a");
+    type("a's draft");
+    holdCreate = true;
+    const creating = useStore.getState().newTab();
+    await vi.waitFor(() => expect(releaseCreate).toBeTypeOf("function"));
+    expect(pane0().draft).toBe("");
+    type("for the new chat");
+    releaseCreate?.();
+    await creating;
+    expect(pane0().sessionId).not.toBe("a");
+    expect(pane0().draft).toBe("for the new chat");
+    expect(useStore.getState().drafts.a).toBe("a's draft");
   });
 });
 
