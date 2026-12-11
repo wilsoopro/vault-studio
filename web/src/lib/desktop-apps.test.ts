@@ -104,6 +104,17 @@ describe("an app inside the Studio window", () => {
     expect(dockStatusText("Claude", view("docked"))).not.toContain("inside");
     expect(dockStatusText("Claude", view("hidden"))).toContain("Claude is minimised");
   });
+  it("says which edge is cut off when the app will not get as small as the pane", () => {
+    expect(dockStatusText("Claude", embed("docked", { embedded: true, cutOff: ["bottom"] }))).toBe(
+      "Claude is inside this window. Its own Maximise or Minimise button takes it out, and so does Pop out. Claude will not get as small as this area, so its bottom edge is cut off. Make this window larger to see all of it.",
+    );
+    expect(dockStatusText("Claude", embed("docked", { embedded: true, cutOff: ["right"] }))).toContain("so its right edge is cut off.");
+    expect(dockStatusText("Claude", embed("docked", { embedded: true, cutOff: ["bottom", "right"] }))).toContain("so its bottom and right edges are cut off.");
+    expect(dockStatusText("Claude", embed("docked", { embedded: true, cutOff: [] }))).not.toContain("cut off");
+    // Out of view, or not inside: nothing to say about edges.
+    expect(dockStatusText("Claude", embed("hidden", { embedded: true, cutOff: ["bottom"] }))).not.toContain("cut off");
+    expect(dockStatusText("Claude", embed("docked", { embedFailed: true, cutOff: ["bottom"] }))).not.toContain("cut off");
+  });
   it("says taken out, not undocked, when an embedded app leaves", () => {
     expect(dockStatusText("Chrome", embed("ended", { reason: "maximized" }))).toBe("You maximised Chrome, so it was taken out of this window.");
     expect(dockStatusText("Chrome", embed("ended", { reason: "minimized" }))).toBe("You minimised Chrome, so it was taken out of this window.");

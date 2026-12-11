@@ -105,6 +105,15 @@ const ENDED: Record<DockEndReason, (name: string, v: DockSessionView) => string>
   server: (n, v) => (v.mode === "embed" ? `Studio stopped holding ${n}.` : `Studio stopped docking ${n}.`),
 };
 
+/** For an embedded app that will not get as small as the pane: which part of it cannot be seen, and what helps. */
+function cutOffText(name: string, v: DockSessionView): string {
+  const bottom = v.cutOff?.includes("bottom") ?? false;
+  const right = v.cutOff?.includes("right") ?? false;
+  if (!bottom && !right) return "";
+  const edges = bottom && right ? "bottom and right edges are" : bottom ? "bottom edge is" : "right edge is";
+  return ` ${name} will not get as small as this area, so its ${edges} cut off. Make this window larger to see all of it.`;
+}
+
 /** One line saying where a dock session is, in plain words. */
 export function dockStatusText(name: string, v: DockSessionView | undefined): string {
   if (!v) return "";
@@ -116,7 +125,7 @@ export function dockStatusText(name: string, v: DockSessionView | undefined): st
     case "waiting-studio":
       return `Lining ${name} up with this window…`;
     case "docked":
-      if (v.embedded) return `${name} is inside this window. Its own Maximise or Minimise button takes it out, and so does Pop out.`;
+      if (v.embedded) return `${name} is inside this window. Its own Maximise or Minimise button takes it out, and so does Pop out.${cutOffText(name, v)}`;
       if (v.mode === "embed" && v.embedFailed) return `Windows would not put ${name} inside this window, so it is docked over this area instead. Drag its title bar, maximise or minimise it to take it out, or press Pop out.`;
       if (v.mode === "embed") return `Putting ${name} inside this window…`;
       return `${name} is docked here. Drag its title bar, maximise or minimise it to take it out, or press Pop out.`;

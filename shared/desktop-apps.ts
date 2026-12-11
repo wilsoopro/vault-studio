@@ -47,6 +47,10 @@ export const DOCK_MODES = ["embed", "dock"] as const;
 export type DockMode = (typeof DOCK_MODES)[number];
 export const DockModeSchema = z.enum(DOCK_MODES);
 
+/** An edge of an embedded app that can be outside the pane: the app will not get as small as the pane. */
+export const DOCK_EDGES = ["bottom", "right"] as const;
+export type DockEdge = (typeof DOCK_EDGES)[number];
+
 /** Where a dock session is. `ended` and `error` are final. `docked` also covers an embedded app (see `embedded`). */
 export type DockState = "starting" | "launching" | "waiting-studio" | "docked" | "hidden" | "ended" | "error";
 
@@ -76,6 +80,11 @@ export interface DockSessionView {
   embedded?: boolean;
   /** True when embedding was asked for and Windows refused it: the app is docked instead. */
   embedFailed?: boolean;
+  /**
+   * While an embedded app will not get as small as the pane (it has a minimum size): its edges that
+   * are cut off. Absent while it fits.
+   */
+  cutOff?: DockEdge[];
 }
 
 export interface DesktopAppView {
@@ -114,14 +123,24 @@ const SessionIdSchema = z.string().regex(/^[0-9a-f]{32}$/, "a session id");
 const CoordSchema = z.number().min(-100_000).max(100_000);
 const SizeSchema = z.number().min(1).max(100_000);
 
+/**
+ * When the page sent the request: `performance.timeOrigin + performance.now()`, in ms, a clock every
+ * Studio page on this computer shares. The server acts only on the newest geometry, visibility and
+ * embed request of a session, so the "hide" and "embed off" a page sends with keepalive as it unloads
+ * cannot undo what the reloaded page has already asked for when they arrive late (measured 2026-12-11:
+ * they did, and the app was left outside the Studio window, minimised). Optional, so a page loaded
+ * before this field existed still works.
+ */
+const SentAtSchema = z.number().min(0).max(1e15);
+
 /** Where the pane is: CSS pixels relative to the page viewport, plus the viewport size and devicePixelRatio. */
 export const DockGeometrySchema = z
-  .object({ session: SessionIdSchema, x: CoordSchema, y: CoordSchema, w: SizeSchema, h: SizeSchema, vw: SizeSchema, vh: SizeSchema, dpr: z.number().min(0.25).max(8) })
+  .object({ session: SessionIdSchema, x: CoordSchema, y: CoordSchema, w: SizeSchema, h: SizeSchema, vw: SizeSchema, vh: SizeSchema, dpr: z.number().min(0.25).max(8), at: SentAtSchema.optional() })
   .strict();
 export type DockGeometry = z.infer<typeof DockGeometrySchema>;
 
 /** The view was hidden (another view, another tab) or shown again. */
-export const DockVisibilitySchema = z.object({ session: SessionIdSchema, visible: z.boolean() }).strict();
+export const DockVisibilitySchema = z.object({ session: SessionIdSchema, visible: z.boolean(), at: SentAtSchema.optional() }).strict();
 
 export const DockSessionRefSchema = z.object({ session: SessionIdSchema }).strict();
 
@@ -133,7 +152,7 @@ export const DockStartSchema = z.object({ mode: DockModeSchema.optional() }).str
  * closes or reloads, because Windows destroys a child window with its parent, and to be put back
  * (`embed: true`) once the page is running again. Only an `embed` session acts on it.
  */
-export const DockEmbedSchema = z.object({ session: SessionIdSchema, embed: z.boolean() }).strict();
+export const DockEmbedSchema = z.object({ session: SessionIdSchema, embed: z.boolean(), at: SentAtSchema.optional() }).strict();
 
 /** True while the session can still be told where the pane is. */
 export function dockIsActive(v: Pick<DockSessionView, "state"> | undefined): boolean {

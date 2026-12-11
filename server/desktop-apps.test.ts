@@ -121,6 +121,9 @@ describe("helper protocol (pure)", () => {
     expect(ps1).toMatch(/if \(!wantEmbed\)\s*\{[^}]*TakeOut\(app, studio\);/);
     // Windows refusing is not an error: the session carries on docked.
     expect(ps1).toMatch(/embedFailed = true;\s*Emit\("embed-failed", null, null\);/);
+    // An app that will not get as small as the pane is cut to it, and the page is told which edges.
+    expect(ps1).toMatch(/PlaceInside\(app, studio, pane, ref clipped, out cut\);/);
+    expect(ps1).toMatch(/if \(cut != cutOff\) \{ cutOff = cut; Emit\("cut-off", "edges", cutOff\); \}/);
     // Its own Minimise or Maximise button takes it out, like a docked app.
     expect(ps1).toMatch(/PopOut\(app, studio, original, SW_SHOWMINNOACTIVE\); Emit\("ended", "reason", "minimized"\)/);
     expect(ps1).toMatch(/PopOut\(app, studio, original, SW_SHOWMAXIMIZED\); Emit\("ended", "reason", "maximized"\)/);
@@ -173,6 +176,15 @@ describe("helper protocol (pure)", () => {
     expect(v.embedFailed).toBeUndefined();
     v = applyHelperEvent(v, { event: "embedded" });
     expect(v.embedded).toBe(true);
+    // An app that will not get as small as the pane: the edges that are cut off, until it fits again.
+    v = applyHelperEvent(v, { event: "cut-off", edges: "bottom" });
+    expect(v.cutOff).toEqual(["bottom"]);
+    expect(applyHelperEvent(v, { event: "cut-off", edges: "right bottom" }).cutOff).toEqual(["bottom", "right"]);
+    expect(applyHelperEvent(v, { event: "cut-off", edges: "" })).not.toHaveProperty("cutOff");
+    expect(applyHelperEvent(v, { event: "cut-off", edges: "left sideways" })).not.toHaveProperty("cutOff");
+    expect(applyHelperEvent(v, { event: "cut-off" })).not.toHaveProperty("cutOff");
+    expect(applyHelperEvent(v, { event: "detached" })).not.toHaveProperty("cutOff");
+    expect(applyHelperEvent(v, { event: "ended", reason: "released" })).not.toHaveProperty("cutOff");
     // Any end leaves it outside.
     expect(applyHelperEvent(v, { event: "ended", reason: "maximized" })).toMatchObject({ state: "ended", reason: "maximized", embedded: false });
     expect(applyHelperEvent(v, { event: "error", message: "x" })).toMatchObject({ state: "error", embedded: false });
@@ -222,6 +234,10 @@ describe("helper protocol (pure)", () => {
     expect(DockGeometrySchema.safeParse({ ...ok, session: "../x" }).success).toBe(false);
     expect(DockGeometrySchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
     expect(DockGeometrySchema.safeParse({ ...ok, x: Number.POSITIVE_INFINITY }).success).toBe(false);
+    // When the page sent it: a time in ms, optional.
+    expect(DockGeometrySchema.safeParse({ ...ok, at: 1_765_400_000_123.456 }).success).toBe(true);
+    expect(DockGeometrySchema.safeParse({ ...ok, at: -1 }).success).toBe(false);
+    expect(DockGeometrySchema.safeParse({ ...ok, at: "soon" }).success).toBe(false);
   });
 });
 
@@ -447,6 +463,29 @@ describe("routes", () => {
     expect(await dock()).toMatchObject({ state: "ended", reason: "maximized", embedded: false });
     const late = await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: false });
     expect(late.status).toBe(409);
+  });
+
+  it("acts only on the newest request of each kind: a late one from a page that has reloaded is dropped", async () => {
+    const { helpers, call } = await start();
+    const view = (await call("POST", "/desktop-apps/claude/dock", {})).body as unknown as DockSessionView;
+    const h = helpers[0]!;
+    const post = async (p: string, body: Record<string, unknown>) => (await call("POST", `/desktop-apps/claude/dock/${p}`, { session: view.session, ...body })).status;
+    // The reloaded page (sent at 2000) has asked for the app to be shown and put back inside ...
+    expect(await post("visibility", { visible: true, at: 2000 })).toBe(204);
+    expect(await post("embed", { embed: true, at: 2000 })).toBe(204);
+    // ... before the "hide" and "embed off" the old page sent with keepalive as it unloaded (at 1000) arrive.
+    expect(await post("visibility", { visible: false, at: 1000 })).toBe(204);
+    expect(await post("embed", { embed: false, at: 1000 })).toBe(204);
+    // An older place of the pane does not replace a newer one.
+    expect(await post("geometry", { ...VIEWPORT, at: 3000 })).toBe(204);
+    expect(await post("geometry", { ...VIEWPORT, x: 1, at: 2500 })).toBe(204);
+    // Kinds are ordered separately; the same time, a newer one and one without a time are all acted on.
+    expect(await post("visibility", { visible: false, at: 2000 })).toBe(204);
+    expect(await post("visibility", { visible: true, at: 4000 })).toBe(204);
+    expect(await post("visibility", { visible: false })).toBe(204);
+    await until(() => h.lines.length >= 6);
+    expect(h.lines).toEqual(["show", "embed on", geometryLine(VIEWPORT), "hide", "show", "hide"]);
+    expect(await post("visibility", { visible: true, at: -5 })).toBe(400);
   });
 
   it("a dock session never embeds: the unload request is accepted and nothing is sent to the helper", async () => {

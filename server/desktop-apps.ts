@@ -8,10 +8,12 @@
  *   POST /api/desktop-apps/:id/dock             {mode?: "embed" | "dock"} (default embed): hold it in the
  *                                               pane -> DockSessionView (a live session is reused)
  *   GET  /api/desktop-apps/:id/dock             that session as it is now
- *   POST /api/desktop-apps/:id/dock/geometry    {session, x, y, w, h, vw, vh, dpr}: where the pane is
- *   POST /api/desktop-apps/:id/dock/visibility  {session, visible}: the view was hidden or shown again
- *   POST /api/desktop-apps/:id/dock/embed       {session, embed}: take an embedded app out of the Studio
- *                                               window before the page unloads, or put it back
+ *   POST /api/desktop-apps/:id/dock/geometry    {session, x, y, w, h, vw, vh, dpr, at?}: where the pane is
+ *   POST /api/desktop-apps/:id/dock/visibility  {session, visible, at?}: the view was hidden or shown again
+ *   POST /api/desktop-apps/:id/dock/embed       {session, embed, at?}: take an embedded app out of the
+ *                                               Studio window before the page unloads, or put it back
+ *                                               (`at`, when the page sent it: only the newest of each
+ *                                               kind is acted on, see SentAtSchema)
  *   POST /api/desktop-apps/:id/dock/release     {session}: stop; the app goes back to its own place
  *
  * A web page cannot hold another program's window, so the helper (scripts/windows/desktop-apps.ps1)
@@ -65,10 +67,12 @@ import {
   DockSessionRefSchema,
   DockStartSchema,
   DockVisibilitySchema,
+  DOCK_EDGES,
   dockIsActive,
   type DesktopAppId,
   type DesktopAppList,
   type DesktopAppView,
+  type DockEdge,
   type DockEndReason,
   type DockGeometry,
   type DockMode,
@@ -179,6 +183,21 @@ export function parseHelperLine(line: string): HelperEvent | undefined {
   return undefined;
 }
 
+/** The view without cut-off edges: the app fits, or is no longer inside the Studio window. */
+function fits(view: DockSessionView): DockSessionView {
+  if (view.cutOff === undefined) return view;
+  const next = { ...view };
+  delete next.cutOff;
+  return next;
+}
+
+/** The edges named in a cut-off event ("bottom", "right", "bottom right"); anything else is dropped. */
+function cutOffEdges(value: unknown): DockEdge[] {
+  if (typeof value !== "string") return [];
+  const named = new Set(value.split(/\s+/));
+  return DOCK_EDGES.filter((e) => named.has(e));
+}
+
 /** What one helper event does to a dock session. Final states (ended, error) never change. */
 export function applyHelperEvent(view: DockSessionView, ev: HelperEvent): DockSessionView {
   if (!dockIsActive(view)) return view;
@@ -195,16 +214,21 @@ export function applyHelperEvent(view: DockSessionView, ev: HelperEvent): DockSe
     case "embedded":
       return { ...view, embedded: true };
     case "detached":
-      return { ...view, embedded: false };
+      return fits({ ...view, embedded: false });
     // Windows refused to embed it: the helper carries on docking.
     case "embed-failed":
-      return { ...view, embedded: false, embedFailed: true };
+      return fits({ ...view, embedded: false, embedFailed: true });
+    // An embedded app that will not get as small as the pane: which of its edges are cut off ("" once it fits).
+    case "cut-off": {
+      const edges = cutOffEdges(ev["edges"]);
+      return edges.length > 0 ? { ...view, cutOff: edges } : fits(view);
+    }
     case "ended": {
       const reason = typeof ev["reason"] === "string" && END_REASONS.has(ev["reason"]) ? (ev["reason"] as DockEndReason) : "server";
-      return { ...view, state: "ended", reason, embedded: false };
+      return fits({ ...view, state: "ended", reason, embedded: false });
     }
     case "error":
-      return { ...view, state: "error", embedded: false, message: (typeof ev["message"] === "string" && ev["message"].trim() ? ev["message"].trim() : "The dock helper failed.").slice(0, MESSAGE_MAX) };
+      return fits({ ...view, state: "error", embedded: false, message: (typeof ev["message"] === "string" && ev["message"].trim() ? ev["message"].trim() : "The dock helper failed.").slice(0, MESSAGE_MAX) });
     default:
       return view;
   }
@@ -213,9 +237,9 @@ export function applyHelperEvent(view: DockSessionView, ev: HelperEvent): DockSe
 /** The session after its helper exited without saying how it ended. */
 export function sessionAfterExit(view: DockSessionView, code: number | null, stderr: string): DockSessionView {
   if (!dockIsActive(view)) return view;
-  if (code === 0) return { ...view, state: "ended", reason: "server", embedded: false };
+  if (code === 0) return fits({ ...view, state: "ended", reason: "server", embedded: false });
   const detail = stderr.replace(/\s+/g, " ").trim();
-  return { ...view, state: "error", embedded: false, message: `The dock helper stopped (exit ${code ?? "by a signal"})${detail ? `: ${detail}` : "."}`.slice(0, MESSAGE_MAX) };
+  return fits({ ...view, state: "error", embedded: false, message: `The dock helper stopped (exit ${code ?? "by a signal"})${detail ? `: ${detail}` : "."}`.slice(0, MESSAGE_MAX) });
 }
 
 interface Detected {
@@ -237,6 +261,19 @@ interface Session {
   child: ChildProcess;
   stderr: string;
   exited: Promise<void>;
+  /** The send time (`at`) of the newest request of each kind acted on; 0 before the first. */
+  latest: Record<"geometry" | "visibility" | "embed", number>;
+}
+
+/**
+ * True when a request is the newest of its kind for the session, so it is acted on (and remembered);
+ * false when a newer one already was. A request without a send time is always acted on.
+ */
+function newest(s: Session, kind: keyof Session["latest"], at: number | undefined): boolean {
+  if (at === undefined) return true;
+  if (at < s.latest[kind]) return false;
+  s.latest[kind] = at;
+  return true;
 }
 
 export interface CreateDesktopAppsDeps {
@@ -381,7 +418,7 @@ export function createDesktopApps(deps: CreateDesktopAppsDeps) {
     const view: DockSessionView = { session: hex(16), marker: hex(6), state: "starting", mode };
     const child = spawnHelper(["-Action", "dock", "-App", id, "-Marker", view.marker, "-Mode", mode]);
     let done!: () => void;
-    const s: Session = { app: id, view, child, stderr: "", exited: new Promise<void>((r) => (done = r)) };
+    const s: Session = { app: id, view, child, stderr: "", exited: new Promise<void>((r) => (done = r)), latest: { geometry: 0, visibility: 0, embed: 0 } };
     child.stdin?.on("error", () => undefined);
     if (child.stdout) readline.createInterface({ input: child.stdout }).on("line", (line) => {
       const ev = parseHelperLine(line);
@@ -544,7 +581,8 @@ export function createDesktopApps(deps: CreateDesktopAppsDeps) {
       const parsed = DockGeometrySchema.safeParse(req.body);
       const s = sessionFor(req, res, id, parsed);
       if (!s || !parsed.success) return;
-      send(s, geometryLine(parsed.data));
+      // An older place than one already sent is dropped (requests can overtake each other).
+      if (newest(s, "geometry", parsed.data.at)) send(s, geometryLine(parsed.data));
       res.status(204).end();
     });
 
@@ -555,7 +593,8 @@ export function createDesktopApps(deps: CreateDesktopAppsDeps) {
       const parsed = DockVisibilitySchema.safeParse(req.body);
       const s = sessionFor(req, res, id, parsed);
       if (!s || !parsed.success) return;
-      send(s, parsed.data.visible ? "show" : "hide");
+      // A late "hide" from a page that has since reloaded must not hide what the new page shows.
+      if (newest(s, "visibility", parsed.data.at)) send(s, parsed.data.visible ? "show" : "hide");
       res.status(204).end();
     });
 
@@ -566,8 +605,9 @@ export function createDesktopApps(deps: CreateDesktopAppsDeps) {
       const parsed = DockEmbedSchema.safeParse(req.body);
       const s = sessionFor(req, res, id, parsed);
       if (!s || !parsed.success) return;
-      // Only an embed session has a window inside Studio's; for a dock session this is a no-op.
-      if (s.view.mode === "embed") send(s, parsed.data.embed ? "embed on" : "embed off");
+      // Only an embed session has a window inside Studio's; for a dock session this is a no-op. A late
+      // "embed off" from a page that has since reloaded must not take out what the new page put back.
+      if (s.view.mode === "embed" && newest(s, "embed", parsed.data.at)) send(s, parsed.data.embed ? "embed on" : "embed off");
       res.status(204).end();
     });
 

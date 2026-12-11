@@ -20,7 +20,8 @@ There are two ways to hold the app in a pane of the Studio window (-Mode):
          the pane is hidden the window is moved out of view inside Studio. The app's own Minimise or
          Maximise button takes it out. A child window is destroyed with its parent, so the page sends
          "embed off" before it unloads and the app is taken out first. When Windows refuses to embed,
-         the app is docked instead.
+         the app is docked instead. An app that will not get as small as the pane keeps its minimum
+         size and is cut to the pane; the helper says which of its edges cannot be seen (cut-off).
   dock   The app's real window stays a separate window that is kept exactly over the pane: lined up
          with it, just above Studio, minimised while Studio is minimised or the view is hidden. The
          app keeps its own taskbar button.
@@ -44,7 +45,8 @@ embedding, its parent window and a clip region) and the Studio window's place in
                                              it back in)
                    The end of stdin means release. Progress is written as JSON lines on stdout:
                    launching, waiting-studio, studio-found, docked, hidden, embedded, detached,
-                   embed-failed, ended (with a reason), error (with a message).
+                   embed-failed, cut-off (with edges: "bottom", "right", "bottom right", or "" once
+                   it fits), ended (with a reason), error (with a message).
 #>
 [CmdletBinding()]
 param(
@@ -623,12 +625,13 @@ public static class VsDesktopDock
      * resizing; on a child window that border is painted as a dark band. The window is therefore made
      * larger than the pane by those borders and a window region cuts them away again. A window without
      * such a border (a frameless Electron app) simply gets the pane's rectangle. The top edge is never
-     * cut, so a title bar stays. `clipped` says whether a region is in use, so the caller can put it
-     * back when the app drops it.
+     * cut, so a title bar stays. `clipped` says whether a region of ours is in use, so the caller can
+     * put it back when the app drops it. `cutOff` names the app's edges that stay outside the pane
+     * because the app will not get that small: "bottom", "right", "bottom right" or "".
      */
-    private static void PlaceInside(IntPtr app, IntPtr studio, RECT pane, out bool clipped)
+    private static void PlaceInside(IntPtr app, IntPtr studio, RECT pane, ref bool clipped, out string cutOff)
     {
-        clipped = false;
+        cutOff = "";
         RECT w, c;
         if (!GetWindowRect(app, out w) || !GetClientRect(app, out c)) return;
         POINT co = new POINT();
@@ -644,8 +647,19 @@ public static class VsDesktopDock
         {
             bool ok = SetWindowPos(app, HWND_TOP, x, y, cx, cy, SWP_NOACTIVATE);
             Trace("placed inside ok=" + ok + " want=" + x + "," + y + " " + cx + "x" + cy, app);
+            GetClientRect(app, out c);
         }
-        if (il == 0 && ir == 0 && ib == 0) return;
+        // An app with a minimum size keeps it when the pane is smaller (measured: Claude stays at least
+        // 400 pixels high). The region below then cuts it to the pane, and the caller says which edges
+        // cannot be seen, so the page can explain why part of the app is missing.
+        bool wider = c.Right - c.Left > pw + 2, taller = c.Bottom - c.Top > ph + 2;
+        cutOff = taller && wider ? "bottom right" : taller ? "bottom" : wider ? "right" : "";
+        if (il == 0 && ir == 0 && ib == 0 && cutOff.Length == 0)
+        {
+            // Nothing to cut away (any more). A region of ours goes; a frameless app's own region is not ours.
+            if (clipped) { SetWindowRgn(app, IntPtr.Zero, true); clipped = false; }
+            return;
+        }
         clipped = true;
         RECT box;
         if (GetWindowRgnBox(app, out box) != 0 && box.Left == il && box.Top == 0 && box.Right == il + pw && box.Bottom == ph) return;
@@ -714,6 +728,8 @@ public static class VsDesktopDock
         WINDOWPLACEMENT original = Placement(app);
         bool moved = false, docked = false, minimizedByUs = false, sawMinimized = false;
         bool embedded = false, embedFailed = false, parked = false, clipped = false, woken = false;
+        // The edges of an embedded app that do not fit in the pane, as last told to the page ("" = none).
+        string cutOff = "";
         DateTime wokenAt = DateTime.MinValue;
         RECT lastAsk = new RECT();
         DateTime lastAskAt = DateTime.MinValue;
@@ -760,7 +776,8 @@ public static class VsDesktopDock
                         moved = false;
                     }
                     app = again;
-                    if (embedded && GetAncestor(app, GA_PARENT) != studio) { embedded = false; Emit("detached", null, null); }
+                    // The server forgets cut-off edges on "detached"; they are measured again once it is back inside.
+                    if (embedded && GetAncestor(app, GA_PARENT) != studio) { embedded = false; cutOff = ""; Emit("detached", null, null); }
                     docked = false;
                     minimizedByUs = false;
                     parked = false;
@@ -785,6 +802,7 @@ public static class VsDesktopDock
                     // window goes away. From here on it is held as a separate window, like a docked app.
                     TakeOut(app, studio);
                     embedded = false; parked = false; clipped = false; docked = false; minimizedByUs = false; woken = false;
+                    cutOff = "";
                     lastAskAt = DateTime.MinValue;
                     Emit("detached", null, null);
                     continue;
@@ -807,9 +825,11 @@ public static class VsDesktopDock
                     // was dragged inside the Studio window and does not nag one that will not shrink.
                     if (parked || lostClip || !Same(pane, lastAsk) || (DateTime.UtcNow - lastAskAt).TotalMilliseconds > 750)
                     {
-                        PlaceInside(app, studio, pane, out clipped);
+                        string cut;
+                        PlaceInside(app, studio, pane, ref clipped, out cut);
                         lastAsk = pane;
                         lastAskAt = DateTime.UtcNow;
+                        if (cut != cutOff) { cutOff = cut; Emit("cut-off", "edges", cutOff); }
                     }
                     parked = false;
                     if (!docked) { docked = true; Emit("docked", null, null); }

@@ -489,6 +489,11 @@ export async function logOut(): Promise<void> {
   window.location.assign(ok ? "/login" : "/logout");
 }
 
+/** When this page sends a request, in ms on a clock that every Studio page on this computer shares (see SentAtSchema). */
+function sentAt(): number {
+  return performance.timeOrigin + performance.now();
+}
+
 export const api = {
   /** qr-pair: mint a one-time phone-pairing code (Settings > Log in my phone). */
   createPairCode: () => req<PairCode>("/api/pair", { method: "POST" }),
@@ -813,14 +818,17 @@ export const api = {
   openDesktopApp: (id: DesktopAppId) => req<{ opened: boolean; already: boolean }>(`/api/desktop-apps/${id}/open`, { method: "POST", body: "{}" }),
   /** `embed` makes the app's window part of the Studio window; `dock` keeps it a separate window over the pane. */
   dockDesktopApp: (id: DesktopAppId, mode: DockMode = "embed") => req<DockSessionView>(`/api/desktop-apps/${id}/dock`, { method: "POST", body: JSON.stringify({ mode }) }),
-  /** Take an embedded app out of the Studio window (`embed: false`, before the page unloads) or put it back. */
+  /**
+   * Take an embedded app out of the Studio window (`embed: false`, before the page unloads) or put it back.
+   * These three carry when they were sent (`at`), so a late one from a page that has since reloaded is dropped.
+   */
   desktopDockEmbed: (id: DesktopAppId, session: string, embed: boolean, keepalive = false) =>
-    req<void>(`/api/desktop-apps/${id}/dock/embed`, { method: "POST", body: JSON.stringify({ session, embed }), keepalive }),
+    req<void>(`/api/desktop-apps/${id}/dock/embed`, { method: "POST", body: JSON.stringify({ session, embed, at: sentAt() }), keepalive }),
   desktopDockStatus: (id: DesktopAppId) => req<DockSessionView>(`/api/desktop-apps/${id}/dock`),
-  desktopDockGeometry: (id: DesktopAppId, g: DockGeometry) => req<void>(`/api/desktop-apps/${id}/dock/geometry`, { method: "POST", body: JSON.stringify(g) }),
+  desktopDockGeometry: (id: DesktopAppId, g: DockGeometry) => req<void>(`/api/desktop-apps/${id}/dock/geometry`, { method: "POST", body: JSON.stringify({ ...g, at: sentAt() }) }),
   /** `keepalive` lets the "hidden" call finish while the view unmounts or the page unloads. */
   desktopDockVisibility: (id: DesktopAppId, session: string, visible: boolean, keepalive = false) =>
-    req<void>(`/api/desktop-apps/${id}/dock/visibility`, { method: "POST", body: JSON.stringify({ session, visible }), keepalive }),
+    req<void>(`/api/desktop-apps/${id}/dock/visibility`, { method: "POST", body: JSON.stringify({ session, visible, at: sentAt() }), keepalive }),
   releaseDesktopDock: (id: DesktopAppId, session: string) => req<DockSessionView>(`/api/desktop-apps/${id}/dock/release`, { method: "POST", body: JSON.stringify({ session }) }),
 
   /** Inbox set up: where each step stands. */
