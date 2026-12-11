@@ -123,10 +123,10 @@ describe("early signals", () => {
     // 10 visits to one page in a day: under the hotspot threshold (20), over the early one (8).
     const light = Array.from({ length: 10 }, (_, i) => ev(T0 + i * 60_000, "wiki.example.com", "pageview", { route: "/search" }));
     expect(mineCandidates(light)).toEqual([]);
-    const early = mineEarlySignals(light, new Set());
+    const early = mineEarlySignals(light, []);
     expect(early.map((c) => `${c.kind}:${c.key}`)).toEqual(["hotspot:wiki.example.com /search"]);
-    // The same events with the id excluded (already a candidate): nothing.
-    expect(mineEarlySignals(light, new Set(early.map((c) => c.id)))).toEqual([]);
+    // The same events with that pattern already reported as a candidate: nothing.
+    expect(mineEarlySignals(light, early)).toEqual([]);
   });
 });
 
@@ -202,7 +202,7 @@ describe("over HTTP", () => {
       ] }),
     });
     expect(post.status).toBe(200);
-    expect(await post.json()).toEqual({ accepted: 2, dropped: { invalid: 0, denied: 1, stale: 0 } });
+    expect(await post.json()).toEqual({ accepted: 2, dropped: { invalid: 0, denied: 1, stale: 0, duplicate: 0 } });
     const exp = await h.api<CaptureExport>("GET", "/capture/export");
     expect(exp.body.events.map((e) => `${e.tool} ${e.route} ${e.action}`)).toEqual(["app:spreadsheet / pageview", "app:spreadsheet / page_hide"]);
     const status = await h.api<{ installs: unknown[] }>("GET", "/capture/status");

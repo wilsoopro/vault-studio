@@ -122,6 +122,7 @@ import type { InboxSetupView, SetupAction, SetupActionResult } from "@shared/inb
 import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, HubPendingSend, HubRemindersView, HubRuleInput, HubSourceStatus, HubSyncResponse, HubView } from "@shared/calendar-hub";
 import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
 import { SseEnvelopeSchema } from "@shared/types";
+import { splitCaptureImport, sumImportResults } from "../lib/capture";
 import { readNdjson } from "../lib/wave6";
 
 export interface ProviderPublic {
@@ -170,6 +171,8 @@ export interface CaptureRulesFields {
   appDetail?: "kind" | "program";
   skipAppKinds?: string[];
   denyApps?: string[];
+  /** Sites whose full host and page names are kept ("example.com" = it and its subdomains, ".example.com" = subdomains only). */
+  detailHosts?: string[];
 }
 /** GET /api/capture/rules: the current rules plus what the editor needs to offer. */
 export interface CaptureRulesInfo extends Required<CaptureRulesFields> {
@@ -708,6 +711,15 @@ export const api = {
   backlogFromCapture: (id: string, projectId: string) =>
     req<{ item: BacklogItem }>(`/api/backlog/from-capture/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ projectId }) }),
   listUserscripts: () => req<{ scripts: UserscriptInfo[] }>("/api/userscripts").then((r) => r.scripts),
+  /** The same list plus whether this is the desktop app (whose window cannot run a sensor). */
+  userscriptsInfo: () => req<{ scripts: UserscriptInfo[]; desktopApp?: boolean }>("/api/userscripts"),
+  /**
+   * A one-hour link that installs the capture sensor in ANY browser on this
+   * computer, without signing that browser in. `open` asks the desktop app to
+   * open it in the default browser (`opened` says whether it did).
+   */
+  createSensorInstallLink: (open = false) =>
+    req<{ url: string; expiresAt: number; opened?: boolean }>("/api/capture/install-links", { method: "POST", body: JSON.stringify({ open }) }),
   /** The raw script text (for "Copy"); the bundled sensor carries a new capture secret each time. */
   async fetchUserscript(href: string): Promise<string> {
     const res = await fetch(href, { credentials: "include" });
@@ -1130,6 +1142,22 @@ export const api = {
     ),
   /** A capture export (Studio's, or the older ci_events envelope), already parsed. */
   importCapture: (doc: unknown) => req<CaptureImportResult>("/api/capture/import", { method: "POST", body: JSON.stringify(doc) }),
+  /**
+   * Import a capture export of any size: a file over the server's 8 MB body
+   * limit is sent in pieces (splitCaptureImport) and the results are added up.
+   * `onPiece` reports progress ("2 of 5").
+   */
+  async importCaptureFile(doc: unknown, onPiece?: (done: number, total: number) => void): Promise<CaptureImportResult & { pieces: number }> {
+    const pieces = splitCaptureImport(doc);
+    const results: CaptureImportResult[] = [];
+    for (const [i, piece] of pieces.entries()) {
+      results.push(await req<CaptureImportResult>("/api/capture/import", { method: "POST", body: JSON.stringify(piece) }));
+      onPiece?.(i + 1, pieces.length);
+    }
+    const sum = sumImportResults(results);
+    const dropped = { invalid: 0, denied: 0, duplicate: 0, stale: 0, overCap: 0, ...sum.dropped } as CaptureImportResult["dropped"];
+    return { shape: results[0]?.shape ?? "studio", accepted: sum.accepted, dropped, pieces: pieces.length };
+  },
   exportCapture: () => req<CaptureExport>("/api/capture/export"),
 
   /* ---------------- S2: Settings > Folders (live roots, folder picker, sync repos) ---------------- */

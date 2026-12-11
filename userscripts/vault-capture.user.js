@@ -1,12 +1,17 @@
 // ==UserScript==
 // @name         Vault Capture
 // @namespace    vault-studio.capture
-// @version      1.3.0
+// @version      1.4.0
 // @description  Opt-in workflow sensor for the Vault Studio CI Engine. Records WHICH pages and known controls you use (route patterns, timestamps, dwell) and sends them to YOUR OWN Vault Studio on this machine. Never page content, search terms, ids or keystrokes.
 // @match        *://*/*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.xmlHttpRequest
+// @grant        GM.registerMenuCommand
 // @connect      127.0.0.1
 // @connect      localhost
 // @run-at       document-idle
@@ -24,25 +29,35 @@
  *   - NEVER captured: page text, form values, keystrokes, query strings (so
  *     search terms are never recorded), names, ids, screenshots.
  *   - Opt-in: nothing is recorded until you click "Turn on" in the consent box.
- *     "No thanks" keeps it silent on every site from then on.
+ *     "No thanks" keeps it silent on every site; "Turn Vault Capture on" in
+ *     your userscript manager's menu asks again.
  *   - Sensitive sites (banking, payments, password managers, sign-in pages,
  *     government and health sites) are denied below before anything runs.
  *   - Events go ONLY to the Vault Studio that served this script (on this
  *     machine, see INGEST_URL), with this install's own capture secret. That
  *     secret can only add capture events and read your recording rules (a
- *     read-only policy: sites to skip). It cannot read anything else.
+ *     read-only policy: sites to skip, sites whose page names are kept). It
+ *     cannot read anything else.
  *   - Your rules (Vault Studio > CI Engine > What gets recorded) are fetched
  *     from the same address at most every 5 minutes and cached here. If they
  *     cannot be fetched, only the built-in list applies (the server still
  *     enforces your rules on arrival). "Never record this site" in the dot
  *     menu is a local list in this script's storage; make it permanent in Studio.
+ *   - Page names: on a site you list under "Keep page names" in Studio, words
+ *     in the address (/team/{id}/weekly-summary) are kept instead of being
+ *     replaced by {slug}. Ids, numbers, emails and everything after a profile
+ *     prefix (/user/, /people/, ...) are still replaced.
  *   - Offline, events wait in this script's own storage (at most MAX_QUEUE)
  *     and are sent on a later page. "Purge queued events" deletes them.
  *
- * Install it from Vault Studio → Userscripts. Downloading it again in the
- * same browser replaces this copy's secret (the old copy stops sending);
- * revoking installs in the CI Engine view stops a copy at once. It makes no
- * update checks (@updateURL/@downloadURL none): reinstall to update.
+ * Works in Tampermonkey and Violentmonkey (the synchronous GM_* functions)
+ * and in Greasemonkey 4 and Safari's Userscripts (only the asynchronous GM.*
+ * ones). Install it from Vault Studio > CI Engine > "Install in your
+ * browser" (a link for any browser on this computer) or from Userscripts.
+ * Downloading it again in the same browser replaces this copy's secret (the
+ * old copy stops sending); revoking installs in the CI Engine view stops a
+ * copy at once. It makes no update checks (@updateURL/@downloadURL none):
+ * reinstall to update.
  *
  * The bundled sensor is the ONE every-site script Vault Studio serves; no
  * build-made script may match every site.
@@ -60,25 +75,95 @@
   const SESSION_GAP_MS = 30 * 60 * 1000;
   const DWELL_CAP_MS = 30 * 60 * 1000;
 
-  // Sensitive hosts: a page whose host contains one of these produces zero
+  // Sensitive hosts: a page whose host matches one of these produces zero
   // events and zero UI. The server applies the same list (plus your own) again.
   const DENY_HOSTS = [
     "bank", "paypal", "stripe.com", "wise.com", "lastpass", "1password", "bitwarden", "dashlane", "keeper",
     "accounts.google.com", "login", "signin", "auth", "sso", "gov", "health", "medicare",
   ];
+  // These words are matched where a part of the host name starts or ends
+  // (after a ".", "-" or "_"), not as letters anywhere: as plain letters
+  // "sso" is inside "associate" and "professor", "auth" inside "author" and
+  // "gov" inside "governance", which skipped ordinary tools. Every other entry
+  // above is matched anywhere. The server has the same table
+  // (server/capture/sanitize.ts, BUILT_IN_DENY_BOUNDARY); a test keeps them equal.
+  const DENY_BOUNDARY = {
+    login: "(^|[._-])log-?[io]n|log-?[io]n($|[._:-])",
+    signin: "(^|[._-])sign-?[io]n|sign-?[io]n($|[._:-])",
+    auth: "(^|[._-])auth(\\d*|n|z|enticat[a-z]*|ori[sz][a-z]*)($|[._:-])|auth\\d*($|[._:-])",
+    sso: "(^|[._-])sso|sso\\d*($|[._:-])",
+    gov: "govt?($|[._:-])",
+    keeper: "(^|[._-])keeper(security)?($|[._:-])",
+  };
+  function builtInDenied(host) {
+    return DENY_HOSTS.some(function (s) {
+      return Object.prototype.hasOwnProperty.call(DENY_BOUNDARY, s) ? new RegExp(DENY_BOUNDARY[s]).test(host) : host.indexOf(s) !== -1;
+    });
+  }
   const HOST = location.host.toLowerCase().replace(/^www\./, "");
-  if (DENY_HOSTS.some(function (s) { return HOST.indexOf(s) !== -1; })) return;
+  if (builtInDenied(HOST)) return;
   // Never capture the Vault Studio ingest itself.
   try { if (new URL(INGEST_URL).host === location.host) return; } catch (e) { return; }
 
-  function gmGet(k, d) { try { return GM_getValue(k, d); } catch (e) { return d; } }
-  function gmSet(k, v) { try { GM_setValue(k, v); } catch (e) { /* storage unavailable */ } }
+  // ---------------------------------------------------------------------
+  // Storage and requests in every userscript manager. Tampermonkey and
+  // Violentmonkey offer synchronous GM_getValue / GM_setValue. Greasemonkey
+  // 4 and Safari's Userscripts offer only the asynchronous GM.getValue /
+  // GM.setValue: there every value is read once at start-up into `cache`,
+  // which the rest of the script reads synchronously; writes update the
+  // cache and are saved in the background (as JSON text, which every manager
+  // can store).
+  // ---------------------------------------------------------------------
+  const KEYS = ["vs_consent", "vs_paused", "vs_queue", "vs_policy", "vs_policy_try", "vs_local_deny", "vs_session", "vs_last_activity", "vs_rejected"];
+  const SYNC = typeof GM_getValue === "function" && typeof GM_setValue === "function";
+  const ASYNC = !SYNC && typeof GM !== "undefined" && GM !== null && typeof GM.getValue === "function" && typeof GM.setValue === "function";
+  var cache = null;
+
+  function gmGet(k, d) {
+    if (cache) return Object.prototype.hasOwnProperty.call(cache, k) ? cache[k] : d;
+    if (!SYNC) return d;
+    try { return GM_getValue(k, d); } catch (e) { return d; }
+  }
+  function gmSet(k, v) {
+    if (cache) {
+      cache[k] = v;
+      try { GM.setValue(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ }
+      return;
+    }
+    if (!SYNC) return;
+    try { GM_setValue(k, v); } catch (e) { /* storage unavailable */ }
+  }
+  function gmRequest(o) {
+    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest(o);
+    if (typeof GM !== "undefined" && GM !== null && typeof GM.xmlHttpRequest === "function") return GM.xmlHttpRequest(o);
+    throw new Error("this userscript manager cannot send requests");
+  }
+  function gmMenu(label, fn) {
+    try {
+      if (typeof GM_registerMenuCommand === "function") return GM_registerMenuCommand(label, fn);
+      if (typeof GM !== "undefined" && GM !== null && typeof GM.registerMenuCommand === "function") return GM.registerMenuCommand(label, fn);
+    } catch (e) { /* no menu in this manager */ }
+    return undefined;
+  }
+  /** Asynchronous managers: another tab may have changed the queue since this page loaded. */
+  function refreshQueue(then) {
+    if (!cache) return then();
+    var done = false;
+    function go() { if (!done) { done = true; then(); } }
+    try {
+      GM.getValue("vs_queue").then(function (v) {
+        if (typeof v === "string") { try { cache.vs_queue = JSON.parse(v); } catch (e) { /* keep the cached copy */ } }
+        go();
+      }, go);
+    } catch (e) { go(); }
+  }
 
   // ---------------------------------------------------------------------
   // Your recording rules. Policy shape (read-only, from /api/capture/policy):
   //   { enabled, siteMode: "all"|"only", allowHosts[], deny[], desktopApps,
-  //     denyApps[], skipAppKinds[] }. Matching is by host substring, like the
-  //   server. "blocked" = record nothing on this page; the dot turns grey.
+  //     denyApps[], skipAppKinds[], detailHosts[] }. Skipping is by host
+  //   substring, like the server. "blocked" = record nothing on this page;
+  //   the dot turns grey.
   // ---------------------------------------------------------------------
   var POLICY_URL = INGEST_URL.replace(/\/events(\?.*)?$/, "/policy");
   var POLICY_TTL_MS = 5 * 60 * 1000;
@@ -95,7 +180,7 @@
   function cachedPolicy() { var c = gmGet("vs_policy", null); return c && typeof c === "object" && c.policy && typeof c.policy === "object" ? c.policy : null; }
   // Why a host is not recorded under the current rules ("" = recorded).
   function evaluateHost(host, p) {
-    if (hasAny(DENY_HOSTS, host)) return "builtin";
+    if (builtInDenied(host)) return "builtin";
     if (hasAny(localDeny(), host)) return "local";
     if (!p || typeof p !== "object") return "";
     if (p.enabled === false) return "off";
@@ -123,7 +208,7 @@
     if (!force && Date.now() - lastTry < POLICY_TTL_MS && Date.now() >= lastTry) return;
     gmSet("vs_policy_try", Date.now());
     try {
-      GM_xmlhttpRequest({
+      gmRequest({
         method: "GET",
         url: POLICY_URL,
         headers: { Authorization: "Bearer " + CAPTURE_SECRET },
@@ -143,18 +228,35 @@
     } catch (e) { /* fall back to the built-in list */ }
   }
 
+  // Sites whose page words are kept: the policy's detailHosts. "example.com"
+  // covers the host and its subdomains, ".example.com" only its subdomains
+  // (the server applies the same list again on arrival).
+  function detailSite(host) {
+    var p = cachedPolicy();
+    var list = p ? hostList(p.detailHosts) : [];
+    var h = host.replace(/:\d{1,5}$/, "");
+    return list.some(function (entry) {
+      var raw = entry.replace(/:\d{1,5}$/, "");
+      var subOnly = raw.charAt(0) === ".";
+      var e = raw.replace(/^\.+/, "");
+      return e.length > 0 && ((!subOnly && h === e) || h.slice(-(e.length + 1)) === "." + e);
+    });
+  }
+
   // ---------------------------------------------------------------------
   // Route pattern, reduced BEFORE anything leaves the page. The server
   // (server/capture/sanitize.ts) re-strips with stricter rules (a generic
   // word allowlist, code hosts, tenant subdomains). Here: query and
   // fragment dropped; emails, ids and numbers replaced; after a profile
   // prefix (in, u, user, people, …) or an @handle the rest is one {slug};
-  // anything but a plain lower-case word becomes {slug}.
+  // anything but a plain lower-case word becomes {slug} (on a site whose page
+  // names are kept, a word may also contain "-" or "_").
   // ---------------------------------------------------------------------
   var PROFILE_PREFIXES = ["in", "u", "user", "users", "profile", "profiles", "people", "person", "member", "members", "author", "authors", "employee", "employees", "staff"];
   function routePattern(href) {
     var p = "";
     try { p = new URL(href).pathname; } catch (e) { p = String(href).split(/[?#]/)[0]; }
+    var detail = detailSite(HOST);
     var raws = p.split("/").filter(Boolean).slice(0, 4);
     var out = [];
     for (var i = 0; i < raws.length; i++) {
@@ -169,7 +271,7 @@
         if (i < raws.length - 1) out.push("{slug}");
         break;
       }
-      out.push(/^[a-z]{1,24}$/.test(s) ? s : "{slug}");
+      out.push(/^[a-z]{1,24}$/.test(s) || (detail && /^[a-z][a-z_-]{0,39}$/.test(s)) ? s : "{slug}");
     }
     return "/" + out.join("/");
   }
@@ -204,6 +306,8 @@
   // ---------------------------------------------------------------------
   // Queue + sync. The queue lives in this script's storage (shared by every
   // site), capped at MAX_QUEUE; the oldest events go first when it is full.
+  // The server drops an event it already holds, so a batch whose reply was
+  // lost (the tab closed, the computer slept) can be sent again safely.
   // ---------------------------------------------------------------------
   var pending = [];
   var flushTimer = null;
@@ -222,8 +326,12 @@
   function flush() {
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     if (pending.length) {
-      var q = queue().concat(pending.splice(0, pending.length));
-      gmSet("vs_queue", q.slice(-MAX_QUEUE));
+      var take = pending.splice(0, pending.length);
+      refreshQueue(function () {
+        gmSet("vs_queue", queue().concat(take).slice(-MAX_QUEUE));
+        send();
+      });
+      return;
     }
     send();
   }
@@ -241,7 +349,7 @@
     var batch = q.slice(0, BATCH);
     sending = true;
     try {
-      GM_xmlhttpRequest({
+      gmRequest({
         method: "POST",
         url: INGEST_URL,
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + CAPTURE_SECRET },
@@ -255,6 +363,7 @@
             gmSet("vs_queue", queue().slice(batch.length));
             if (r.status >= 200 && r.status < 300 && queue().length) setTimeout(send, 1000);
           }
+          if (r.status >= 200 && r.status < 300 && gmGet("vs_rejected", false) === true) gmSet("vs_rejected", false);
           if (r.status === 401) gmSet("vs_rejected", true);
         },
         onerror: function () { sending = false; },
@@ -271,7 +380,7 @@
   // ---------------------------------------------------------------------
   var visibleMs = 0;
   var visibleSince = document.hidden ? null : Date.now();
-  var currentRoute = routePattern(location.href);
+  var currentRoute = "/";
   var hideSent = false;
 
   function dwell() {
@@ -337,7 +446,10 @@
     return false;
   }
 
+  var started = false;
   function start() {
+    if (started) return;
+    started = true;
     // Apply the cached rules (and your local list) BEFORE the first event.
     applyRules(cachedPolicy());
     fetchPolicy(false);
@@ -429,8 +541,21 @@
     // these buttons (an untrusted event); consent is stored for every site,
     // so a page must never be able to give it.
     yes.addEventListener("click", function (e) { if (!e.isTrusted) return; gmSet("vs_consent", true); wrap.remove(); start(); });
-    no.addEventListener("click", function (e) { if (!e.isTrusted) return; gmSet("vs_consent", false); wrap.remove(); });
+    no.addEventListener("click", function (e) { if (!e.isTrusted) return; gmSet("vs_consent", false); wrap.remove(); offerTurnOn(); });
     wrap.addEventListener("keydown", function (e) { if (e.isTrusted && e.key === "Escape") { wrap.remove(); } });
+  }
+
+  // Off ("No thanks" or "Turn capture off"): silent on every site, with one
+  // way back, a command in the userscript manager's own menu (a page cannot
+  // reach that menu). It asks again with the consent box.
+  var offered = false;
+  function offerTurnOn() {
+    if (offered) return;
+    offered = true;
+    gmMenu("Turn Vault Capture on", function () {
+      gmSet("vs_consent", null);
+      showConsent();
+    });
   }
 
   function dotColor() { return blocked || paused() ? "#6b7280" : "#16a34a"; }
@@ -483,13 +608,34 @@
         }
         else if (a === "sync") flush();
         else if (a === "purge") { pending = []; gmSet("vs_queue", []); }
-        else if (a === "off") { gmSet("vs_consent", false); gmSet("vs_queue", []); pending = []; dot.remove(); }
+        else if (a === "off") { gmSet("vs_consent", false); gmSet("vs_queue", []); pending = []; dot.remove(); offerTurnOn(); }
       });
     });
   }
 
-  var c = consent();
-  if (c === true) start();
-  else if (c === null) showConsent();
-  // c === false: silent everywhere (turn it back on by reinstalling).
+  function boot() {
+    var c = consent();
+    if (c === true) start();
+    else if (c === null) showConsent();
+    else offerTurnOn(); // declined: silent everywhere, "Turn Vault Capture on" in the manager's menu asks again
+  }
+
+  if (ASYNC) {
+    // Read every value once, then run (asynchronous managers only).
+    Promise.all(KEYS.map(function (k) {
+      return Promise.resolve()
+        .then(function () { return GM.getValue(k); })
+        .then(function (v) { return [k, v]; }, function () { return [k, undefined]; });
+    })).then(function (pairs) {
+      cache = {};
+      pairs.forEach(function (p) {
+        if (typeof p[1] !== "string") return;
+        try { cache[p[0]] = JSON.parse(p[1]); } catch (e) { /* unreadable value: treated as unset */ }
+      });
+      boot();
+    });
+  } else if (SYNC) {
+    boot();
+  }
+  // Neither: this manager offers no storage the sensor can use, so it stays off.
 })();

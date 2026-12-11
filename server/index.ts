@@ -488,6 +488,14 @@ export interface CreateAppOptions {
   icsAllowLoopbackHttp?: boolean;
   /** Calendar Hub: the desktop notifier (default: the per-OS one). Tests and the e2e server record instead. */
   desktopNotifier?: HubDesktopNotifier;
+  /**
+   * True when this is the desktop app (server/desktop.ts). Its window is a
+   * private browser profile, so the recorder views offer an install link for
+   * the user's own browser instead of an in-window install.
+   */
+  desktopApp?: boolean;
+  /** The desktop app: open a sensor install link in the default browser (true = started). */
+  openInBrowser?: (url: string) => boolean;
 }
 
 /**
@@ -1339,6 +1347,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     backlog: { store: backlog.store, hasProject: (id) => builds.store.getProject(id) !== undefined },
     // Plain words for a candidate: one no-tools model question, metered.
     assist: createAssist({ config, makeProvider: (n) => makeProvider(n, "capture-explain"), budgetGate: budgetGate("capture-explain"), secrets: allSecrets, log }),
+    desktopApp: opts.desktopApp === true,
     log,
   });
 
@@ -1348,8 +1357,11 @@ export function createApp(opts: CreateAppOptions): AppContext {
     config,
     dir: paths.userscriptsDir,
     dataHome: paths.home,
-    mintCaptureSecret: () => capture.installs.mint(),
-    rotateCaptureSecret: (id) => capture.installs.rotate(id),
+    mintCaptureSecret: (label) => capture.installs.mint(label),
+    rotateCaptureSecret: (id, label) => capture.installs.rotate(id, label),
+    captureInstall: (id) => capture.installs.list().find((i) => i.id === id),
+    ...(opts.openInBrowser ? { openInBrowser: opts.openInBrowser } : {}),
+    desktopApp: opts.desktopApp === true,
     getBuild: (id) => builds.store.get(id),
     getProject: (id) => builds.store.getProject(id),
     // Review 2 (MAJOR 1): every name this server answers on, so no script
@@ -1677,7 +1689,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     // The workflow recorder on the hub: off / waiting / recording / patterns found.
     recorderSummary: () => {
       const v = capture.pipelineView();
-      return { enabled: v.enabled, events: v.events, sensors: v.sensors, newestTs: v.newestTs, candidates: v.candidates };
+      return { enabled: v.enabled, events: v.events, sensors: v.sensors, newestTs: v.newestTs, lastReceivedAt: v.lastReceivedAt, candidates: v.candidates };
     },
     log,
   });
@@ -1711,6 +1723,10 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // webhook: its own credential (a per-install capture secret) and its own
   // 256 KB body parser, which must run before the app-wide 8 MB one.
   capture.registerIngestRoute(app);
+  // Sensor install links: opened in a browser that is not signed in, so they
+  // sit before the token-gated /api router. GET only; the link code is the
+  // credential and only fetches the sensor (server/capture/install-links.ts).
+  userscripts.registerPublicRoutes(app);
 
   app.use(express.json({ limit: "8mb" }));
 

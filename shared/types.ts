@@ -590,6 +590,13 @@ export type BrainConfig = z.infer<typeof BrainConfigSchema>;
  *    on top of the built-in deny list (banking, password managers, sign-in).
  *  - `hourlyRate`: optional; when set, the ROI note puts a money figure on
  *    the measured time saved. Unset = hours only.
+ *  - `detailHosts`: sites whose full host name and page words are kept
+ *    (default none). An entry matches the host itself and every subdomain of
+ *    it ("example.com" covers "tools.example.com"); a leading dot
+ *    (".example.com") matches only the subdomains. Everywhere else a site is
+ *    reduced to its registrable domain and unknown path words to {slug}, which
+ *    is safe but cannot tell two tools on one company domain apart. Ids,
+ *    emails, numbers and query strings are still never kept.
  */
 export const DENY_CATEGORY_IDS = ["social", "shopping", "personal-mail", "streaming", "messaging", "dating-adult", "jobs"] as const;
 export const APP_BUCKET_NAMES = ["spreadsheet", "documents", "slides", "mail", "notes", "chat", "meeting", "editor", "terminal", "files", "pdf", "browser", "other"] as const;
@@ -605,10 +612,11 @@ export const CaptureConfigSchema = z.object({
   appDetail: z.enum(["kind", "program"]).default("kind"),
   skipAppKinds: z.array(z.enum(APP_BUCKET_NAMES)).max(APP_BUCKET_NAMES.length).default([]),
   denyApps: z.array(z.string().trim().toLowerCase().min(1).max(40).regex(/^[a-z0-9._-]+$/, "a program name or part of one (letters, digits, . _ -)")).max(100).default([]),
+  detailHosts: CaptureHostListSchema.default([]),
   hourlyRate: z.preprocess((v) => (v === null || v === "" ? undefined : v), z.number().min(0).max(100_000).optional()),
 });
 export type CaptureConfig = z.infer<typeof CaptureConfigSchema>;
-export type CaptureRules = Pick<CaptureConfig, "enabled" | "siteMode" | "allowHosts" | "denyHosts" | "denyCategories" | "desktopApps" | "appDetail" | "skipAppKinds" | "denyApps">;
+export type CaptureRules = Pick<CaptureConfig, "enabled" | "siteMode" | "allowHosts" | "denyHosts" | "denyCategories" | "desktopApps" | "appDetail" | "skipAppKinds" | "denyApps" | "detailHosts">;
 export interface CaptureRulesResponse extends CaptureRules {
   builtInDenyHosts: string[];
   categories: { id: typeof DENY_CATEGORY_IDS[number]; label: string; hosts: string[] }[];
@@ -2767,10 +2775,30 @@ export interface CaptureCandidate {
   sessions: number;
   /** For sequences: the median minutes one run of the steps takes. */
   minutesPerOccurrence: number;
+  /**
+   * Ids this pattern was reported under before the same routine read from
+   * another starting step was folded into it. A decision stored under one of
+   * them (dismissed, queued, live) still applies.
+   */
+  aliases?: string[];
   status: CaptureCandidateStatus;
   backlogItemId?: string;
   liveAt?: number;
   verification?: CaptureVerification;
+}
+
+/**
+ * One sensor install as the UI lists it. `label` says where it lives (the
+ * browser that downloaded it, or "Desktop sensor"); `lastUsedAt` is its last
+ * authenticated call of any kind; `lastEventAt` is the last time it delivered
+ * at least one accepted event, which is what "working" means.
+ */
+export interface CaptureInstallInfo {
+  id: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  lastEventAt: number | null;
+  label: string | null;
 }
 
 export interface CaptureStatus {
@@ -2780,9 +2808,24 @@ export interface CaptureStatus {
   oldestTs: number | null;
   newestTs: number | null;
   tools: number;
-  installs: { id: string; createdAt: number; lastUsedAt: number | null }[];
+  installs: CaptureInstallInfo[];
+  /** The newest `lastEventAt` across installs: when a sensor last delivered. Null = never (imports do not count). */
+  lastReceivedAt: number | null;
+  /** True when Studio runs as the desktop app, whose window is a private browser profile no sensor can work in. */
+  desktopApp: boolean;
   denyHosts: string[];
   builtInDenyHosts: string[];
+}
+
+/**
+ * A short-lived link that installs the sensor in ANY browser on this
+ * computer without signing that browser in to Studio (POST
+ * /api/capture/install-links). `url` is the page to open; it explains the
+ * steps, offers the script and shows when that browser starts delivering.
+ */
+export interface CaptureInstallLink {
+  url: string;
+  expiresAt: number;
 }
 
 /** One row of the userscripts hub (wave 3, #9). */

@@ -11,7 +11,7 @@ import { api, type CaptureRulesInfo, type CaptureRulesFields } from "../api/clie
 
 type Draft = Required<CaptureRulesFields>;
 
-const FIELDS: (keyof Draft)[] = ["siteMode", "allowHosts", "denyHosts", "denyCategories", "desktopApps", "appDetail", "skipAppKinds", "denyApps"];
+const FIELDS: (keyof Draft)[] = ["siteMode", "allowHosts", "denyHosts", "denyCategories", "desktopApps", "appDetail", "skipAppKinds", "denyApps", "detailHosts"];
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -27,6 +27,7 @@ function toDraft(r: CaptureRulesInfo): Draft {
     appDetail: r.appDetail,
     skipAppKinds: [...r.skipAppKinds],
     denyApps: [...r.denyApps],
+    detailHosts: [...(r.detailHosts ?? [])],
   };
 }
 
@@ -40,7 +41,7 @@ function cleanHost(v: string): string {
 }
 
 /** The server's own list rules (shared schema), applied to the list as it would become. */
-function checkList(field: "denyHosts" | "allowHosts" | "denyApps", next: string[]): string | undefined {
+function checkList(field: "denyHosts" | "allowHosts" | "denyApps" | "detailHosts", next: string[]): string | undefined {
   const r = CaptureConfigSchema.shape[field].safeParse(next);
   return r.success ? undefined : (r.error.issues[0]?.message ?? "not allowed");
 }
@@ -200,6 +201,17 @@ export function CaptureRules({ onChanged }: { onChanged?: (msg?: string) => void
           <ChipEditor id="allow" label="Only record these sites" placeholder="example.com" values={draft.allowHosts} onChange={(v) => set("allowHosts", v)} clean={cleanHost} check={(n) => checkList("allowHosts", n)} />
         ) : null}
         <ChipEditor id="deny" label="Never record these sites" placeholder="example.com" values={draft.denyHosts} onChange={(v) => set("denyHosts", v)} clean={cleanHost} check={(n) => checkList("denyHosts", n)} />
+      </fieldset>
+
+      <fieldset className="vs-cr-group" data-testid="rules-detail">
+        <legend>Keep page names</legend>
+        <p className="vs-home-dim">
+          Normally every site on one company domain is stored under that domain (tools.example.com becomes example.com) and page words become {"{slug}"}, so two tools on one domain look the same. For the sites you list, the full site name and the words in its addresses are kept (/reports/weekly-summary), so a suggestion can say which tool and page it is about. Ids, numbers, emails and names after /user/ or /people/ are still removed.
+        </p>
+        <p className="vs-home-dim">
+          <span className="mono">example.com</span> covers it and its subdomains; <span className="mono">.example.com</span> covers only its subdomains (use that when the bare domain is a shop or a personal site).
+        </p>
+        <ChipEditor id="detail" label="Keep page names for these sites" placeholder=".example.com" values={draft.detailHosts} onChange={(v) => set("detailHosts", v)} clean={cleanHost} check={(n) => checkList("detailHosts", n)} />
       </fieldset>
 
       <div className="vs-cr-group" data-testid="rules-builtin">

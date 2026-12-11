@@ -31,7 +31,11 @@ import type { BuildProject, CaptureCandidate, CaptureStatus } from "@shared/type
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
-import { formatMinutes, kindLabel, splitStep } from "../lib/capture";
+import { SensorInstallLink } from "../components/SensorInstallLink";
+import { formatMinutes, installState, kindLabel, splitStep } from "../lib/capture";
+
+/** A sensor that has said nothing for this long counts as quiet. */
+const QUIET_MS = 24 * 60 * 60 * 1000;
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -280,9 +284,10 @@ export function CiEngine() {
     }
     let msg = "";
     await act(async () => {
-      const r = await api.importCapture(doc);
+      // A file over the server's 8 MB limit is sent in pieces.
+      const r = await api.importCaptureFile(doc, (done, total) => { if (total > 1) setNote(`Importing part ${done} of ${total}…`); });
       const d = r.dropped;
-      msg = `Imported ${r.accepted} event(s); dropped ${d.duplicate} duplicate, ${d.stale} too old, ${d.invalid} invalid, ${d.denied} denied site, ${d.overCap} over the cap.`;
+      msg = `Imported ${r.accepted} event(s)${r.pieces > 1 ? ` in ${r.pieces} parts` : ""}; dropped ${d.duplicate} duplicate, ${d.stale} too old, ${d.invalid} invalid, ${d.denied} denied site, ${d.overCap} over the cap.`;
     });
     if (msg) setNote(msg);
   }
@@ -300,7 +305,14 @@ export function CiEngine() {
     setDesktopHelp(true);
   }
 
-  const setupDone = status !== undefined && status.enabled && status.installs.length > 0 && status.events > 0 && projects.length > 0;
+  // "Installed" means a sensor has called Studio from a browser (it fetches
+  // the rules once it is on), and "arrived" means one has DELIVERED events:
+  // a downloaded copy that never ran, or imported events, count for neither.
+  const sensorConnected = status !== undefined && status.installs.some((i) => i.lastUsedAt !== null || i.lastEventAt !== null);
+  const received = status?.lastReceivedAt ?? null;
+  const setupDone = status !== undefined && status.enabled && received !== null && projects.length > 0;
+  const quiet = status !== undefined && status.enabled && setupDone && received !== null && Date.now() - received > QUIET_MS;
+  const desktopApp = status?.desktopApp === true;
   const visible = cands.filter((c) => showDismissed || c.status !== "dismissed");
   const dismissed = cands.filter((c) => c.status === "dismissed").length;
   const totalMinutes = cands.filter((c) => c.status === "new").reduce((a, c) => a + c.minutesPerDay, 0);
@@ -338,14 +350,19 @@ export function CiEngine() {
                 Turn capture on
               </button>
             </SetupStep>
-            <SetupStep n={2} id="sensor" done={status.installs.length > 0} title="Install the browser sensor">
-              <p className="vs-home-dim">One click in Userscripts (needs the Tampermonkey extension). It asks for your consent the first time it runs.</p>
-              <button type="button" className="vs-btn" data-testid="capture-setup-install" onClick={() => setView("userscripts")}>
-                Open Userscripts
-              </button>
+            <SetupStep n={2} id="sensor" done={sensorConnected} title="Install the sensor in the browser you work in">
+              <p className="vs-home-dim">
+                {desktopApp
+                  ? "Not in this window: it is a private browser profile and records nothing. The link opens in your own browser, which needs a userscript manager such as Tampermonkey or Violentmonkey; the page explains each step."
+                  : "In each browser you work in. It needs a userscript manager such as Tampermonkey or Violentmonkey; the page the link opens explains each step and asks for your consent."}
+              </p>
+              <SensorInstallLink desktopApp={desktopApp} onCreated={() => void load()} />
             </SetupStep>
-            <SetupStep n={3} id="events" done={status.events > 0} title="See the first events arrive">
-              <p className="vs-home-dim">Open any work site, choose "Turn on" in the box the sensor shows, click around, then press Refresh here. Events are sent every 10 seconds.</p>
+            <SetupStep n={3} id="events" done={received !== null} title="See the first events arrive">
+              <p className="vs-home-dim">
+                Open any work site in that browser, choose "Turn on" in the box the sensor shows, click around, then press Refresh here. Events are sent about every 10 seconds.
+                {status.events > 0 && received === null ? " The events already stored were imported; this step is done when a sensor sends its own." : ""}
+              </p>
             </SetupStep>
             <SetupStep n={4} id="project" done={projects.length > 0} title="Add a build project">
               <p className="vs-home-dim">A pattern you like goes to that project's backlog. Without one, patterns can be read but not sent anywhere.</p>
@@ -354,6 +371,14 @@ export function CiEngine() {
               </button>
             </SetupStep>
           </ol>
+        </section>
+      )}
+
+      {quiet && received !== null && (
+        <section aria-label="Recorder gone quiet" className="vs-card vs-home-card vs-brief-warn" data-testid="capture-quiet" role="status">
+          <strong>Nothing received since {new Date(received).toLocaleString()}.</strong>
+          <p>No sensor has sent events for over a day, so the candidates below come from older events and will age out. Check that the sensor is on in the browser you work in, or install it there again.</p>
+          <SensorInstallLink desktopApp={desktopApp} primary={false} onCreated={() => void load()} />
         </section>
       )}
 
@@ -389,8 +414,9 @@ export function CiEngine() {
             >
               {status.enabled ? "Turn capture off" : "Turn capture on"}
             </button>
+            <SensorInstallLink desktopApp={desktopApp} primary={false} onCreated={() => void load()} />
             <button type="button" className="vs-btn-ghost vs-btn" data-testid="capture-open-userscripts" onClick={() => setView("userscripts")}>
-              Install the sensor
+              Userscripts
             </button>
             <button type="button" className="vs-btn-ghost vs-btn" data-testid="capture-desktop-sensor" disabled={busy || !status.enabled} title={status.enabled ? "Download the optional desktop sensor (Windows, needs Python)" : "Turn capture on first"} onClick={() => void act(downloadDesktopSensor)}>
               Download desktop sensor
@@ -454,15 +480,17 @@ export function CiEngine() {
         <section aria-label="Your capture data" className="vs-card vs-home-card vs-cie-data">
           <h3 className="vs-brief-col-head">Your data</h3>
           <p className="vs-home-dim">
-            {status.installs.length} sensor install{status.installs.length === 1 ? "" : "s"}. Each browser that downloaded the sensor is one install; downloading again in the same browser replaces its secret.
+            {status.installs.length} sensor install{status.installs.length === 1 ? "" : "s"}. Each browser that installed the sensor is one install; installing again in the same browser replaces its secret.
           </p>
           {status.installs.length > 0 && (
             <ul className="vs-cie-installs" data-testid="capture-installs">
-              {status.installs.map((i) => (
-                <li key={i.id} data-testid="capture-install" data-install-id={i.id}>
-                  <span className="mono">{i.id}</span>
-                  <span className="vs-home-dim">
-                    added {new Date(i.createdAt).toLocaleDateString()} · {i.lastUsedAt ? `last sent ${new Date(i.lastUsedAt).toLocaleString()}` : "never sent"}
+              {status.installs.map((i) => {
+                const st = installState(i);
+                return (
+                <li key={i.id} data-testid="capture-install" data-install-id={i.id} data-state={st.tone}>
+                  <span><strong>{i.label ?? "Browser"}</strong> <span className="mono vs-home-dim">{i.id}</span></span>
+                  <span className={st.tone === "warn" ? "vs-cie-err" : "vs-home-dim"}>
+                    added {new Date(i.createdAt).toLocaleDateString()} · {st.text}
                   </span>
                   <button
                     type="button"
@@ -475,7 +503,8 @@ export function CiEngine() {
                     Revoke
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
           <div className="vs-cie-actions">

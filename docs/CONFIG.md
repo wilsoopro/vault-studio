@@ -613,14 +613,46 @@ top numbered BACKLOG item, the journal count and newest entry, and an
 ### Capture (the Vault Capture sensor)
 
 1. Turn capture on in the **CI Engine** view (it sets `capture.enabled`).
-2. In **Userscripts**, click **Install** next to *Vault Capture* with
-   Tampermonkey (or a similar extension) enabled. If the extension cannot fetch
-   the URL (it needs this browser's sign-in), use **Copy script** and paste it
-   into a new userscript. Copy (like Install) gives this browser's install a
-   new secret, because only a hash of the old one is kept; it asks first, and
-   a copy already installed in this browser stops sending until replaced.
+2. Press **Install in your browser** (CI Engine setup step 2, the capture
+   card, or the *Vault Capture* row in **Userscripts**). It makes a one-hour
+   link that works in **any browser on this computer** (Chrome, Edge,
+   Firefox, Safari, Brave, Opera), signed in to Studio or not. In the desktop
+   app the link also opens in the default browser, because the app's own
+   window is a private browser profile where a sensor can never record. The
+   page the link opens names that browser, tells it which userscript manager
+   to add (Tampermonkey or Violentmonkey; Greasemonkey 4 in Firefox; the
+   Userscripts app in Safari; for Chromium browsers, **Allow User Scripts** on
+   the manager's details page), installs the sensor and shows when it starts
+   delivering. Copy the link into each other browser you work in.
+   In a browser that is signed in to Studio, **Install** in Userscripts
+   (outside the desktop app) and **Copy script** still work. Copy gives this
+   browser's install a new secret, because only a hash of the old one is
+   kept; it asks first, and a copy already installed in this browser stops
+   sending until replaced.
 3. On the first page it runs on, the sensor asks for consent. *Turn on* starts
-   it; *No thanks* keeps it silent everywhere.
+   it; *No thanks* keeps it silent everywhere. **Turn Vault Capture on** in the
+   userscript manager's own menu asks again.
+
+**Install links** (`POST /api/capture/install-links`, UI token, body `{ open?:
+true }` → `{ url, expiresAt, opened }`). A link is
+`http://127.0.0.1:<port>/api/capture/install/<code>`: the code is 24 random
+bytes, held in memory only, never logged, and works for an hour. It is a
+credential for one thing, fetching the sensor (`…/vault-capture.user.js`,
+served as `text/plain` with `nosniff`, so a web page cannot run it with a
+`<script>` tag). The install is minted on the first fetch and every later
+fetch of that link returns the same one (a userscript manager fetches more
+than once); at most 10 fetches per link and 20 live links. `…/status`
+answers `{ state }`: `waiting`, `downloaded`, `connected` (the sensor read the
+rules), `receiving` (it delivered events), `revoked` or `expired`. The page
+carries a nonce CSP, `no-store` and `frame-ancestors 'none'`. A link does not
+sign a browser in to Studio. The desktop app opens only such a link, on its
+own port, with the operating system's default-browser handler.
+
+**Every userscript manager.** The sensor (1.4.0) uses the synchronous
+`GM_getValue` / `GM_setValue` / `GM_xmlhttpRequest` in Tampermonkey and
+Violentmonkey, and the asynchronous `GM.getValue` / `GM.setValue` /
+`GM.xmlHttpRequest` in Greasemonkey 4 and Safari's Userscripts (it reads its
+stored values once at start-up there). A manager with neither leaves it off.
 
 What is recorded per event: the site, a route pattern, the action
 (`pageview`, `page_hide`, `click`, `form_submit`), a known-control id (from a
@@ -642,10 +674,28 @@ names. The server rebuilds every event from those fields and re-strips it:
 - **Site:** reduced to the registrable domain when the subdomain could name a
   tenant or person (`acme-corp.slack.com` → `slack.com`, `jane.github.io` →
   `github.io`); a generic subdomain (`app.`, `docs.`, `wiki.`, …) is kept.
+- **Keep page names (`capture.detailHosts`, none by default).** For a site
+  on this list the full host is kept, and any path word of letters with `-`
+  or `_` (at most 40 characters) is kept as well
+  (`reports.example.com /team/{id}/weekly-summary` instead of
+  `example.com /team/{id}/{slug}`). Without it, every tool on one company
+  domain is the same site and no candidate can say which tool it is about.
+  `example.com` covers the host and its subdomains; `.example.com` covers only
+  the subdomains (use it when the bare domain is a shop or a personal site).
+  The id, email, number, profile-prefix and code-host rules above still apply,
+  and a denied host is still dropped. The sensor reads the list from its
+  policy and applies the same rule before anything leaves the page.
 
 Banking, payment, password-manager, sign-in, government and health hosts are
 denied by the sensor and again by the server (plus the rules in [What gets recorded](#what-gets-recorded)), on
-the full host before it is reduced. The sensor applies the route and control
+the full host before it is reduced. The sign-in words `login`, `signin`,
+`auth`, `sso`, `gov` and `keeper` match where a part of the host name starts
+or ends (after a `.`, `-` or `_`), so `sso.example.com`, `idp-sso.example.com`,
+`corp-auth.example.com`, `oauth.example.org`, `my.gov.au` and `keeper.io`
+are denied while `associate-portal.example.com`, `professor.example.com`,
+`author-tools.example.com`, `governance.example.com` and
+`timekeeper.example.com` are not. The other built-in words (`bank`,
+`paypal`, `health`, …) match anywhere in the name. The sensor applies the route and control
 rules itself before anything leaves the page; the site reduction and the
 allowlist are server-side. Consent in the sensor is given only by a real
 click (a page calling `.click()` on the button is ignored).
@@ -661,10 +711,18 @@ installs. A secret can only `POST /api/capture/events` and read `GET
 refused there. The header is checked
 before the body is read, failed attempts are limited globally (120 a minute),
 requests to 60 a minute per install and 256 KB each; no CORS header is ever
-sent (the sensor uses `GM_xmlhttpRequest`, which needs none). The sensor
-declares `@updateURL none` and `@downloadURL none` (Tampermonkey's "no update
-checks"; reinstall to update), and `/api/userscripts/vault-capture.meta.js`
-returns the header without minting anything. In the CI Engine view, each
+sent (the sensor uses `GM_xmlhttpRequest`, which needs none). An event the
+server already holds (same time, site, route, action, control and session)
+is dropped as a `duplicate`, so a sensor that re-sends a batch whose reply it
+never saw (a closed tab, a sleeping computer) does not count it twice. Each
+install records `lastUsedAt` (its last authenticated call) and `lastEventAt`
+(its last delivery of events) and a `label` naming the browser (from its
+User-Agent, display only); `GET /api/capture/status` adds `lastReceivedAt`,
+the newest delivery across installs (imports never count), and `desktopApp`.
+The sensor declares `@updateURL none` and `@downloadURL none` (Tampermonkey's
+"no update checks"; reinstall to update), and
+`/api/userscripts/vault-capture.meta.js` returns the header without minting
+anything. In the CI Engine view, each
 install can be revoked on its own, or all at once; **Delete stored events**
 clears `<home>/capture/events.jsonl`. The event cap (200 000) is enforced on
 every append, and the retention prune streams the file line by line. The
@@ -738,8 +796,9 @@ Example (record only two work sites, skip chat and mail apps):
 ```
 
 **Policy for the sensors.** `GET /api/capture/policy` returns `{ enabled,
-siteMode, allowHosts, deny, desktopApps, denyApps, skipAppKinds }`, where
-`deny` is `denyHosts` plus the hosts of the chosen categories. It is
+siteMode, allowHosts, deny, desktopApps, denyApps, skipAppKinds,
+detailHosts }`, where `deny` is `denyHosts` plus the hosts of the chosen
+categories and `detailHosts` is the **Keep page names** list. It is
 authenticated only by the capture secret (`Authorization: Bearer <secret>`),
 takes no body, and sends no CORS header (in desktop mode the same Origin
 exception as the ingest applies). The UI token is refused. The browser sensor
@@ -763,7 +822,13 @@ returns `{ removed }`.
 by `minutesPerDay`: `sequence` (the same 3–8 steps repeated, longest first),
 `hotspot` (a page or control used 20+ times a day), `dwell` (long, uniform
 time on a page) and `loop` (ping-pong between two sites). Rates are per
-observed day. `POST /api/capture/candidates/:id/dismiss|restore`.
+observed day. A sequence's runs are counted without overlap, and one routine
+is one candidate: the same steps read from another starting step (`A,B,A,B`
+and `B,A,B,A`, or `A,B,A` and `B,A,B`) are folded together under one id, with
+the ids they had before in `aliases` (a decision stored under one of them
+still applies), and the loop between two sites is not reported again when a
+sequence already shows that ping-pong. `POST
+/api/capture/candidates/:id/dismiss|restore`.
 
 - `POST /api/backlog/from-capture/:id { projectId }` adds a **queued** backlog
   item (`source: "capture"`) and nothing else; no build is queued or started
@@ -803,9 +868,18 @@ a candidate; app time only counts where it joins up with a site you use.
 
 The Command Centre shows a **Workflow recorder** card (off, waiting for a
 sensor, collecting, or how many candidates are waiting) with a button that
-opens the CI Engine view. A fresh install sees a four-step checklist there:
-turn capture on, install the browser sensor, let it collect, add a build
-project.
+opens the CI Engine view. When no sensor has delivered for a day (or ever),
+the card says **Nothing received since …** (or **No sensor has sent anything
+yet**) before anything else, even with candidates waiting: those then come
+from older or imported events. The Pipeline view adds the same as a blocker.
+A fresh install sees a four-step checklist in the CI Engine view: turn
+capture on, install the sensor in the browser you work in (done once a
+sensor has called Studio, not when a copy was downloaded), see the first
+events arrive (done when a sensor has delivered; imported events do not
+count), add a build project.
+
+**Import** in the CI Engine (and Files) sends a file larger than the 8 MB
+request limit in pieces of the same envelope and adds up the results.
 
 ### Userscripts
 

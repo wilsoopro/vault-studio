@@ -33,6 +33,17 @@ interface InstallRecord {
   hash: string;
   createdAt: number;
   lastUsedAt: number | null;
+  /** The last time this install delivered at least one accepted event (absent in files written before it existed). */
+  lastEventAt?: number | null;
+  /** Where the install lives ("Firefox", "Desktop sensor", ...); display only, never a credential. */
+  label?: string;
+}
+
+/** A label as stored: short, printable, single line. Anything else is dropped. */
+function cleanLabel(label: string | undefined): string | undefined {
+  if (typeof label !== "string") return undefined;
+  const t = label.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 40);
+  return t.length > 0 ? t : undefined;
 }
 
 export class CaptureInstalls {
@@ -80,12 +91,13 @@ export class CaptureInstalls {
     fs.chmodSync(this.file, 0o600);
   }
 
-  /** Create an install. The clear secret is returned here and nowhere else. */
-  mint(): { id: string; secret: string } {
+  /** Create an install. The clear secret is returned here and nowhere else. `label` says where it will live. */
+  mint(label?: string): { id: string; secret: string } {
     const secret = generateSecret();
     const id = `ci_${crypto.randomBytes(6).toString("hex")}`;
     const records = this.read();
-    records.push({ id, hash: hashSecret(secret), createdAt: this.now(), lastUsedAt: null });
+    const named = cleanLabel(label);
+    records.push({ id, hash: hashSecret(secret), createdAt: this.now(), lastUsedAt: null, lastEventAt: null, ...(named ? { label: named } : {}) });
     // Oldest first; keep only the newest MAX_INSTALLS.
     records.sort((a, b) => a.createdAt - b.createdAt);
     this.write(records.slice(-MAX_INSTALLS));
@@ -116,9 +128,43 @@ export class CaptureInstalls {
     return match.id;
   }
 
-  /** Public view: ids and times only, never a hash. */
-  list(): { id: string; createdAt: number; lastUsedAt: number | null }[] {
-    return this.read().map(({ id, createdAt, lastUsedAt }) => ({ id, createdAt, lastUsedAt: lastUsedAt ?? null }));
+  /** Public view: ids, times and the label only, never a hash. */
+  list(): { id: string; createdAt: number; lastUsedAt: number | null; lastEventAt: number | null; label: string | null }[] {
+    return this.read().map(({ id, createdAt, lastUsedAt, lastEventAt, label }) => ({ id, createdAt, lastUsedAt: lastUsedAt ?? null, lastEventAt: lastEventAt ?? null, label: label ?? null }));
+  }
+
+  /**
+   * Note that `id` just delivered accepted events. Written at most once per
+   * TOUCH_EVERY_MS per install, and never allowed to fail an ingest: the
+   * stamp is what the UI calls "last sent", nothing depends on it.
+   */
+  markEvents(id: string): void {
+    try {
+      const records = this.read();
+      const r = records.find((x) => x.id === id);
+      if (!r) return;
+      const now = this.now();
+      if (typeof r.lastEventAt === "number" && now - r.lastEventAt <= TOUCH_EVERY_MS) return;
+      r.lastEventAt = now;
+      this.write(records);
+    } catch {
+      /* informational only */
+    }
+  }
+
+  /** Give an install a label when it has none yet (an older record, or one minted without). */
+  labelIfMissing(id: string, label: string | undefined): void {
+    const named = cleanLabel(label);
+    if (!named) return;
+    try {
+      const records = this.read();
+      const r = records.find((x) => x.id === id);
+      if (!r || r.label) return;
+      r.label = named;
+      this.write(records);
+    } catch {
+      /* display only */
+    }
   }
 
   /** Revoke every install; returns how many there were. */
@@ -143,13 +189,17 @@ export class CaptureInstalls {
    * the install keeps its id and place, so re-downloads never push another
    * browser's install out of the cap. Undefined when the id is unknown.
    */
-  rotate(id: string): { id: string; secret: string } | undefined {
+  rotate(id: string, label?: string): { id: string; secret: string } | undefined {
     const records = this.read();
     const r = records.find((x) => x.id === id);
     if (!r) return undefined;
     const secret = generateSecret();
     r.hash = hashSecret(secret);
+    // The new copy has not called or delivered yet.
     r.lastUsedAt = null;
+    r.lastEventAt = null;
+    const named = cleanLabel(label);
+    if (named) r.label = named;
     this.write(records);
     return { id, secret };
   }

@@ -20,6 +20,7 @@ import type { UserscriptInfo, UserscriptPackImportResult } from "@shared/types";
 import { api } from "../api/client";
 import { copyText } from "../lib/clipboard";
 import { SectionIntro } from "../components/SectionIntro";
+import { SensorInstallLink } from "../components/SensorInstallLink";
 import { matchLabel } from "../lib/capture";
 
 const GROUPS: { origin: UserscriptInfo["origin"]; title: string; empty: string }[] = [
@@ -168,8 +169,14 @@ function HowToInstall({ s }: { s: UserscriptInfo }) {
   );
 }
 
-export function Row({ s }: { s: UserscriptInfo }) {
+export function Row({ s, desktopApp = false }: { s: UserscriptInfo; desktopApp?: boolean }) {
   const [copied, setCopied] = useState<string | undefined>();
+  // The capture sensor has to run in the browser the user works in: it gets
+  // an install link for any browser. In the desktop app the window's own
+  // Install would put it in a private profile that never records, so it is
+  // not offered there.
+  const sensor = s.id === "vault-capture";
+  const directInstall = !(sensor && desktopApp);
   async function copyScript(): Promise<void> {
     // Review 2 (MINOR 5): the sensor's secret is stored only as a hash, so a
     // copy cannot reuse the one already installed here: fetching it gives
@@ -216,10 +223,20 @@ export function Row({ s }: { s: UserscriptInfo }) {
           </p>
         )}
         {copied && <p role="status" className="vs-home-dim vs-us-meta">{copied}</p>}
+        {sensor && s.exists && (
+          <div className="vs-us-meta" data-testid="userscript-sensor-link">
+            <p className="vs-home-dim">
+              {desktopApp
+                ? "Install it in the browser you work in, not in this window: this window is a private browser profile and records nothing."
+                : "Working in more than one browser, or in a browser that is not signed in here? Make an install link and open it in each one."}
+            </p>
+            <SensorInstallLink desktopApp={desktopApp} primary={desktopApp} />
+          </div>
+        )}
         <HowToInstall s={s} />
       </div>
       <div className="vs-us-actions">
-        {s.exists ? (
+        {directInstall && (s.exists ? (
           // Fix A: open in a new tab. Without target the install navigates the
           // current window, which in the desktop app window (no address bar,
           // no back button) strands the user on raw script text.
@@ -228,7 +245,7 @@ export function Row({ s }: { s: UserscriptInfo }) {
           </a>
         ) : (
           <span className="vs-btn vs-btn-disabled" aria-disabled="true">Install</span>
-        )}
+        ))}
         <button type="button" className="vs-btn-ghost vs-btn" disabled={!s.exists} data-testid="userscript-copy" onClick={() => void copyScript()}>
           Copy script
         </button>
@@ -248,16 +265,20 @@ export function Row({ s }: { s: UserscriptInfo }) {
 export function InstallNote() {
   return (
     <p className="vs-home-dim" role="note" data-testid="userscripts-desktop-note">
-      Installing with Tampermonkey needs a normal browser window that has the Tampermonkey extension. In the desktop app window there is no extension, so use <strong>Copy script</strong> instead, then open Tampermonkey, choose <strong>Create a new script</strong>, paste the script and Save.
+      Installing needs a normal browser window with a userscript manager (Tampermonkey, Violentmonkey, Greasemonkey, or Userscripts on Safari). The desktop app window is a private profile with no extension: for Vault Capture use <strong>Install in your browser</strong>; for other scripts use <strong>Copy script</strong>, then in your manager create a new script, paste it and save.
     </p>
   );
 }
 
 export function Userscripts() {
   const [scripts, setScripts] = useState<UserscriptInfo[] | undefined>();
+  const [desktopApp, setDesktopApp] = useState(false);
   const [err, setErr] = useState<string | undefined>();
   const load = (): void => {
-    api.listUserscripts().then((s) => { setScripts(s); setErr(undefined); }).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+    api
+      .userscriptsInfo()
+      .then((r) => { setScripts(r.scripts); setDesktopApp(r.desktopApp === true); setErr(undefined); })
+      .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
   };
   useEffect(load, []);
 
@@ -288,7 +309,7 @@ export function Userscripts() {
               ) : (
                 <ul className="vs-us-list">
                   {rows.map((s) => (
-                    <Row key={s.id} s={s} />
+                    <Row key={s.id} s={s} desktopApp={desktopApp} />
                   ))}
                 </ul>
               )}

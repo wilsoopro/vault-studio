@@ -44,5 +44,29 @@ describe("Fix A: Userscripts Install", () => {
     const html = renderToStaticMarkup(<InstallNote />);
     expect(html).toContain('data-testid="userscripts-desktop-note"');
     expect(html).toContain("Copy script");
+    expect(html).toContain("Install in your browser");
+  });
+});
+
+describe("the capture sensor row", () => {
+  const sensor = script({ id: "vault-capture", name: "Vault Capture", origin: "bundled", href: "/api/userscripts/vault-capture.user.js", matches: ["*://*/*"] });
+
+  it("in the desktop app: no in-window Install (it would land in a profile that never records); an install link instead", () => {
+    const html = renderToStaticMarkup(<Row s={sensor} desktopApp />);
+    expect(installTag(html)).toBeUndefined();
+    expect(html).toContain('data-testid="sensor-install-create"');
+    expect(html).toContain("not in this window");
+  });
+
+  it("in a normal browser: Install stays, and the link is offered for other browsers", () => {
+    const html = renderToStaticMarkup(<Row s={sensor} />);
+    expect(installTag(html)).toContain('href="/api/userscripts/vault-capture.user.js"');
+    expect(html).toContain('data-testid="sensor-install-create"');
+  });
+
+  it("another script is unchanged in the desktop app (no install link)", () => {
+    const html = renderToStaticMarkup(<Row s={script()} desktopApp />);
+    expect(installTag(html)).toBeTruthy();
+    expect(html).not.toContain('data-testid="sensor-install-create"');
   });
 });
