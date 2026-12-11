@@ -40,3 +40,28 @@ describe("pickModelForProvider (D2 composer default selection)", () => {
     expect(pickModelForProvider(undefined, "bedrock", "some.model.id", [m("z")])).toBeUndefined();
   });
 });
+
+describe("pickModelForProvider: switching back to a provider (model picker D11)", () => {
+  it("restores the model last picked on that provider while it is still offered", () => {
+    expect(pickModelForProvider("kiro", "bedrock", "some.model.id", [m("default"), m("auto"), m("claude-sonnet-5.5")], "claude-sonnet-5.5")).toBe("claude-sonnet-5.5");
+  });
+
+  it("the last pick wins over the saved default on the default provider too", () => {
+    expect(pickModelForProvider("bedrock", "bedrock", "some.model.id", [m("some.model.id"), m("other.model")], "other.model")).toBe("other.model");
+  });
+
+  it("trusts the last pick while the provider's list is not known yet", () => {
+    expect(pickModelForProvider("kiro", "bedrock", undefined, undefined, "claude-sonnet-5.5")).toBe("claude-sonnet-5.5");
+    expect(pickModelForProvider("kiro", "bedrock", undefined, [], "claude-sonnet-5.5")).toBe("claude-sonnet-5.5");
+  });
+
+  it("drops a last pick the provider no longer offers, for the saved default or the provider's own default row", () => {
+    expect(pickModelForProvider("bedrock", "bedrock", "some.model.id", [m("other.model")], "gone.model")).toBe("some.model.id");
+    const cli: Model[] = [m("auto"), { id: "default", isDefault: true }, m("claude-opus-5.5")];
+    expect(pickModelForProvider("kiro", "bedrock", "some.model.id", cli, "gone.model")).toBe("default");
+  });
+
+  it("prefers the provider's own default row over its first model", () => {
+    expect(pickModelForProvider("kiro", "bedrock", null, [m("auto"), { id: "default", isDefault: true }])).toBe("default");
+  });
+});

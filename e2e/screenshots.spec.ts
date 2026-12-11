@@ -1,5 +1,6 @@
 import { test, gotoApp, openSettings, closeSettings, openWorkView } from "./fixtures";
 import { makeRepo, registerProject, startBuild } from "./builds-helpers";
+import { startYolo } from "./pickers";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,8 +26,7 @@ test.describe("docs screenshots", () => {
     await page.getByTestId("tool-result").waitFor();
 
     // 3. YOLO banner.
-    await page.getByTestId("approval-yolo").click();
-    await page.getByTestId("yolo-30").click();
+    await startYolo(page, 30);
     await page.getByTestId("yolo-banner").waitFor();
     await page.screenshot({ path: shot("yolo-banner.png"), fullPage: false });
     await page.getByTestId("yolo-stop").click();

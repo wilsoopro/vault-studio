@@ -10,7 +10,7 @@
  * api client, so components stay declarative.
  */
 import { create } from "zustand";
-import type { AgentSpec, ApprovalMode, AutomationJob, AutomationRun, EvolveConfig, EvolveProposal, Lesson, LessonExport, LessonHealth, LessonImportResult, Model, Observation, SessionMeta, SetupStatus, SkillListing, SseEvent, UsageReport, Webhook } from "@shared/types";
+import type { AgentSpec, ApprovalMode, AutomationJob, AutomationRun, EvolveConfig, EvolveProposal, Lesson, LessonExport, LessonHealth, LessonImportResult, Model, ModelListResponse, Observation, SessionMeta, SetupStatus, SkillListing, SseEvent, UsageReport, Webhook } from "@shared/types";
 import { AUTOMATION_STREAM } from "@shared/types";
 import { applyTheme, browserThemeEnv, persistTheme, resolveInitialTheme, type ThemeId } from "./lib/theme";
 import { persistRainEnabled, readRainEnabled } from "./lib/matrix";
@@ -21,6 +21,20 @@ import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
 import { SETUP_LATER_KEY } from "./lib/setup-wizard";
 import { addTab, canOpenTab, markSeen, markUnread, moveTab, neighbourAfterClose, persistTabs, readStoredTabs, restoreTabs, type Tab } from "./lib/tabs";
 import { createDeltaBatcher } from "./lib/delta-batch";
+import {
+  EMPTY_MODEL_LIST,
+  MODEL_LIST_MAX_AGE_MS,
+  nextModelList,
+  readPickerPrefs,
+  recordPick,
+  toggleFavourite,
+  writePickerPrefs,
+  type ModelListState,
+  type PickerPrefs,
+} from "./lib/model-picker";
+import { agentForProvider, agentLimitsTools } from "./lib/agent-fit";
+import { defaultModelSaveBody } from "./lib/provider-drafts";
+import { pickModelForProvider } from "@shared/model-select";
 import {
   CREATING_CHAT,
   DRAFT_SAVE_DELAY_MS,
@@ -52,7 +66,7 @@ import {
 
 /** A Settings section Settings scrolls to when it opens (see settingsFocus). */
 /** "mcp-import": Settings > MCP with the "Import from Kiro" panel open (Tools board shortcut). */
-export type SettingsFocus = "providers" | "slacker" | "mcp-import";
+export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents";
 
 /* ----------------------------- chat item model ---------------------------- */
 
@@ -161,7 +175,12 @@ export interface StoreState {
   config?: PublicConfig;
   agents: AgentSpec[];
   providers: string[];
+  /** Each provider's model list as last shown (kept in step with modelLists for Settings, Automations and the setup wizard). */
   modelsByProvider: Record<string, Model[]>;
+  /** The composer's model picker: each provider's list and how it was read (lib/model-picker.ts). */
+  modelLists: Record<string, ModelListState>;
+  /** Favourites, recent picks and the model last used on each provider (this browser). */
+  pickerPrefs: PickerPrefs;
 
   /** ui-themes: one of THEMES (web/src/lib/theme.ts); persisted per browser. */
   theme: ThemeId;
@@ -385,8 +404,28 @@ export interface StoreState {
   endSession: (id: string) => Promise<void>;
 
   patchPane: (paneId: string, patch: Partial<Pane>) => void;
+  /** Read a provider's model list once (later calls keep the held list). */
   loadModels: (provider: string) => Promise<void>;
+  /** Read it again now, after its settings changed (a failed read does not keep the old list). */
   reloadModels: (provider: string) => Promise<Model[]>;
+  /**
+   * Read a provider's list again, at most one request at a time per provider.
+   * maxAgeMs: only when the last read is older than that. A failed read keeps
+   * the last good list, marked stale, unless `replace`.
+   */
+  refreshModels: (provider: string, opts?: { maxAgeMs?: number; replace?: boolean }) => Promise<void>;
+  /**
+   * The model picker's pick: provider and model in one step (one session
+   * settings write). A switch onto an agent CLI moves an agent that limits
+   * tools to the "cli" agent; the agent it moved to is returned so the
+   * composer can say so.
+   */
+  selectModel: (paneId: string, provider: string, model: string) => { agentSwitched?: string; agentBlocked?: string };
+  /** The agent menu's pick. An agent that names its own provider brings it, with its own model when it pins one. */
+  pickAgent: (paneId: string, agent: string) => void;
+  toggleFavouriteModel: (provider: string, model: string) => void;
+  /** "Use for new chats": saves the default provider and model the way Settings does. */
+  setDefaultModel: (provider: string, model: string) => Promise<void>;
   saveConfig: (body: SaveConfigBody) => Promise<void>;
   /** W1-B: re-read GET /api/config (after a route other than /api/config changed providers). */
   refreshConfig: () => Promise<void>;
@@ -412,6 +451,9 @@ export interface StoreState {
 }
 
 let yoloTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Model list reads in flight, one per provider: a second ask waits for the first. */
+const modelRequests = new Map<string, Promise<void>>();
 
 /**
  * Chat window UX: what a send did. "busy": refused here because the pane's
@@ -973,6 +1015,8 @@ export const useStore = create<StoreState>((set, get) => {
     agents: [],
     providers: [],
     modelsByProvider: {},
+    modelLists: {},
+    pickerPrefs: readPickerPrefs(browserStorage("local")),
     // Stored choice, else prefers-color-scheme, else dark (resolveInitialTheme).
     theme: resolveInitialTheme(browserThemeEnv().storage, browserThemeEnv().prefersDark),
     rainEnabled: readRainEnabled(browserThemeEnv().storage),
@@ -1043,6 +1087,17 @@ export const useStore = create<StoreState>((set, get) => {
         void get().loadSetup();
         await get().refreshSessions();
         await get().loadModels(config.defaultProvider);
+        // Model picker D9: every other provider's list is read in the
+        // background, so switching to it shows its models at once.
+        for (const p of providers.providers) if (p !== config.defaultProvider) void get().loadModels(p);
+        // A list older than a minute is read again when the window comes back
+        // (only the providers a pane uses; the server keeps a CLI's listing).
+        if (typeof window.addEventListener === "function") {
+          window.addEventListener("focus", () => {
+            const used = new Set(get().panes.map((p) => p.provider).filter((p): p is string => Boolean(p)));
+            for (const p of used) void get().refreshModels(p, { maxAgeMs: MODEL_LIST_MAX_AGE_MS });
+          });
+        }
         // Overhaul G: reopen this browser tab's chat tabs (sessionStorage) whose
         // sessions still exist; each is subscribed so it streams in the
         // background, and the active one is shown in the first pane.
@@ -1715,40 +1770,113 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     async loadModels(provider) {
-      if (get().modelsByProvider[provider]) return;
-      try {
-        const models = await api.getModels(provider);
-        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: models } }));
-      } catch {
-        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: [] } }));
-      }
+      if (get().modelLists[provider]?.checkedAt !== undefined) return;
+      await get().refreshModels(provider);
     },
 
-    // Always re-fetch (unlike loadModels, which is cache-first) — used after a
-    // provider's connection settings change, when the cached list is stale.
+    // Always re-fetch (unlike loadModels, which reads once) — used after a
+    // provider's connection settings change, when the held list may belong
+    // to the old settings, so a failed read does not keep it.
     async reloadModels(provider) {
-      try {
-        const models = await api.getModels(provider);
-        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: models } }));
-        return models;
-      } catch {
-        set((state) => ({ modelsByProvider: { ...state.modelsByProvider, [provider]: [] } }));
-        return [];
+      await get().refreshModels(provider, { replace: true });
+      return get().modelLists[provider]?.models ?? [];
+    },
+
+    refreshModels(provider, opts = {}) {
+      const held = get().modelLists[provider];
+      if (opts.maxAgeMs !== undefined && held?.checkedAt !== undefined && Date.now() - held.checkedAt < opts.maxAgeMs) return Promise.resolve();
+      const running = modelRequests.get(provider);
+      if (running) return running;
+      set((state) => ({ modelLists: { ...state.modelLists, [provider]: { ...(state.modelLists[provider] ?? EMPTY_MODEL_LIST), loading: true } } }));
+      const read = (async () => {
+        let res: ModelListResponse;
+        try {
+          res = await api.getModelList(provider);
+        } catch (err) {
+          // An unknown provider (400) or a request that never arrived.
+          res = { models: [], status: "error", detail: (err as Error).message || "The model list could not be read." };
+        }
+        set((state) => {
+          const next = nextModelList(state.modelLists[provider], res, Date.now(), opts.replace === true);
+          return {
+            modelLists: { ...state.modelLists, [provider]: next },
+            modelsByProvider: { ...state.modelsByProvider, [provider]: next.models },
+          };
+        });
+      })().finally(() => modelRequests.delete(provider));
+      modelRequests.set(provider, read);
+      return read;
+    },
+
+    selectModel(paneId, provider, model) {
+      const { panes, agents, config } = get();
+      const pane = panes.find((p) => p.id === paneId);
+      if (!pane) return {};
+      const agent = agentForProvider(agents, config?.providers[provider], pane.agent);
+      get().patchPane(paneId, { provider, model, ...(agent !== pane.agent ? { agent } : {}) });
+      const pickerPrefs = recordPick(get().pickerPrefs, { provider, model });
+      writePickerPrefs(browserStorage("local"), pickerPrefs);
+      set({ pickerPrefs });
+      if (provider !== pane.provider) void get().loadModels(provider);
+      if (agent && agent !== pane.agent) return { agentSwitched: agent };
+      // No unrestricted agent to move to: say which agent cannot run here.
+      const spec = agents.find((a) => a.name === agent);
+      const pc = config?.providers[provider];
+      return pc?.type === "cli" && spec && agentLimitsTools(spec) ? { agentBlocked: spec.name } : {};
+    },
+
+    pickAgent(paneId, name) {
+      const { panes, agents, config, modelsByProvider, pickerPrefs } = get();
+      const pane = panes.find((p) => p.id === paneId);
+      const spec = agents.find((a) => a.name === name);
+      if (!pane || !spec) return;
+      const patch: Partial<Pane> = { agent: name };
+      // AgentSpec.provider / .model: the agent's own run settings, when it names them.
+      const own = spec.provider && config?.providers[spec.provider] ? spec.provider : undefined;
+      if (own && own !== pane.provider) patch.provider = own;
+      if (spec.model) patch.model = spec.model;
+      else if (patch.provider) {
+        patch.model = pickModelForProvider(patch.provider, config?.defaultProvider, config?.defaultModel, modelsByProvider[patch.provider], pickerPrefs.lastUsed[patch.provider]);
       }
+      get().patchPane(paneId, patch);
+      if (patch.provider) void get().loadModels(patch.provider);
+    },
+
+    toggleFavouriteModel(provider, model) {
+      const pickerPrefs = toggleFavourite(get().pickerPrefs, { provider, model });
+      writePickerPrefs(browserStorage("local"), pickerPrefs);
+      set({ pickerPrefs });
+    },
+
+    async setDefaultModel(provider, model) {
+      const config = get().config;
+      if (!config) return;
+      await get().saveConfig(defaultModelSaveBody(config, provider, model));
     },
 
     async saveConfig(body) {
       const { config } = await api.saveConfig(body);
-      set((state) => ({
-        config,
-        providers: Object.keys(config.providers),
-        // If a pane pointed at a provider that no longer exists, fall back to
-        // the (possibly new) default so the composer stays usable.
-        panes: state.panes.map((p) => ({
-          ...p,
-          provider: p.provider && config.providers[p.provider] ? p.provider : config.defaultProvider,
-        })),
-      }));
+      set((state) => {
+        // A provider's settings may have changed: each held list is read
+        // again the next time it is wanted, and a removed provider's is dropped.
+        const modelLists: Record<string, ModelListState> = {};
+        for (const [name, list] of Object.entries(state.modelLists)) {
+          if (!config.providers[name]) continue;
+          const { checkedAt: _read, ...rest } = list;
+          modelLists[name] = rest;
+        }
+        return {
+          config,
+          providers: Object.keys(config.providers),
+          modelLists,
+          // If a pane pointed at a provider that no longer exists, fall back to
+          // the (possibly new) default so the composer stays usable.
+          panes: state.panes.map((p) => ({
+            ...p,
+            provider: p.provider && config.providers[p.provider] ? p.provider : config.defaultProvider,
+          })),
+        };
+      });
       if (config.providers[config.defaultProvider]) await get().reloadModels(config.defaultProvider);
     },
 

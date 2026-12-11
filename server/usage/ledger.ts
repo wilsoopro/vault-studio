@@ -659,6 +659,9 @@ export function meterProvider(inner: Provider, opts: MeterOptions): Provider {
   return {
     name: inner.name,
     listModels: () => inner.listModels(),
+    // The model picker's list with how it was read (a CLI says when it is
+    // signed out). Listing costs nothing, so it is passed through unmetered.
+    ...(inner.listModelsDetailed ? { listModelsDetailed: () => inner.listModelsDetailed!() } : {}),
     async *stream(req: StreamRequest): AsyncIterable<SseEvent> {
       // Re-checked before EVERY round (review M2).
       const g = opts.budget.gate({ what: opts.what, model: req.model });

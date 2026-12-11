@@ -74,6 +74,7 @@ import type {
   McpServerPublic,
   McpTestResult,
   Model,
+  ModelListResponse,
   ModelPrice,
   Observation,
   PipelineSnapshot,
@@ -532,6 +533,9 @@ export const api = {
     req<{ models: Model[] }>(`/api/models${provider ? `?provider=${encodeURIComponent(provider)}` : ""}`).then(
       (r) => r.models,
     ),
+  /** The composer's model picker: the list and how it was read (status, detail, sign-in command, when). */
+  getModelList: (provider: string) =>
+    req<ModelListResponse>(`/api/models?provider=${encodeURIComponent(provider)}`),
 
   // Agent CLIs (phase 3, item 4). Only a binary override and the engine toggle
   // are ever sent: the app never collects a login or token for these CLIs.

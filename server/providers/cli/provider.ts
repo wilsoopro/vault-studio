@@ -29,12 +29,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Model, ProviderMessage, SseEvent } from "../../../shared/types.js";
+import type { Model, ModelListResponse, ProviderMessage, SseEvent } from "../../../shared/types.js";
 import type { Provider, StreamRequest } from "../base.js";
 import { redactString, redactValue, secretList, StreamRedactor, type SecretSource } from "../../redact.js";
-import { resolveBinary, runProbe, spawnCli } from "./spawn.js";
+import { resolveBinary, runProbe, spawnCli, type CliExit } from "./spawn.js";
+import { signInCommand } from "./login-args.js";
 import { detectCli } from "./detect.js";
-import type { CliAdapter, CliEvent } from "./types.js";
+import type { CliAdapter, CliEvent, CliModelRow } from "./types.js";
+
+/** The environment a probe of this entry's CLI runs with (its account's config folder included). */
+type ProbeEnv = { baseEnv: NodeJS.ProcessEnv; envPassthrough?: readonly string[]; envOverlay?: Record<string, string> };
 import { claudeMcpConfig, mcpSecretValues, writeOwnerMarker, writeTempMcpConfig, type ResolvedMcpServer, type TempMcpConfig } from "./mcp.js";
 import { sensitivePaths, writeKiroAgent } from "./kiro-agent.js";
 import { studioPaths } from "../../config.js";
@@ -225,14 +229,24 @@ export function dataHomeDenied(dataHome: string | undefined, roots: readonly str
   return [...out];
 }
 
-type CliModelRow = { id: string; label: string };
+/** A model listing's result: its rows and when they were read, or why it gave none (said in the picker). */
+type ListingOutcome = { rows: readonly CliModelRow[]; at: number } | { failed: string };
 /** How long a listed model set is served before a background refresh. */
 const MODEL_LIST_FRESH_MS = 10 * 60_000;
 /** A list that could not be refreshed is dropped once it is this old (a sign-out, a changed plan). */
 const MODEL_LIST_MAX_STALE_MS = 60 * 60_000;
+/** A listing is a process start plus the CLI's own network call. */
+const MODEL_LIST_TIMEOUT_MS = 20_000;
 /** Listed models per (CLI, resolved program), for this process only. */
 const modelCache = new Map<string, { at: number; rows: readonly CliModelRow[] }>();
-const modelInflight = new Map<string, Promise<readonly CliModelRow[] | undefined>>();
+const modelInflight = new Map<string, Promise<ListingOutcome>>();
+
+/** One sentence on why a listing process gave nothing, with no path or account in it. */
+function listingFailure(label: string, exit: CliExit): string {
+  if (exit.timedOut) return `${label} took longer than ${MODEL_LIST_TIMEOUT_MS / 1000} s to list its models.`;
+  if (exit.spawnError) return `${label} could not start to list its models.`;
+  return `${label} could not list its models (exit code ${exit.exitCode ?? "none"}).`;
+}
 /** Tests: forget every remembered model list. */
 export function resetCliModelCache(): void {
   modelCache.clear();
@@ -250,59 +264,79 @@ export class CliProvider implements Provider {
   }
 
   async listModels(): Promise<Model[]> {
-    // "default" means "pass no --model" and let the CLI pick. A named id is
-    // passed through as --model. Antigravity (`agy models`) and Kiro
-    // (`kiro-cli chat --list-models`) can list their subscription models; the
-    // others stay a single default so opening the picker does not spawn them.
-    const fallback: Model[] = [{ id: "default", label: `${this.adapter.label} (its own default model)`, provider: this.name }];
-    const probe = this.adapter.modelProbe;
-    if (!probe) {
-      const fixed = this.adapter.staticModels ?? [];
-      return [...fallback, ...fixed.map((m): Model => ({ id: m.id, label: m.label, provider: this.name }))];
-    }
+    return (await this.listModelsDetailed()).models;
+  }
+
+  /**
+   * The composer picker's list (GET /api/models) and how it was read.
+   * "default" means "pass no --model" and let the CLI pick; a named id is
+   * passed through as --model. Antigravity (`agy models`) and Kiro
+   * (`kiro-cli chat --list-models`) list their subscription models, Claude
+   * Code offers its own aliases (staticModels), and the others stay a single
+   * default, so opening the picker does not spawn them. A listing that gives
+   * nothing says why: a missing program, a sign-out (the CLI's own login
+   * probe) or the listing's own failure. A signed-out CLI therefore never
+   * looks like one with a single model.
+   */
+  async listModelsDetailed(): Promise<ModelListResponse> {
+    const label = this.adapter.label;
+    const fallback: Model[] = [{ id: "default", label: `${label} (its own default model)`, provider: this.name, isDefault: true }];
+    const toModel = (m: CliModelRow): Model => ({
+      id: m.id,
+      label: m.label,
+      provider: this.name,
+      ...(m.description ? { description: m.description } : {}),
+      ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
+      ...(m.creditMultiplier ? { creditMultiplier: m.creditMultiplier } : {}),
+    });
     const env = this.opts.baseEnv ?? process.env;
     const bin = resolveBinary(this.opts.binary() ?? this.adapter.program, env);
-    if (!bin) return fallback;
-    const withDefault = (rows: readonly CliModelRow[]): Model[] =>
-      rows.length > 0 ? [...fallback, ...rows.map((m): Model => ({ id: m.id, label: m.label, provider: this.name }))] : fallback;
+    // Nothing below spawns a process unless the CLI can list its models: a
+    // missing program or config folder is said before the first message fails.
+    if (!bin) return { models: fallback, status: "fallback", detail: `${label} is not installed. ${this.adapter.installHint}` };
+    const dir = this.opts.configDir?.();
+    const overlay = configDirOverlay(this.adapter, dir);
+    if ("error" in overlay) return { models: fallback, status: "fallback", detail: overlay.error };
+    const probe = this.adapter.modelProbe;
+    if (!probe) return { models: [...fallback, ...(this.adapter.staticModels ?? []).map(toModel)], status: "live", fetchedAt: Date.now() };
+    const withDefault = (rows: readonly CliModelRow[]): Model[] => [...fallback, ...rows.map(toModel)];
     // The listing costs seconds (a process start plus the CLI's own network
     // call), so it is paid once per program: a known list is served at once
     // and refreshed in the background when it is older than ten minutes.
     // Keyed by the account too (this entry's own config folder and the home
     // it runs under), so one sign-in never serves another's list.
-    const dir = this.opts.configDir?.();
-    const overlay = configDirOverlay(this.adapter, dir);
-    if ("error" in overlay) return fallback;
+    const probeEnv: ProbeEnv = {
+      baseEnv: env,
+      ...(this.opts.envPassthrough ? { envPassthrough: this.opts.envPassthrough } : {}),
+      ...(Object.keys(overlay.env).length > 0 ? { envOverlay: overlay.env } : {}),
+    };
     const key = [this.adapter.id, bin, dir ?? "", env.USERPROFILE ?? "", env.HOME ?? ""].join("\0");
     const forgetIfOld = (): void => {
       const old = modelCache.get(key);
       if (old && Date.now() - old.at > MODEL_LIST_MAX_STALE_MS) modelCache.delete(key);
     };
-    const refresh = (): Promise<readonly CliModelRow[] | undefined> => {
+    const refresh = (): Promise<ListingOutcome> => {
       const running = modelInflight.get(key);
       if (running) return running;
-      const p = (async (): Promise<readonly CliModelRow[] | undefined> => {
+      const p = (async (): Promise<ListingOutcome> => {
         try {
-          const v = await runProbe({
-            argv: [bin, ...probe.args],
-            cwd: os.tmpdir(),
-            timeoutMs: 20_000,
-            baseEnv: env,
-            ...(this.opts.envPassthrough ? { envPassthrough: this.opts.envPassthrough } : {}),
-            ...(Object.keys(overlay.env).length > 0 ? { envOverlay: overlay.env } : {}),
-          });
+          const v = await runProbe({ argv: [bin, ...probe.args], cwd: os.tmpdir(), timeoutMs: MODEL_LIST_TIMEOUT_MS, ...probeEnv });
           if (!v.exit.ok) {
             forgetIfOld();
-            return undefined;
+            return { failed: listingFailure(label, v.exit) };
           }
           const rows = probe.parse(v.stdout).filter((m) => m.id !== "default").slice(0, 40);
           // Only a real list is remembered: a signed-out or failed listing is asked again next time.
-          if (rows.length > 0) modelCache.set(key, { at: Date.now(), rows });
-          else forgetIfOld();
-          return rows;
+          if (rows.length > 0) {
+            const at = Date.now();
+            modelCache.set(key, { at, rows });
+            return { rows, at };
+          }
+          forgetIfOld();
+          return { failed: `${label} listed no models.` };
         } catch {
           forgetIfOld();
-          return undefined;
+          return { failed: `${label} could not list its models.` };
         } finally {
           modelInflight.delete(key);
         }
@@ -313,10 +347,34 @@ export class CliProvider implements Provider {
     const known = modelCache.get(key);
     if (known) {
       if (Date.now() - known.at > MODEL_LIST_FRESH_MS) void refresh();
-      return withDefault(known.rows);
+      return { models: withDefault(known.rows), status: "cached", fetchedAt: known.at };
     }
-    const rows = await refresh();
-    return rows ? withDefault(rows) : fallback;
+    const out = await refresh();
+    if ("rows" in out) return { models: withDefault(out.rows), status: "live", fetchedAt: out.at };
+    // No list: a sign-out is the usual cause, and the one the user can fix.
+    if (await this.signedOut(bin, probeEnv)) {
+      return {
+        models: fallback,
+        status: "signed-out",
+        detail: `${label} is not signed in. ${this.adapter.loginHint}`,
+        command: signInCommand(this.adapter.id, this.adapter.program),
+      };
+    }
+    return { models: fallback, status: "fallback", detail: out.failed };
+  }
+
+  /** After a listing gave nothing: does the CLI's own login probe say it is signed out? */
+  private async signedOut(bin: string, probeEnv: ProbeEnv): Promise<boolean> {
+    const auth = this.adapter.authProbe;
+    if (!auth) return false;
+    try {
+      const a = await runProbe({ argv: [bin, ...auth.args], cwd: os.tmpdir(), timeoutMs: 15_000, ...probeEnv });
+      // A probe that timed out or could not start says nothing about the login.
+      if (a.exit.timedOut || a.exit.spawnError) return false;
+      return auth.interpret({ exitCode: a.exit.exitCode, stdout: a.stdout, stderr: a.exit.stderr }) === "login-needed";
+    } catch {
+      return false;
+    }
   }
 
   /**

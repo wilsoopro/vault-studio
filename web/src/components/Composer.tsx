@@ -1,12 +1,16 @@
 /**
  * web/src/components/Composer.tsx — the message composer for one pane.
  *
- * Carries the provider/model/agent pickers, the four-segment approval-mode
- * picker (with a YOLO duration confirm), the optimiser Sparkle button, and the
- * send/stop/retry controls. Keyboard: Enter sends, Shift+Enter newlines,
- * Ctrl+Shift+Enter optimises. Slash commands (/model /agent /yolo /clear /fork
- * /optimize, and overhaul W3-H's /remember /correct /pin into Memory) are
- * handled before a normal send.
+ * Model picker design (2026-12-11): the message and its controls are one box.
+ * Under the text sit the Agent, Model (provider and model in one) and
+ * Approval chips, each opening its menu (AgentPicker, ModelPicker,
+ * ApprovalPicker; one open at a time), then the attach, optimiser, retry and
+ * send/stop buttons. With 2 or 4 panes the chips get shorter instead of
+ * folding away. Keyboard: Enter sends, Shift+Enter newlines,
+ * Ctrl+Shift+Enter optimises, Ctrl+/ opens the model picker. Slash commands
+ * (/model /agent /yolo /clear /fork /optimize, and overhaul W3-H's /remember
+ * /correct /pin into Memory) are handled before a normal send; /model uses the
+ * picker's search.
  *
  * Wave 4 (#7): preset chips from <home>/presets.json (global + this pane's
  * agent) sit above the message box. A chip only FILLS the draft; the user
@@ -30,8 +34,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApprovalMode, BudgetStatus, DeckPreset } from "@shared/types";
 import { pickModelForProvider } from "@shared/model-select";
-import { cliProviderLabel } from "@shared/cli-engines";
 import { useStore, type Pane } from "../store";
+import { AgentPicker } from "./AgentPicker";
+import { ApprovalPicker } from "./ApprovalPicker";
+import { ModelPicker } from "./ModelPicker";
+import type { PopoverCloseReason } from "./Popover";
+import { agentFit, agentForProvider } from "../lib/agent-fit";
+import { providerDisplayName, resolveModelQuery } from "../lib/model-picker";
 import { api } from "../api/client";
 import { presetsForAgent } from "../lib/wave4";
 import { budgetChipLabel, createThrottledLoader } from "../lib/budget-chip";
@@ -44,16 +53,22 @@ import { TRANSCRIPT_PAGE_EVENT } from "../lib/transcript-follow";
 import { imageFilesFrom, MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "../lib/chat-images";
 import { Paperclip } from "@phosphor-icons/react";
 
-const APPROVAL_MODES: ApprovalMode[] = ["ask", "trust-reads", "trust", "yolo"];
+/** The composer's menus; one is open at a time. */
+type ComposerMenu = "agent" | "model" | "approval";
 
 /** Shown when Enter is pressed while this chat's reply is still running. */
 const BUSY_NOTE = "A reply is still running. Your message is kept here: send it when the reply finishes, or press Stop first.";
 
-/** The one-line note above the message box. busy: the "reply still running" note, cleared when the run ends. */
+/**
+ * The one-line note above the message box. busy: the "reply still running"
+ * note, cleared when the run ends. agent: about the agent and the provider,
+ * cleared by the next model or agent pick.
+ */
 interface ComposerNote {
   ok: boolean;
   text: string;
   busy?: true;
+  agent?: true;
 }
 
 /** Presets are shared by every pane; read once per page load. */
@@ -118,11 +133,12 @@ function fitTextarea(el: HTMLTextAreaElement | null): void {
 export function Composer({ pane }: { pane: Pane }) {
   const config = useStore((s) => s.config);
   const agents = useStore((s) => s.agents);
-  const providers = useStore((s) => s.providers);
   const modelsByProvider = useStore((s) => s.modelsByProvider);
+  const lastUsed = useStore((s) => (pane.provider ? s.pickerPrefs.lastUsed[pane.provider] : undefined));
   const yoloActive = useStore((s) => s.yolo.active);
   const patchPane = useStore((s) => s.patchPane);
-  const loadModels = useStore((s) => s.loadModels);
+  const selectModel = useStore((s) => s.selectModel);
+  const pickAgent = useStore((s) => s.pickAgent);
   const send = useStore((s) => s.send);
   const stop = useStore((s) => s.stop);
   const retryLast = useStore((s) => s.retryLast);
@@ -141,10 +157,16 @@ export function Composer({ pane }: { pane: Pane }) {
     const last = items[items.length - 1];
     return (last?.kind === "error" && Boolean(last.unsent)) || items.some((i) => i.kind === "user");
   });
-  const [yoloConfirm, setYoloConfirm] = useState(false);
-  // With 2 or 4 panes the pickers fold into one summary line (click to change).
+  // With 2 or 4 panes the chips get shorter (icons for agent and approval); nothing folds away.
   const compact = useStore((s) => s.layout > 1);
-  const [pickersOpen, setPickersOpen] = useState(false);
+  // The one composer menu open now (model, agent or approval), and the search a `/model` opened it with.
+  const [menu, setMenu] = useState<ComposerMenu | null>(null);
+  const [modelQuery, setModelQuery] = useState("");
+  // The chip whose press began while its own menu was open (see toggleMenu).
+  const chipPressedOpen = useRef<ComposerMenu | null>(null);
+  const modelChip = useRef<HTMLButtonElement>(null);
+  const agentChip = useRef<HTMLButtonElement>(null);
+  const approvalChip = useRef<HTMLButtonElement>(null);
   const [presets, setPresets] = useState<DeckPreset[]>([]);
   const [note, setNote] = useState<ComposerNote | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -204,12 +226,6 @@ export function Composer({ pane }: { pane: Pane }) {
   const chips = presetsForAgent(presets, pane.agent);
   const locked = useStore((s) => (pane.sessionId ? s.sessions.find((m) => m.id === pane.sessionId)?.locked === true : false));
   const setView = useStore((s) => s.setView);
-  const models = pane.provider ? (modelsByProvider[pane.provider] ?? []) : [];
-  const durations = config?.yolo.durations ?? [15, 30, 60];
-  // D2: is the pane's current model present in the fetched list? When it is not
-  // (list not loaded yet, or an id the list does not carry) we still render it
-  // as a selected option below so the select never blanks to "Pick a model…".
-  const modelInList = pane.model ? models.some((m) => m.id === pane.model) : false;
 
   // The reply finished: a "still running" note no longer applies.
   useEffect(() => {
@@ -242,28 +258,20 @@ export function Composer({ pane }: { pane: Pane }) {
     };
   }, [locked]);
 
-  // An agent CLI (Kiro, Claude, Antigravity, Codex) runs its own tools, so the server
-  // refuses an agent that restricts tools. Switch to the unrestricted "cli"
-  // agent when one exists, so a CLI chat works without a manual change.
-  const isCliProvider = (p: string | undefined) => (p ? config?.providers[p]?.type === "cli" : false);
-  const cliAgent = agents.find((a) => a.name === "cli" && a.tools === undefined && (a.mcpServers === undefined || a.mcpServers.includes("*")));
-  const agentFor = (provider: string | undefined, current: string | undefined): string | undefined => {
-    if (!isCliProvider(provider) || !cliAgent) return current;
-    const spec = agents.find((a) => a.name === current);
-    const restricts = !spec || spec.tools !== undefined || (spec.mcpServers !== undefined && !spec.mcpServers.includes("*"));
-    return restricts ? cliAgent.name : current;
-  };
+  // An agent CLI (Kiro, Claude, Antigravity, Codex) runs its own tools, so the
+  // server refuses an agent that limits tools there. The agent menu greys such
+  // agents and a model pick says when it moved the chat to "cli"; this keeps a
+  // chat opened with older settings sendable (lib/agent-fit.ts).
   useEffect(() => {
-    const next = agentFor(pane.provider, pane.agent);
+    const next = agentForProvider(agents, pane.provider ? config?.providers[pane.provider] : undefined, pane.agent);
     if (next !== pane.agent) patchPane(pane.id, { agent: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pane.provider, pane.agent, agents.length, config]);
-  const modelLabel = pane.model ? (models.find((m) => m.id === pane.model)?.label ?? pane.model) : isCliProvider(pane.provider) ? "default model" : "pick a model";
 
-  // D2: when a pane has no model yet, preselect the provider's default (the
-  // saved default for the default provider, else the first listed model once
-  // the list loads). This fires on first mount and again when the model list
-  // arrives, so the selection survives list load and provider switches.
+  // D2 / model picker D11: when a pane has no model yet, preselect the model
+  // last picked on this provider, else the saved default for the default
+  // provider, else the provider's own default row, else its first model. This
+  // fires on first mount and again when the list arrives, so the box is never blank.
   useEffect(() => {
     if (!pane.provider || pane.model) return;
     const picked = pickModelForProvider(
@@ -271,9 +279,56 @@ export function Composer({ pane }: { pane: Pane }) {
       config?.defaultProvider,
       config?.defaultModel,
       modelsByProvider[pane.provider],
+      lastUsed,
     );
     if (picked) patchPane(pane.id, { model: picked });
-  }, [pane.provider, pane.model, pane.id, config?.defaultProvider, config?.defaultModel, modelsByProvider, patchPane]);
+  }, [pane.provider, pane.model, pane.id, config?.defaultProvider, config?.defaultModel, modelsByProvider, lastUsed, patchPane]);
+
+  // One menu at a time. A press on the open menu's own chip closes it: the
+  // browser's light dismiss already closed the panel when that press ended,
+  // so the click that follows must not open it again. Whether the press
+  // began on the chip of an open menu is noted on pointerdown.
+  function noteChipPress(which: ComposerMenu) {
+    chipPressedOpen.current = menu === which ? which : null;
+  }
+  function toggleMenu(which: ComposerMenu) {
+    const pressedOpen = chipPressedOpen.current === which;
+    chipPressedOpen.current = null;
+    if (menu === which || pressedOpen) {
+      setMenu(null);
+      return;
+    }
+    if (which === "model") setModelQuery("");
+    setMenu(which);
+  }
+  function closeMenu(which: ComposerMenu, reason: PopoverCloseReason | "pick") {
+    setMenu((cur) => (cur === which ? null : cur));
+    if (reason === "dismiss") return;
+    // A key or a pick puts the cursor back in the box; an outside click goes
+    // where it was aimed. Not on a touch screen (it would open the keyboard)
+    // and not under a dialog (Manage providers opens Settings).
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (el && composerMayTakeFocus(el)) el.focus();
+    });
+  }
+  function pickModel(provider: string, model: string) {
+    const { agentSwitched, agentBlocked } = selectModel(pane.id, provider, model);
+    closeMenu("model", "pick");
+    const label = providerDisplayName(provider, config?.providers[provider]);
+    if (agentSwitched) setNote({ ok: true, agent: true, text: `Agent changed to ${agentSwitched}: ${label} runs its own tools.` });
+    else if (agentBlocked) setNote({ ok: false, agent: true, text: `${agentBlocked} cannot run on ${label}, which runs its own tools. Add the cli agent from the agent menu.` });
+    else setNote((n) => (n?.agent ? null : n));
+  }
+  function choosePickedAgent(name: string) {
+    pickAgent(pane.id, name);
+    closeMenu("agent", "pick");
+    setNote((n) => (n?.agent ? null : n));
+  }
+  function openModelSearch(query: string) {
+    setModelQuery(query);
+    setMenu("model");
+  }
 
   async function runSlash(raw: string): Promise<boolean> {
     const [cmd, ...rest] = raw.slice(1).split(/\s+/);
@@ -296,12 +351,39 @@ export function Composer({ pane }: { pane: Pane }) {
     }
     // A command that ran leaves an empty box, so it is never kept as a draft.
     switch (cmd) {
-      case "model":
-        if (arg) patchPane(pane.id, { model: arg, draft: "" });
+      case "model": {
+        // D16: the picker's own search. One match is picked, several open the
+        // picker on them, none says so; no words opens the picker.
+        patchPane(pane.id, { draft: "" });
+        if (!arg) {
+          openModelSearch("");
+          return true;
+        }
+        const state = useStore.getState();
+        const lists = state.providers.map((p) => ({ provider: p, label: providerDisplayName(p, config?.providers[p]), models: state.modelLists[p]?.models ?? [] }));
+        const found = resolveModelQuery(lists, pane.provider, arg);
+        if (found.kind === "pick") pickModel(found.provider, found.model);
+        else if (found.kind === "several") openModelSearch(arg);
+        else setNote({ ok: false, text: `No model matches "${arg}". To use a model id no list carries, type it in the model picker (Ctrl+/).` });
         return true;
-      case "agent":
-        if (arg) patchPane(pane.id, { agent: arg, draft: "" });
+      }
+      case "agent": {
+        patchPane(pane.id, { draft: "" });
+        if (!arg) {
+          setMenu("agent");
+          return true;
+        }
+        const spec = agents.find((a) => a.name.toLowerCase() === arg.toLowerCase());
+        if (!spec) {
+          setNote({ ok: false, text: `No agent is called "${arg}".` });
+          return true;
+        }
+        const pc = pane.provider ? config?.providers[pane.provider] : undefined;
+        const fit = agentFit(spec, pc, pane.provider ? providerDisplayName(pane.provider, pc) : "This provider");
+        if (!fit.ok && !spec.provider) setNote({ ok: false, text: `${spec.name} cannot run here: ${fit.reason}` });
+        else pickAgent(pane.id, spec.name);
         return true;
+      }
       case "yolo": {
         const mins = Number(arg) || config?.yolo.defaultDuration || 30;
         await activateYolo(mins * 60);
@@ -398,19 +480,27 @@ export function Composer({ pane }: { pane: Pane }) {
       void optimizeDraft(pane.id);
       return;
     }
+    // D6: Ctrl+/ (Cmd+/) opens the model picker from the box.
+    if (e.key === "/" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      toggleMenu("model");
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void onSend();
     }
   }
 
+  // Any mode but YOLO ends a running YOLO grant (it is one app-wide timer).
   function chooseApproval(mode: ApprovalMode) {
-    if (mode === "yolo") {
-      setYoloConfirm(true);
-      return;
-    }
     if (yoloActive) void stopYolo();
     patchPane(pane.id, { approvalMode: mode });
+    closeMenu("approval", "pick");
+  }
+  function startYolo(minutes: number) {
+    void activateYolo(minutes * 60);
+    closeMenu("approval", "pick");
   }
 
   // Wave 2 review (MAJOR 1): a Morning brief run is a locked record. The
@@ -427,138 +517,6 @@ export function Composer({ pane }: { pane: Pane }) {
 
   return (
     <div className={compact ? "vs-composer vs-composer-compact" : "vs-composer"}>
-      {compact && (
-        <button
-          type="button"
-          className="vs-composer-summary"
-          data-testid="composer-summary"
-          aria-expanded={pickersOpen}
-          title="Change agent, provider, model or approval"
-          onClick={() => setPickersOpen((o) => !o)}
-        >
-          <span className="mono">{pane.agent ?? "agent"}</span>
-          <span aria-hidden="true">·</span>
-          <span>{pane.provider ?? "provider"}</span>
-          <span aria-hidden="true">·</span>
-          <span className="vs-composer-summary-model">{modelLabel}</span>
-          <span aria-hidden="true">·</span>
-          <span data-mode={pane.approvalMode}>{pane.approvalMode}</span>
-          <span aria-hidden="true">{pickersOpen ? "▴" : "▾"}</span>
-        </button>
-      )}
-      {/* ui-themes: Agent / Provider / Model as labelled fields in one tidy
-          row (wraps on narrow panes), then the approval-mode group. Each
-          <label> wraps its select; the aria-labels stay for existing tests. */}
-      <div className="vs-composer-toolbar" hidden={compact && !pickersOpen}>
-        <label className="vs-field">
-          <span className="vs-field-label">Agent</span>
-          <select
-            className="vs-select"
-            aria-label="Agent"
-            data-testid="agent-picker"
-            value={pane.agent ?? ""}
-            onChange={(e) => patchPane(pane.id, { agent: e.target.value })}
-          >
-            {agents.map((a) => (
-              <option key={a.name} value={a.name}>{a.name}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className="vs-field">
-          <span className="vs-field-label">Provider</span>
-          <select
-            className="vs-select"
-            aria-label="Provider"
-            data-testid="provider-picker"
-            value={pane.provider ?? ""}
-            onChange={(e) => {
-              const provider = e.target.value;
-              // D2: preselect this provider's default (the saved default when it
-              // is the default provider) else its first model once loaded, rather
-              // than clearing to "Pick a model…".
-              const nextModel = pickModelForProvider(
-                provider,
-                config?.defaultProvider,
-                config?.defaultModel,
-                modelsByProvider[provider],
-              );
-              const agent = agentFor(provider, pane.agent);
-              patchPane(pane.id, { provider, model: nextModel, ...(agent !== pane.agent ? { agent } : {}) });
-              void loadModels(provider);
-            }}
-          >
-            {providers.map((p) => (
-              <option key={p} value={p}>{cliProviderLabel(p, config?.providers[p], config?.cliTools)}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className="vs-field vs-field-grow">
-          <span className="vs-field-label">Model</span>
-          <select
-            className="vs-select"
-            aria-label="Model"
-            data-testid="model-picker"
-            value={pane.model ?? ""}
-            onChange={(e) => patchPane(pane.id, { model: e.target.value || undefined })}
-          >
-            <option value="">Pick a model…</option>
-            {/* D2: show the current selection even if the list hasn't loaded it
-                yet (or doesn't carry the id), so the default never blanks. */}
-            {pane.model && !modelInList && <option value={pane.model}>{pane.model}</option>}
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>{m.label ?? m.id}</option>
-            ))}
-          </select>
-        </label>
-
-        <div className="vs-field">
-          <span className="vs-field-label" aria-hidden="true">Approval</span>
-          {/* data-mode lets styles.css paint "yolo" in the warning colour at
-              all times (and fill it when active), so it never looks routine. */}
-          <div className="vs-seg vs-mode-seg" role="group" aria-label="Approval mode" data-testid="approval-mode">
-            {APPROVAL_MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={pane.approvalMode === m}
-                data-testid={`approval-${m}`}
-                data-mode={m}
-                title={m === "yolo" ? "Auto-approve every tool for a limited time (denylist still blocks)" : undefined}
-                onClick={() => chooseApproval(m)}
-              >
-                {m === "yolo" ? "⚡ yolo" : m}
-              </button>
-            ))}
-          </div>
-        </div>
-        <BudgetChip streaming={streaming} />
-      </div>
-
-      {yoloConfirm && (
-        <div className="vs-card vs-yolo-confirm" data-testid="yolo-confirm">
-          <div style={{ marginBottom: 6 }}>Auto-approve ALL tools for how long? (denylist still blocks)</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {durations.map((d) => (
-              <button
-                key={d}
-                type="button"
-                className="vs-btn"
-                data-testid={`yolo-${d}`}
-                onClick={() => {
-                  void activateYolo(d * 60);
-                  setYoloConfirm(false);
-                }}
-              >
-                {d} min
-              </button>
-            ))}
-            <button type="button" className="vs-btn-ghost vs-btn" onClick={() => setYoloConfirm(false)}>Cancel</button>
-          </div>
-        </div>
-      )}
-
       {chips.length > 0 && (
         <div className="vs-preset-chips" role="group" aria-label="Preset prompts" data-testid="preset-chips">
           {chips.map((p) => (
@@ -583,16 +541,21 @@ export function Composer({ pane }: { pane: Pane }) {
         </div>
       )}
 
-      {note && (
-        <div
-          data-testid="composer-slash-note"
-          data-busy={note.busy ? "true" : undefined}
-          role="status"
-          style={{ fontSize: 12, margin: "2px 0 4px", color: note.busy ? "var(--warn)" : note.ok ? "var(--text-dim)" : "var(--danger)" }}
-        >
-          {note.text}
-        </div>
-      )}
+      {/* One line above the box: a note on the last action, and the budget (D1). */}
+      <div className="vs-composer-above">
+        {note && (
+          <div
+            className="vs-composer-note"
+            data-testid="composer-slash-note"
+            data-busy={note.busy ? "true" : undefined}
+            data-ok={note.ok ? "true" : undefined}
+            role="status"
+          >
+            {note.text}
+          </div>
+        )}
+        <BudgetChip streaming={streaming} />
+      </div>
 
       {images.length > 0 && (
         <div className="vs-composer-images" data-testid="composer-images">
@@ -607,7 +570,10 @@ export function Composer({ pane }: { pane: Pane }) {
         </div>
       )}
 
-      <div className="vs-composer-row">
+      {/* D1: the message and its controls are one box: the text on top, then
+          the Agent, Model and Approval chips on the left and the actions on
+          the right. */}
+      <div className="vs-composer-box" data-testid="composer-box">
         <textarea
           ref={inputRef}
           onPaste={(e) => {
@@ -636,81 +602,117 @@ export function Composer({ pane }: { pane: Pane }) {
           onChange={(e) => patchPane(pane.id, { draft: e.target.value })}
           onKeyDown={onKeyDown}
         />
-        <div className="vs-composer-actions">
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            hidden
-            onChange={(e) => {
-              void addImages(Array.from(e.target.files ?? []));
-              e.target.value = "";
-            }}
-          />
-          <button
-            type="button"
-            className="vs-btn-ghost vs-btn"
-            data-testid="attach-image-button"
-            aria-label="Attach image"
-            title="Attach image (or paste or drop one into the message box)"
-            onClick={() => fileInput.current?.click()}
-          >
-            <Paperclip size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="vs-btn-ghost vs-btn"
-            data-testid="optimize-button"
-            aria-label="Optimise prompt"
-            title="Optimise prompt (Ctrl+Shift+Enter)"
-            onClick={() => void optimizeDraft(pane.id)}
-          >
-            ✦
-          </button>
-          <button
-            type="button"
-            className="vs-btn-ghost vs-btn"
-            data-testid="retry-button"
-            aria-label="Retry last"
-            title={streaming ? "A reply is still running" : canRetry ? "Retry last message" : "Nothing to retry yet"}
-            disabled={streaming || !canRetry}
-            onClick={() => void retryLast(pane.id)}
-          >
-            ↻
-          </button>
-          {/* A mouse press on Send or Stop leaves focus in the message box (no
-              blur, no keyboard closing on a phone); a keyboard press puts it
-              back there, since Send turns into Stop under the user's focus. */}
-          {streaming ? (
+        <div className="vs-composer-footer">
+          <div className="vs-composer-chips" data-testid="composer-chips">
+            <AgentPicker
+              pane={pane}
+              compact={compact}
+              open={menu === "agent"}
+              onPressStart={() => noteChipPress("agent")}
+              onToggle={() => toggleMenu("agent")}
+              onClose={(reason) => closeMenu("agent", reason)}
+              onPick={choosePickedAgent}
+              anchorRef={agentChip}
+            />
+            <ModelPicker
+              pane={pane}
+              compact={compact}
+              open={menu === "model"}
+              onPressStart={() => noteChipPress("model")}
+              onToggle={() => toggleMenu("model")}
+              onClose={(reason) => closeMenu("model", reason)}
+              onPick={pickModel}
+              initialQuery={modelQuery}
+              anchorRef={modelChip}
+            />
+            <ApprovalPicker
+              pane={pane}
+              compact={compact}
+              open={menu === "approval"}
+              onPressStart={() => noteChipPress("approval")}
+              onToggle={() => toggleMenu("approval")}
+              onClose={(reason) => closeMenu("approval", reason)}
+              onChoose={chooseApproval}
+              onYolo={startYolo}
+              anchorRef={approvalChip}
+            />
+          </div>
+          <div className="vs-composer-actions">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              multiple
+              hidden
+              onChange={(e) => {
+                void addImages(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
             <button
               type="button"
-              className="vs-btn-danger vs-btn"
-              data-testid="stop-button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                if (e.detail === 0) inputRef.current?.focus();
-                stop(pane.id);
-              }}
+              className="vs-btn-ghost vs-btn vs-icon-action"
+              data-testid="attach-image-button"
+              aria-label="Attach image"
+              title="Attach image (or paste or drop one into the message box)"
+              onClick={() => fileInput.current?.click()}
             >
-              Stop
+              <Paperclip size={16} aria-hidden="true" />
             </button>
-          ) : (
             <button
               type="button"
-              className="vs-btn"
-              data-testid="send-button"
-              disabled={!pane.draft.trim() && images.length === 0}
-              title={pane.draft.trim() || images.length > 0 ? "Send (Enter)" : "Type a message to send"}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                if (e.detail === 0) inputRef.current?.focus();
-                void onSend();
-              }}
+              className="vs-btn-ghost vs-btn vs-icon-action"
+              data-testid="optimize-button"
+              aria-label="Optimise prompt"
+              title="Optimise prompt (Ctrl+Shift+Enter)"
+              onClick={() => void optimizeDraft(pane.id)}
             >
-              Send
+              ✦
             </button>
-          )}
+            <button
+              type="button"
+              className="vs-btn-ghost vs-btn vs-icon-action"
+              data-testid="retry-button"
+              aria-label="Retry last"
+              title={streaming ? "A reply is still running" : canRetry ? "Retry last message" : "Nothing to retry yet"}
+              disabled={streaming || !canRetry}
+              onClick={() => void retryLast(pane.id)}
+            >
+              ↻
+            </button>
+            {/* A mouse press on Send or Stop leaves focus in the message box (no
+                blur, no keyboard closing on a phone); a keyboard press puts it
+                back there, since Send turns into Stop under the user's focus. */}
+            {streaming ? (
+              <button
+                type="button"
+                className="vs-btn-danger vs-btn"
+                data-testid="stop-button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  if (e.detail === 0) inputRef.current?.focus();
+                  stop(pane.id);
+                }}
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="vs-btn"
+                data-testid="send-button"
+                disabled={!pane.draft.trim() && images.length === 0}
+                title={pane.draft.trim() || images.length > 0 ? "Send (Enter)" : "Type a message to send"}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  if (e.detail === 0) inputRef.current?.focus();
+                  void onSend();
+                }}
+              >
+                Send
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

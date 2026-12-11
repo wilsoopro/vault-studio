@@ -1006,82 +1006,868 @@ kbd {
 }
 
 /* ---- composer ---- */
+/* Model picker design (2026-12-11): the message and its controls are one
+   box (.vs-composer-box): the text on top, the Agent / Model / Approval chips
+   and the actions in its footer. A note and the budget sit on one line above. */
 .vs-composer {
   border-top: 1px solid var(--border);
   padding: 10px;
   background: var(--bg-elevated);
 }
-.vs-composer-toolbar {
+.vs-composer-above {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: flex-end;
-  margin-bottom: 8px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
-.vs-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.vs-composer-above:empty {
+  display: none;
+}
+.vs-composer-above > :last-child:not(.vs-composer-note) {
+  margin-left: auto;
+}
+/* The budget keeps one line; a long note wraps beside it instead. */
+.vs-composer-above .vs-budget-prompt,
+.vs-composer-above .vs-budget-chip {
+  flex: none;
+  white-space: nowrap;
+}
+.vs-composer-note {
+  flex: 1 1 auto;
   min-width: 0;
+  font-size: 12px;
+  color: var(--danger);
 }
-.vs-field-grow {
-  flex: 1 1 10rem;
-}
-.vs-field-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+.vs-composer-note[data-ok="true"] {
   color: var(--text-dim);
 }
-.vs-composer-toolbar .vs-select {
-  width: auto;
-  max-width: 100%;
-  padding: 5px 8px;
-}
-.vs-field-grow .vs-select {
-  width: 100%;
-}
-.vs-mode-seg button {
-  padding: 5px 9px;
-}
-/* yolo: always in the warning colour; filled when active, so the dangerous
-   mode never looks like the routine ones. */
-.vs-mode-seg button[data-mode="yolo"] {
+.vs-composer-note[data-busy="true"] {
   color: var(--warn);
-  font-weight: 600;
 }
-.vs-mode-seg button[data-mode="yolo"][aria-pressed="true"] {
-  background: var(--warn);
-  color: var(--warn-contrast);
-}
-.vs-yolo-confirm {
-  padding: 10px;
-  margin-bottom: 8px;
-  border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 8%, var(--bg-elevated));
-}
-.vs-composer-row {
+.vs-composer-box {
   display: flex;
-  gap: 8px;
-  align-items: flex-end;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-inset);
+}
+.vs-composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 /* Chat window UX: the box grows with its text (Composer.tsx fitTextarea) up
    to max-height, then scrolls inside; no drag handle. The dvh cap keeps room
    for the chat above when a phone keyboard is open. */
-.vs-composer-row .vs-textarea {
-  flex: 1;
+.vs-composer-box .vs-textarea {
   min-width: 0;
   resize: none;
   overflow-y: hidden;
   max-height: 13rem;
   max-height: min(13rem, 40dvh);
+  border: none;
+  border-radius: 12px 12px 0 0;
+  background: transparent;
+  padding: 10px 12px 4px;
+}
+.vs-composer-box .vs-textarea:focus {
+  outline: none;
+}
+.vs-composer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+}
+.vs-composer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .vs-composer-actions {
   display: flex;
   gap: 6px;
-  align-items: flex-end;
+  align-items: center;
+  margin-left: auto;
 }
+.vs-icon-action {
+  padding: 5px 9px;
+}
+
+/* The chips: one button each, opening its menu. */
+.vs-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vs-chip-btn:hover {
+  border-color: var(--text-faint);
+}
+.vs-chip-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+}
+.vs-chip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.vs-chip-caret {
+  flex: none;
+  color: var(--text-dim);
+}
+.vs-chip-provider {
+  color: var(--text-dim);
+}
+.vs-chip-sep {
+  color: var(--text-faint);
+}
+.vs-chip-model {
+  min-width: 0;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vs-chip-note {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.vs-chip-note[data-tone="signed-out"],
+.vs-chip-note[data-tone="error"] {
+  color: var(--danger);
+}
+.vs-chip-note[data-tone="fallback"] {
+  color: var(--warn);
+}
+/* A pick the provider does not offer now: kept, and shown amber (never swapped). */
+.vs-model-chip[data-state="missing"] {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg-elevated));
+}
+.vs-model-chip[data-state="signed-out"] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg-elevated));
+}
+/* YOLO never looks routine: the chip reads in the warning colour while it runs. */
+.vs-approval-chip[data-mode="yolo"]:not([data-cli]) {
+  border-color: var(--warn);
+  color: var(--warn);
+  font-weight: 600;
+}
+.vs-approval-chip[data-cli] {
+  color: var(--text-dim);
+}
+/* An agent that cannot run on the chat's provider: amber until it is changed. */
+.vs-agent-chip[data-state="blocked"] {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg-elevated));
+}
+/* Provider marks: six fixed tints (lib/model-picker.ts providerHue), white text on each. */
+.vs-provider-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.vs-provider-mark[data-hue="1"] {
+  background: #1d4ed8;
+}
+.vs-provider-mark[data-hue="2"] {
+  background: #7c3aed;
+}
+.vs-provider-mark[data-hue="3"] {
+  background: #b45309;
+}
+.vs-provider-mark[data-hue="4"] {
+  background: #be123c;
+}
+.vs-provider-mark[data-hue="5"] {
+  background: #4d7c0f;
+}
+/* Kiro's credit rate against Auto: the border says cheaper, about the same, or dearer. */
+.vs-credit {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--text-dim);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.vs-credit[data-tier="budget"] {
+  border-color: var(--ok);
+}
+.vs-credit[data-tier="premium"] {
+  border-color: var(--warn);
+}
+.vs-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-spinner {
+    animation: vs-spin 800ms linear infinite;
+  }
+}
+@keyframes vs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The menus' shell (Popover.tsx): top layer on desktop, a bottom sheet on phones. */
+.vs-popover {
+  position: fixed;
+  inset: auto;
+  z-index: 70; /* only used where the popover attribute is missing; the top layer needs none */
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+}
+.vs-popover:focus {
+  outline: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-popover {
+    animation: vs-popover-in var(--vs-dur-fast) var(--vs-ease-out);
+  }
+}
+@keyframes vs-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vs-shift));
+  }
+}
+.vs-popover[data-sheet="true"] {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 72dvh;
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.vs-popover[data-sheet="true"]::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.vs-popover-sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 16px 16px 6px;
+  font-size: 15px;
+}
+.vs-popover-grip {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.vs-popover-done {
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Model picker (ModelPicker.tsx, mock 1). */
+.vs-model-panel,
+.vs-agent-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vs-model-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  margin: 10px 10px 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--text-dim);
+}
+.vs-model-search:focus-within {
+  border-color: var(--accent);
+}
+.vs-model-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.vs-model-search kbd {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+}
+.vs-model-body {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.vs-model-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+.vs-model-rail-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.vs-model-rail-item:hover {
+  background: var(--bg-inset);
+}
+.vs-model-rail-item[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.vs-model-rail-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.vs-model-rail-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-model-rail-count {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.vs-model-rail-sub {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-model-rail-provider[data-tone="error"] .vs-model-rail-sub {
+  color: var(--danger);
+}
+.vs-model-rail-provider[data-tone="warn"] .vs-model-rail-sub {
+  color: var(--warn);
+}
+.vs-model-rail-label {
+  margin: 10px 8px 2px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vs-model-dot {
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.vs-model-dot[data-tone="ok"] {
+  background: var(--ok);
+}
+.vs-model-dot[data-tone="warn"] {
+  background: var(--warn);
+}
+.vs-model-dot[data-tone="error"] {
+  background: var(--danger);
+}
+.vs-model-dot[data-tone="loading"] {
+  background: var(--accent);
+}
+.vs-model-star-on {
+  color: var(--warn);
+}
+.vs-model-rail-link {
+  padding: 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vs-model-rail .vs-model-rail-link {
+  margin-top: auto;
+}
+.vs-model-list {
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+.vs-model-list-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 4px;
+  background: var(--bg-elevated);
+}
+.vs-model-list-title {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vs-model-list-age {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.vs-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.vs-icon-btn:hover {
+  background: var(--bg-inset);
+}
+.vs-icon-btn:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+.vs-model-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+.vs-model-notice[data-tone="error"] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+.vs-model-notice strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.vs-model-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.vs-model-section + .vs-model-section {
+  margin-top: 4px;
+}
+.vs-model-section-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px 4px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vs-model-section-head span + span {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.vs-model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.vs-model-row[data-active="true"] {
+  background: var(--bg-inset);
+}
+.vs-model-row[data-current="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.vs-model-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.vs-model-row-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-model-row-sub {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vs-model-row-tags {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.vs-model-check {
+  color: var(--accent);
+}
+.vs-model-tag {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--text-dim);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+.vs-model-tag[data-tone="warn"] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.vs-model-ctx {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.vs-model-star {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.vs-model-star:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+.vs-model-star[aria-pressed="true"] {
+  color: var(--warn);
+}
+.vs-model-more {
+  display: block;
+  margin: 2px 0 4px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.vs-model-empty {
+  padding: 18px 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: center;
+}
+.vs-model-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.vs-model-footer .vs-model-rail-link {
+  padding: 4px 0;
+}
+.vs-model-footer-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-dim);
+}
+.vs-model-footer-note {
+  color: var(--text-dim);
+}
+.vs-model-keys {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+/* Phones: the rail becomes a row of tabs above the rows, and rows get room for a thumb. */
+.vs-popover[data-sheet="true"] .vs-model-body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.vs-popover[data-sheet="true"] .vs-model-rail {
+  flex-direction: row;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-right: none;
+  border-bottom: 1px solid var(--border);
+}
+.vs-popover[data-sheet="true"] .vs-model-rail-item {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+.vs-popover[data-sheet="true"] .vs-model-rail-sub,
+.vs-popover[data-sheet="true"] .vs-model-rail-label,
+.vs-popover[data-sheet="true"] .vs-model-rail-count,
+.vs-popover[data-sheet="true"] .vs-model-keys,
+.vs-popover[data-sheet="true"] .vs-model-search kbd {
+  display: none;
+}
+.vs-popover[data-sheet="true"] .vs-model-rail .vs-model-rail-link {
+  flex: none;
+  margin-top: 0;
+  white-space: nowrap;
+}
+.vs-popover[data-sheet="true"] .vs-model-row {
+  padding: 10px 8px;
+}
+
+/* Agent menu (AgentPicker.tsx). */
+.vs-agent-list {
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+.vs-agent-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.vs-agent-row[data-active="true"] {
+  background: var(--bg-inset);
+}
+.vs-agent-row[data-current="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.vs-agent-row[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.vs-agent-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-agent-row-name {
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 14px;
+}
+.vs-agent-row-tools {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+.vs-agent-row-desc {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.vs-agent-blocked-note {
+  padding: 0 6px 4px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+.vs-chip-agent {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+/* Approval menu (ApprovalPicker.tsx). */
+.vs-approval-panel {
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+}
+.vs-approval-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vs-approval-head span + span {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.vs-approval-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+div.vs-approval-item {
+  cursor: default;
+}
+.vs-approval-item:hover,
+.vs-approval-item:focus-visible {
+  background: var(--bg-inset);
+  outline: none;
+}
+.vs-approval-item[aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.vs-approval-icon {
+  flex: none;
+  padding-top: 2px;
+  color: var(--text-dim);
+}
+.vs-approval-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vs-approval-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.vs-approval-desc {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* YOLO never looks routine: its row reads in the warning colour (themes.spec checks it). */
+.vs-approval-item[data-mode="yolo"],
+.vs-approval-item[data-mode="yolo"] .vs-approval-icon {
+  color: var(--warn);
+}
+.vs-approval-durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.vs-yolo-duration {
+  padding: 3px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 13px;
+  background: none;
+  color: var(--warn);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.vs-yolo-duration:hover,
+.vs-yolo-duration:focus-visible {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  outline: none;
+}
+.vs-approval-cli-note {
+  margin: 6px 4px 2px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 /* Pictures waiting to go with the next message (pasted, dropped or attached). */
 .vs-composer-images {
   display: flex;
@@ -1121,56 +1907,24 @@ kbd {
   color: var(--text-dim);
 }
 
-/* Split panes (2 or 4): one summary line instead of the full picker row,
-   a one-line message box and small icon buttons, so the chat keeps the room. */
+/* Split panes (2 or 4): the same chips, shorter (agent and approval as icons),
+   and a one-line message box, so the chat keeps the room. */
 .vs-composer-compact {
   padding: 6px 8px;
 }
-.vs-composer-summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 6px;
-  padding: 2px 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-dim);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.vs-composer-summary:hover,
-.vs-composer-summary[aria-expanded="true"] {
-  border-color: var(--border);
-  color: var(--text);
-}
-.vs-composer-summary-model {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.vs-composer-summary [data-mode="yolo"] {
-  color: var(--warn);
-  font-weight: 600;
-}
-.vs-composer-compact .vs-composer-toolbar {
-  gap: 6px;
-  margin-bottom: 6px;
-}
-.vs-composer-compact .vs-composer-toolbar .vs-field-label {
-  display: none;
-}
-.vs-composer-compact .vs-composer-row .vs-textarea {
+.vs-composer-compact .vs-composer-box .vs-textarea {
   min-height: 34px;
-  padding: 6px 8px;
+  padding: 6px 10px 2px;
   max-height: 8rem;
   max-height: min(8rem, 30dvh);
+}
+.vs-composer-compact .vs-chip-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+.vs-composer-compact .vs-chip-model {
+  max-width: 16ch;
 }
 .vs-composer-compact .vs-composer-actions .vs-btn {
   padding: 5px 8px;
@@ -1441,36 +2195,21 @@ kbd {
   .vs-composer {
     padding: 6px;
   }
-  /* Compact composer: the three pickers share one row with their visible
-     labels hidden (each select keeps its aria-label), the approval group is
-     a full-width row, and the textarea sits beside the action buttons. */
-  .vs-composer-toolbar {
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-  .vs-composer-toolbar .vs-field-label {
+  /* Phones: the chips keep the model's name and drop the provider's and
+     the approval label (its icon and tooltip stay), so the footer fits one
+     or two rows. */
+  .vs-chip-provider,
+  .vs-chip-sep,
+  .vs-chip-approval {
     display: none;
   }
-  .vs-composer-toolbar .vs-field {
-    flex: 1 1 28%;
+  .vs-chip-model {
+    max-width: 14ch;
   }
-  .vs-composer-toolbar .vs-field:has(.vs-mode-seg) {
-    flex: 1 1 100%;
-  }
-  .vs-composer-toolbar .vs-select {
-    width: 100%;
-    padding: 4px 6px;
-  }
-  .vs-mode-seg {
-    width: 100%;
-  }
-  .vs-mode-seg button {
-    flex: 1;
-    padding: 5px 2px;
-    white-space: nowrap;
-  }
-  .vs-composer-row .vs-textarea {
-    padding: 6px 8px;
+  /* The Jarvis orb floats at the right, just above the composer: the budget
+     line moves left so its dismiss button stays clear of it. */
+  .vs-composer-above > :last-child:not(.vs-composer-note) {
+    margin-left: 0;
   }
   .vs-composer-actions {
     gap: 4px;

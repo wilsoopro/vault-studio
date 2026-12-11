@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect, appUrl } from "./fixtures";
 import { makeRepo, registerProject } from "./builds-helpers";
+import { pickAgent, pickApproval } from "./pickers";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ccExtra = path.join(here, "fixtures", "plugins", "cc-extra", "plugin.mjs");
@@ -92,8 +93,8 @@ test.describe("wave 4: Command Centre, Command Deck, Pipeline", () => {
     // write_file in its tool allowlist (enforced at dispatch, server/sse.ts),
     // so pick the "coder" agent, which can write; trust mode auto-approves it.
     const target = path.join(fs.realpathSync(server.root), "out", "report.md");
-    await page.getByTestId("agent-picker").first().selectOption("coder");
-    await page.getByTestId("approval-trust").click();
+    await pickAgent(page, "coder");
+    await pickApproval(page, "trust");
     await page.getByTestId("composer-input").fill(`First question about the report\nCALL:write_file:${JSON.stringify({ path: target, content: "# Report\n" })}`);
     await page.getByTestId("send-button").click();
     await expect(page.getByTestId("assistant-message").last()).toContainText("returned");

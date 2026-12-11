@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { test, expect, appUrl, openView, openSettings } from "./fixtures";
+import { pickAgent, pickApproval } from "./pickers";
 
 type Server = { baseURL: string; token: string; root: string };
 const h = (s: Server) => ({ "x-vault-token": s.token });
@@ -100,8 +101,8 @@ test.describe("vs-anim micro-animations", () => {
     await expect(page.getByTestId("sidebar")).toBeVisible();
     // write_file lives on a write-capable agent; the default "general" is
     // read-only, so a write there is denied and records no artifact.
-    await page.getByTestId("agent-picker").selectOption("coder");
-    await page.getByTestId("approval-trust").click();
+    await pickAgent(page, "coder");
+    await pickApproval(page, "trust");
     await writeViaChat(page, server, "motion-a.md");
     await writeViaChat(page, server, "motion-b.md");
 

@@ -66,7 +66,8 @@ async function runFix(kind: FixAction, paneId: string): Promise<void> {
       s.setView("command-centre");
       return;
     case "pick-model":
-      document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="composer-summary"], [data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.focus();
+      // Opens the pane's model picker (the chip's own click).
+      document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.click();
       return;
     case "retry":
       // retryLast sends a message the server never took (kept on its error

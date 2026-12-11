@@ -37,7 +37,7 @@ import { binaryPathProblem, configDirProblem, createCli, isLoopback, openSignInW
 import { CLI_ADAPTERS } from "./providers/cli/adapters.js";
 import { createBacklog } from "./backlog/api.js";
 import { createSpecs } from "./specs/api.js";
-import type { Provider } from "./providers/base.js";
+import { listModelsWithStatus, type Provider } from "./providers/base.js";
 import { createDefaultRegistry } from "./tools/builtins/index.js";
 import { Sandbox } from "./tools/sandbox.js";
 import { createFsDeny } from "./fs-deny.js";
@@ -2051,14 +2051,20 @@ export function createApp(opts: CreateAppOptions): AppContext {
     res.json({ providers: Object.keys(config.providers), defaultProvider: config.defaultProvider });
   });
 
+  // The composer's model picker reads `status` and `detail` (shared/types.ts
+  // ModelListResponse): a listing that fails or a signed-out CLI is an
+  // expected answer (200), so the picker can say why and offer Retry. Only a
+  // provider that cannot be built from its config answers 400.
   api.get("/models", async (req: Request, res: Response) => {
     const name = resolveProviderName(config, typeof req.query["provider"] === "string" ? (req.query["provider"] as string) : undefined);
+    let provider: Provider;
     try {
-      const provider = makeProvider(name);
-      res.json({ models: await provider.listModels() });
+      provider = makeProvider(name);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
+      return;
     }
+    res.json(await listModelsWithStatus(provider));
   });
 
   // Sessions CRUD.

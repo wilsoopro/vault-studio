@@ -14,7 +14,7 @@
  * `external: true` and emits the CLI's own `tool_result` for them; the
  * orchestrator only displays them and never executes them.
  */
-import type { Model, ProviderMessage, SseEvent } from "../../shared/types.js";
+import type { Model, ModelListResponse, ProviderMessage, SseEvent } from "../../shared/types.js";
 
 /** A tool advertised to the model: name + description + JSON Schema for args. */
 export interface ToolSpec {
@@ -45,8 +45,31 @@ export interface Provider {
   readonly name: string;
   /** Models this provider can serve (may hit the network for real providers). */
   listModels(): Promise<Model[]>;
+  /**
+   * The same list plus how it was read, for the composer's model picker
+   * (GET /api/models). Optional: a provider without it is "live" when
+   * listModels() resolves and "error" when it throws (see listModelsWithStatus).
+   */
+  listModelsDetailed?(): Promise<ModelListResponse>;
   /** Stream one model turn as SSE events. */
   stream(req: StreamRequest): AsyncIterable<SseEvent>;
+}
+
+/**
+ * GET /api/models for one provider: its list and how it was read. A listing
+ * that throws is an expected outcome (expired credentials, a server that is
+ * down), so it answers with status "error" and the provider's own message
+ * instead of failing the request.
+ */
+export async function listModelsWithStatus(provider: Provider, now: () => number = Date.now): Promise<ModelListResponse> {
+  try {
+    if (provider.listModelsDetailed) return await provider.listModelsDetailed();
+    const models = await provider.listModels();
+    return { models, status: "live", fetchedAt: now() };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { models: [], status: "error", detail: message || "The provider could not list its models." };
+  }
 }
 
 /**

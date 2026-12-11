@@ -20,6 +20,8 @@ import {
   BedrockClient,
   ListFoundationModelsCommand,
   ListInferenceProfilesCommand,
+  type FoundationModelSummary,
+  type InferenceProfileSummary,
   type ListFoundationModelsCommandOutput,
   type ListInferenceProfilesCommandOutput,
 } from "@aws-sdk/client-bedrock";
@@ -44,6 +46,77 @@ export interface BedrockControlLike {
 export interface BedrockDeps {
   runtime: BedrockRuntimeLike;
   control: BedrockControlLike;
+}
+
+/** Inference-profile pages read per listing (a bound, not an expected count). */
+const MAX_PROFILE_PAGES = 10;
+
+/** The foundation-model id at the end of a model ARN ("...:foundation-model/<id>"). */
+function foundationIdOf(arn: string | undefined): string | undefined {
+  const at = arn?.indexOf("foundation-model/") ?? -1;
+  return arn && at >= 0 ? arn.slice(at + "foundation-model/".length) : undefined;
+}
+
+/**
+ * Can chat use this foundation model? Chat streams text through
+ * ConverseStream, so a model must answer in text, stream, and still be active.
+ * A field Bedrock left out is not held against the model.
+ * (FoundationModelSummary: docs.aws.amazon.com/bedrock/latest/APIReference/API_FoundationModelSummary.html)
+ */
+function chatCapable(m: FoundationModelSummary): boolean {
+  if (m.outputModalities && !m.outputModalities.includes("TEXT")) return false;
+  if (m.responseStreamingSupported === false) return false;
+  return (m.modelLifecycle?.status ?? "ACTIVE") === "ACTIVE";
+}
+
+/**
+ * The composer's Bedrock list: only models chat can use, each offered once.
+ *  - An inference profile (the cross-region id) is offered unless every model
+ *    behind it that this region describes cannot chat.
+ *  - A foundation model is offered directly only when it takes on-demand
+ *    calls and no offered profile already routes to it; a model that needs a
+ *    profile is reached through that profile.
+ *  - `family` is the vendor ("Anthropic", "Meta"), for grouping in the picker.
+ * Profiles come first, as before: they are the ids most callers use.
+ */
+export function bedrockChatModels(profiles: readonly InferenceProfileSummary[], foundation: readonly FoundationModelSummary[]): Model[] {
+  const byId = new Map<string, FoundationModelSummary>();
+  // The id's first segment ("anthropic" in "anthropic.claude-...") names the vendor.
+  const vendorOfPrefix = new Map<string, string>();
+  for (const m of foundation) {
+    if (!m.modelId) continue;
+    byId.set(m.modelId, m);
+    const prefix = m.modelId.split(".")[0];
+    if (prefix && m.providerName && !vendorOfPrefix.has(prefix)) vendorOfPrefix.set(prefix, m.providerName);
+  }
+  const out: Model[] = [];
+  const seen = new Set<string>();
+  const covered = new Set<string>();
+  for (const p of profiles) {
+    const id = p.inferenceProfileId;
+    if (!id || seen.has(id) || (p.status && p.status !== "ACTIVE")) continue;
+    const behind = (p.models ?? []).map((x) => foundationIdOf(x.modelArn)).filter((x): x is string => Boolean(x));
+    const known = behind.map((x) => byId.get(x)).filter((x): x is FoundationModelSummary => Boolean(x));
+    if (known.length > 0 && !known.some(chatCapable)) continue;
+    for (const x of behind) covered.add(x);
+    const vendor = known[0]?.providerName ?? id.split(".").map((s) => vendorOfPrefix.get(s)).find(Boolean);
+    seen.add(id);
+    out.push({
+      id,
+      label: p.inferenceProfileName ?? id,
+      provider: "bedrock",
+      ...(p.description ? { description: p.description } : {}),
+      ...(vendor ? { family: vendor } : {}),
+    });
+  }
+  for (const m of foundation) {
+    const id = m.modelId;
+    if (!id || seen.has(id) || covered.has(id) || !chatCapable(m)) continue;
+    if (m.inferenceTypesSupported && !m.inferenceTypesSupported.includes("ON_DEMAND")) continue;
+    seen.add(id);
+    out.push({ id, label: m.modelName ?? id, provider: "bedrock", ...(m.providerName ? { family: m.providerName } : {}) });
+  }
+  return out;
 }
 
 /** Converse content blocks the adapter emits (text, toolUse, toolResult). */
@@ -379,29 +452,21 @@ export class BedrockProvider implements Provider {
   }
 
   private async listModelsOnce(deps: BedrockDeps): Promise<Model[]> {
-    const models: Model[] = [];
-    // Inference profiles first — these are the cross-region ids callers use.
-    const profiles = (await deps.control.send(
-      new ListInferenceProfilesCommand({}),
-    )) as ListInferenceProfilesCommandOutput;
-    for (const p of profiles.inferenceProfileSummaries ?? []) {
-      if (p.inferenceProfileId) {
-        models.push({
-          id: p.inferenceProfileId,
-          label: p.inferenceProfileName ?? p.inferenceProfileId,
-          provider: "bedrock",
-        });
-      }
+    // Every page of inference profiles (a region can hold more than one page).
+    const profiles: InferenceProfileSummary[] = [];
+    let nextToken: string | undefined;
+    for (let page = 0; page < MAX_PROFILE_PAGES; page++) {
+      const out = (await deps.control.send(
+        new ListInferenceProfilesCommand(nextToken ? { nextToken } : {}),
+      )) as ListInferenceProfilesCommandOutput;
+      profiles.push(...(out.inferenceProfileSummaries ?? []));
+      nextToken = out.nextToken;
+      if (!nextToken) break;
     }
     const foundation = (await deps.control.send(
       new ListFoundationModelsCommand({}),
     )) as ListFoundationModelsCommandOutput;
-    for (const m of foundation.modelSummaries ?? []) {
-      if (m.modelId) {
-        models.push({ id: m.modelId, label: m.modelName ?? m.modelId, provider: "bedrock" });
-      }
-    }
-    return models;
+    return bedrockChatModels(profiles, foundation.modelSummaries ?? []);
   }
 
   async *stream(req: StreamRequest): AsyncIterable<SseEvent> {

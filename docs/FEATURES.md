@@ -36,7 +36,14 @@ provider login or inference was verified in this audit.
   servers you configure. File tools are confined to your configured workspace
   roots.
 - **Approvals:** `ask`, `trust-reads`, `trust`, and timed `yolo` — with a
-  denylist that always blocks catastrophic commands even in YOLO.
+  denylist that always blocks catastrophic commands even in YOLO. The
+  composer's approval menu says what each mode does; on an agent CLI it says
+  the CLI only reads and uses its own permissions.
+- **Model picker:** one chip for provider and model under the message box:
+  search across providers, favourites and recent picks, models grouped by
+  family with Kiro's credit rates, and each provider's list state (ready,
+  signed out with the sign-in command, failed with Retry). A pick the provider
+  no longer offers is kept and shown, never swapped.
 
 - **Home:** a landing view with a greeting (your `displayName`, in your
   `timezone`), live ring stats (sessions today, builds to review, the next

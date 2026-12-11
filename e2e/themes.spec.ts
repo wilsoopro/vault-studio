@@ -80,7 +80,9 @@ test.describe("chat polish", () => {
     await expect(page.getByTestId("message-meta").first()).toContainText("You");
     await expect(page.locator("[data-testid=message-meta] time").first()).toBeVisible();
 
-    // The yolo segment always reads in the theme's warning colour.
+    // The YOLO row of the approval menu always reads in the theme's warning colour.
+    await page.getByTestId("approval-mode").click();
+    await expect(page.getByTestId("approval-yolo")).toBeVisible();
     const colours = await page.evaluate(() => {
       const probe = document.createElement("span");
       probe.style.color = "var(--warn)";
@@ -91,6 +93,8 @@ test.describe("chat polish", () => {
       return { warn, yolo: yolo ? getComputedStyle(yolo).color : "" };
     });
     expect(colours.yolo).toBe(colours.warn);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("approval-panel")).toHaveCount(0);
   });
 });
 

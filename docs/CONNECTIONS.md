@@ -103,9 +103,9 @@ The manual route, which the self-serve steps automate:
    program's full path as **Program path**. Save, then **Test connection**: for a
    `cli` entry the button runs the install and sign-in probe under that folder and
    says so, naming neither the path nor the account.
-4. In Chat, the provider dropdown now offers both `claude` (work) and
-   `claude-personal`. Each pane keeps its own choice; the Usage ledger records
-   the provider name per call.
+4. In Chat, the model picker's provider list now offers both `claude` (work)
+   and `claude-personal`. Each pane keeps its own choice; the Usage ledger
+   records the provider name per call.
 
 What Studio does and does not do here: it creates an empty folder in your home,
 opens the official CLI in a visible window with one environment variable set,

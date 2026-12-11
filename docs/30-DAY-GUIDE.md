@@ -258,9 +258,9 @@ folders that hold credentials. That is on purpose. Pick a smaller folder.
 **Goal:** one real answer from your model, with you approving every action.
 
 1. Open **Chat**.
-2. Press the control labelled **Change agent, provider, model or approval**.
-   <!-- web/src/components/Composer.tsx:251-335 -->
-3. Set **Approval mode** to **ask**. In this mode the app asks before every
+2. Under the message box, press the approval chip (the third chip, after the
+   agent and the model). <!-- web/src/components/ApprovalPicker.tsx -->
+3. Choose **Ask first**. In this mode the app asks before every
    action. <!-- README.md:48-49 -->
 4. Type: `List the files in my workspace folder and tell me what you see.`
 5. Press **Send**.

@@ -33,12 +33,17 @@ export const claudeAdapter: CliAdapter = {
   loginHint: "Run `claude` in your own terminal, then type /login (or run `claude auth login`).",
   installHint: "Install Claude Code from its official installer or npm (@anthropic-ai/claude-code), then sign in with your own account.",
   versionArgs: ["--version"],
-  // Claude Code has no "list models" command; these ids are passed as --model.
+  // Claude Code has no "list models" command. Its own aliases are offered
+  // instead of fixed version ids: Claude Code resolves each one to the newest
+  // model the signed-in account can use, so the list never goes stale
+  // (code.claude.com/docs/en/model-config, checked 2026-12-11). Each id is
+  // passed as --model. Fable is flagged: on plans where it bills to usage
+  // credits, a `-p` run (how chat runs it) bills them without asking.
   staticModels: [
-    { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+    { id: "opus", label: "Opus", description: "The newest Opus your account can use" },
+    { id: "sonnet", label: "Sonnet", description: "The newest Sonnet your account can use" },
+    { id: "haiku", label: "Haiku", description: "The newest Haiku your account can use" },
+    { id: "fable", label: "Fable", description: "May bill usage credits without asking, depending on your plan" },
   ],
   supportsMcpConfig: true,
   // Two accounts for one CLI: a provider entry's `configDir` is passed here.

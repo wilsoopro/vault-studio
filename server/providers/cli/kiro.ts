@@ -19,7 +19,7 @@
  * 2026-12-05) lists the ids the signed-in plan may pass as `--model`.
  */
 import path from "node:path";
-import { args, isObj, outputText, str, TextJoiner, type CliAdapter, type CliEvent } from "./types.js";
+import { args, isObj, outputText, str, TextJoiner, type CliAdapter, type CliEvent, type CliModelRow } from "./types.js";
 
 /** Render a kiro rawOutput ({items:[{Text}|{Json}]}) as display text. */
 function kiroOutput(raw: unknown): string {
@@ -33,11 +33,15 @@ function kiroOutput(raw: unknown): string {
 
 /**
  * `kiro-cli chat --list-models --format json` prints one JSON document:
- * `{"models":[{"model_id","model_name","rate_multiplier","rate_unit",...}]}`.
- * Only the id (what `--model` takes) and a short label are kept; a banner line
- * around the JSON, a malformed document or an odd id yields no rows.
+ * `{"models":[{"model_id","model_name","description","context_window_tokens",
+ * "rate_multiplier","rate_unit",...}]}`. Kept per row: the id (what `--model`
+ * takes), the name as the label, and, when kiro states them, its one-line
+ * description, the context window and the price in credits (Auto is 1.0).
+ * The price stays a number for the picker's badge, never part of the label.
+ * A banner line around the JSON, a malformed document or an odd id yields no
+ * rows.
  */
-export function parseKiroModels(stdout: string): { id: string; label: string }[] {
+export function parseKiroModels(stdout: string): CliModelRow[] {
   const start = stdout.indexOf("{");
   const end = stdout.lastIndexOf("}");
   if (start < 0 || end <= start) return [];
@@ -48,21 +52,25 @@ export function parseKiroModels(stdout: string): { id: string; label: string }[]
     return [];
   }
   if (!isObj(doc) || !Array.isArray(doc.models)) return [];
-  const out: { id: string; label: string }[] = [];
+  const out: CliModelRow[] = [];
   const seen = new Set<string>();
   for (const m of doc.models) {
     if (!isObj(m) || typeof m.model_id !== "string") continue;
     const id = m.model_id.trim();
     if (!/^[A-Za-z0-9._-]{1,80}$/.test(id) || seen.has(id)) continue;
     const name = typeof m.model_name === "string" && m.model_name.trim() !== "" ? m.model_name.trim() : id;
-    // The plan's relative price, when kiro states it in credits ("2x credits").
-    const rate = typeof m.rate_multiplier === "number" && Number.isFinite(m.rate_multiplier) && m.rate_multiplier > 0 && m.rate_unit === "Credit"
-      ? ` (${Number(m.rate_multiplier.toFixed(2))}x credits)`
-      : "";
-    const label = `${name}${rate}`;
-    if (label.length > 120) continue;
+    if (name.length > 120) continue;
+    const row: CliModelRow = { id, label: name };
+    // One line of kiro's own text; whitespace folded, length bounded for the picker row.
+    const description = typeof m.description === "string" ? m.description.replace(/\s+/g, " ").trim() : "";
+    if (description) row.description = description.length > 200 ? `${description.slice(0, 199)}…` : description;
+    const ctx = m.context_window_tokens;
+    if (typeof ctx === "number" && Number.isInteger(ctx) && ctx > 0) row.contextWindow = ctx;
+    // The plan's relative price, only when kiro states it in credits.
+    const rate = m.rate_multiplier;
+    if (typeof rate === "number" && Number.isFinite(rate) && rate > 0 && m.rate_unit === "Credit") row.creditMultiplier = rate;
     seen.add(id);
-    out.push({ id, label });
+    out.push(row);
   }
   return out;
 }
