@@ -7,7 +7,7 @@
  * Code blocks are highlighted best-effort with shiki after mount; if shiki is
  * unavailable the plain <pre><code> text still renders.
  */
-import { Marked } from "marked";
+import { Marked, type TokensList } from "marked";
 import type { BundledTheme, Highlighter } from "shiki";
 import { themeInfo, type ThemeId } from "./theme";
 
@@ -78,6 +78,33 @@ const marked = new Marked({
 
 export function renderMarkdown(src: string): string {
   return marked.parse(src, { async: false }) as string;
+}
+
+/**
+ * Chat window UX: the source cut into its top-level blocks (a paragraph, a
+ * list, a code fence, a table...), each with the blank lines after it. A
+ * streaming reply then re-renders only its last, growing block, and every
+ * finished block keeps its DOM and its code highlighting. Rendering the
+ * blocks one by one gives the same HTML as rendering the whole text, with one
+ * exception handled here: a link reference definition ("[x]: https://...")
+ * applies across blocks, so such a text stays one block. Anything unexpected
+ * (the pieces do not add up to the source) also gives one block.
+ */
+export function markdownBlocks(src: string): string[] {
+  let tokens: TokensList;
+  try {
+    tokens = marked.lexer(src);
+  } catch {
+    return [src];
+  }
+  if (Object.keys(tokens.links ?? {}).length > 0) return [src];
+  const blocks: string[] = [];
+  for (const token of tokens) {
+    const last = blocks.length - 1;
+    if (token.type === "space" && last >= 0) blocks[last] += token.raw;
+    else blocks.push(token.raw);
+  }
+  return blocks.join("") === src ? blocks : [src];
 }
 
 /* ---------------- shiki code highlighting (lazy, best-effort) -------------- */

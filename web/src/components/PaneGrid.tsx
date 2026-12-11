@@ -9,13 +9,16 @@
  * Overhaul G: the pane header names the tab it shows ("tab N"); the tab strip
  * (TabStrip.tsx) above the grid lists every open chat.
  */
-import { useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useStore, type Pane } from "../store";
 import { Transcript } from "./Transcript";
 import { Composer } from "./Composer";
 import { DeckPanel } from "./DeckPanel";
+import { MODAL_SELECTOR, composerInput, focusComposerAtEnd, focusInputAtEnd, pasteTargetText, shouldTypeToFocus } from "../lib/composer-focus";
 
-function ChatPane({ pane }: { pane: Pane }) {
+// Chat window UX: memoised, so a keystroke in one pane (a new pane object for
+// it alone) does not re-render the other panes.
+const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
   const activePaneId = useStore((s) => s.activePaneId);
   const setActivePane = useStore((s) => s.setActivePane);
   const sessions = useStore((s) => s.sessions);
@@ -77,13 +80,47 @@ function ChatPane({ pane }: { pane: Pane }) {
       <Composer pane={pane} />
     </section>
   );
-}
+});
 
 export function PaneGrid() {
   const panes = useStore((s) => s.panes);
   const layout = useStore((s) => s.layout);
   // Inert behind the open phone drawer (a modal); see App.tsx / Sidebar.tsx.
   const sidebarOpen = useStore((s) => s.sidebarOpen);
+  // Chat window UX: with nothing editable focused (after clicking message
+  // text, say), typing goes to the active pane's message box and a paste is
+  // added to the end of it. Only while the chat view is shown and no dialog
+  // or drawer is open (lib/composer-focus.ts has the rest of the rules).
+  useEffect(() => {
+    const chatTakesInput = (): boolean => {
+      const s = useStore.getState();
+      return s.view === "chat" && !s.sidebarOpen && !s.navOpen && document.querySelector(MODAL_SELECTOR) === null;
+    };
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (!shouldTypeToFocus(e) || !chatTakesInput()) return;
+      const input = composerInput(useStore.getState().activePaneId);
+      // Focus moves before the key's default action, so the character itself
+      // lands in the box (nothing is inserted by hand; undo keeps working).
+      if (input && !input.disabled) focusInputAtEnd(input);
+    };
+    const onPaste = (e: ClipboardEvent): void => {
+      const text = pasteTargetText(e);
+      if (text === null || !chatTakesInput()) return;
+      const s = useStore.getState();
+      const pane = s.panes.find((p) => p.id === s.activePaneId);
+      // A locked chat (a Morning brief record) has no box to paste into.
+      if (!pane || !composerInput(pane.id)) return;
+      e.preventDefault();
+      s.patchPane(pane.id, { draft: pane.draft + text });
+      focusComposerAtEnd(pane.id);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, []);
   // ui-themes: the 1 / 2 / 4 grid is now driven by data-layout in styles.css
   // (.vs-pane-grid), so a media query can stack panes on a phone; inline grid
   // templates would out-rank the media query.

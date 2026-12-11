@@ -567,9 +567,62 @@ a:hover,
 }
 
 /* ---- transcript ---- */
+/* Chat window UX: the wrapper holds the scroller and the "Jump to latest"
+   pill, which floats over the scroller rather than scrolling with it.
+   min-height: 0 lets it shrink inside the pane's flex column and the Deck
+   split grid, so the scroller (not the pane) does the scrolling. */
+.vs-transcript-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 .vs-transcript {
   flex: 1;
+  min-height: 0;
   padding: 16px;
+  /* A wheel or swipe that reaches the end of the chat stops here instead of
+     moving the page behind it (the iOS rubber band, for one). */
+  overscroll-behavior-y: contain;
+  /* Room for the scrollbar is kept, so text never reflows when it appears.
+     overflow-anchor stays at its default: when a code block above the view
+     changes height (highlighting), the browser keeps the reader's place. */
+  scrollbar-gutter: stable;
+}
+.vs-jump-latest {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.vs-jump-latest:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vs-jump-latest:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vs-jump-latest {
+    animation: vs-fade-in var(--vs-dur) var(--vs-ease-out);
+  }
 }
 /* Readable measure: the conversation column caps at ~76 characters of body
    text plus card chrome, centred in wide panes. */
@@ -598,6 +651,37 @@ a:hover,
 .vs-msg-time {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+/* Chat window UX: Copy on each message. With a mouse it appears on hover or
+   keyboard focus; on a touch screen it is always shown. */
+.vs-msg-copy {
+  font: inherit;
+  font-size: 11.5px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.vs-msg-copy:hover {
+  color: var(--accent);
+  border-color: var(--border);
+}
+.vs-msg-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .vs-msg .vs-msg-copy {
+    opacity: 0;
+    transition: opacity var(--vs-dur-fast) var(--vs-ease-out);
+  }
+  .vs-msg:hover .vs-msg-copy,
+  .vs-msg .vs-msg-copy:focus-visible,
+  .vs-msg .vs-msg-copy:not([data-state="idle"]) {
+    opacity: 1;
+  }
 }
 .vs-avatar {
   display: inline-grid;
@@ -648,7 +732,13 @@ a:hover,
 .vs-msg-assistant[aria-busy="true"] .vs-msg-body {
   border-left-color: var(--accent);
 }
-.vs-msg-body .vs-markdown > :last-child {
+/* Chat window UX: markdown renders block by block (cards.tsx). The block
+   wrapper draws no box, so spacing and margins behave as one flow. */
+.vs-md-block {
+  display: contents;
+}
+.vs-msg-body .vs-markdown > :last-child,
+.vs-msg-body .vs-markdown > .vs-md-block:last-child > :last-child {
   margin-bottom: 0;
 }
 
@@ -976,10 +1066,16 @@ kbd {
   gap: 8px;
   align-items: flex-end;
 }
+/* Chat window UX: the box grows with its text (Composer.tsx fitTextarea) up
+   to max-height, then scrolls inside; no drag handle. The dvh cap keeps room
+   for the chat above when a phone keyboard is open. */
 .vs-composer-row .vs-textarea {
   flex: 1;
   min-width: 0;
-  resize: vertical;
+  resize: none;
+  overflow-y: hidden;
+  max-height: 13rem;
+  max-height: min(13rem, 40dvh);
 }
 .vs-composer-actions {
   display: flex;
@@ -1035,6 +1131,8 @@ kbd {
 .vs-composer-compact .vs-composer-row .vs-textarea {
   min-height: 34px;
   padding: 6px 8px;
+  max-height: 8rem;
+  max-height: min(8rem, 30dvh);
 }
 .vs-composer-compact .vs-composer-actions .vs-btn {
   padding: 5px 8px;
@@ -1292,6 +1390,11 @@ kbd {
 
   .vs-transcript {
     padding: 10px;
+  }
+  /* Stacked panes: a swipe past the end of one chat carries on to the next
+     pane, the only way to reach it when the chat fills the pane. */
+  .vs-pane-grid:not([data-layout="1"]) .vs-transcript {
+    overscroll-behavior-y: auto;
   }
   .vs-msg-user .vs-msg-body {
     max-width: 92%;
