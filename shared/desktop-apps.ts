@@ -144,7 +144,10 @@ export const DockVisibilitySchema = z.object({ session: SessionIdSchema, visible
 
 export const DockSessionRefSchema = z.object({ session: SessionIdSchema }).strict();
 
-/** Open inside or Dock: which way to hold the app. No body, or no mode, means embed. */
+/**
+ * Open inside or Dock: which way to hold the app. No body, or no mode, means dock: only a page that
+ * asks for embed also takes the app out of the Studio window before it unloads.
+ */
 export const DockStartSchema = z.object({ mode: DockModeSchema.optional() }).strict();
 
 /**

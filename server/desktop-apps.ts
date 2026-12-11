@@ -5,7 +5,7 @@
  *   GET  /api/desktop-apps                      per app: installed, has a window open, latest dock session
  *                                               (?refresh=1 skips the 15 s detection cache)
  *   POST /api/desktop-apps/:id/open             start it, or bring its window back, in its own window
- *   POST /api/desktop-apps/:id/dock             {mode?: "embed" | "dock"} (default embed): hold it in the
+ *   POST /api/desktop-apps/:id/dock             {mode?: "embed" | "dock"} (default dock): hold it in the
  *                                               pane -> DockSessionView (a live session is reused)
  *   GET  /api/desktop-apps/:id/dock             that session as it is now
  *   POST /api/desktop-apps/:id/dock/geometry    {session, x, y, w, h, vw, vh, dpr, at?}: where the pane is
@@ -542,7 +542,9 @@ export function createDesktopApps(deps: CreateDesktopAppsDeps) {
         res.status(400).json({ error: start.error.issues.map((i) => i.message).join("; ") || "invalid body" });
         return;
       }
-      const mode: DockMode = start.data.mode ?? "embed";
+      // A page that names no mode predates Open inside: it would not take an embedded app out before it
+      // unloads (and Windows destroys a child window with its parent), so it gets docking.
+      const mode: DockMode = start.data.mode ?? "dock";
       const live = sessions.get(id);
       if (live && dockIsActive(live.view)) {
         res.json(live.view);

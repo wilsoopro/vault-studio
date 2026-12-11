@@ -413,7 +413,15 @@ describe("routes", () => {
     expect((await call("POST", "/desktop-apps/chrome/dock/release", { session: view.session })).status).toBe(202);
   });
 
-  it("embeds by default: its own audit line, the mode on the helper's command line, in and out on request", async () => {
+  it("a page that names no mode gets docking: it would not take an embedded app out before it unloads", async () => {
+    const { helpers, audits, call } = await start();
+    const view = (await call("POST", "/desktop-apps/claude/dock", {})).body as unknown as DockSessionView;
+    expect(view).toMatchObject({ state: "starting", mode: "dock" });
+    expect(audits).toEqual([expect.objectContaining({ tool: "desktop-app-dock", args: { app: "claude" }, mode: "human" })]);
+    expect(helpers[0]!.args).toEqual(["-Action", "dock", "-App", "claude", "-Marker", view.marker, "-Mode", "dock"]);
+  });
+
+  it("embeds when asked: its own audit line, the mode on the helper's command line, in and out on request", async () => {
     const { helpers, audits, logs, call } = await start();
     // Not a mode: nothing is audited or started.
     expect((await call("POST", "/desktop-apps/claude/dock", { mode: "float" })).status).toBe(400);
@@ -421,8 +429,8 @@ describe("routes", () => {
     expect(helpers).toHaveLength(0);
     expect(audits).toHaveLength(0);
 
-    // No mode given: Open inside embeds.
-    const r = await call("POST", "/desktop-apps/claude/dock", {});
+    // Open inside asks for embed.
+    const r = await call("POST", "/desktop-apps/claude/dock", { mode: "embed" });
     expect(r.status).toBe(201);
     const view = r.body as unknown as DockSessionView;
     expect(view).toMatchObject({ state: "starting", mode: "embed" });
@@ -467,7 +475,7 @@ describe("routes", () => {
 
   it("acts only on the newest request of each kind: a late one from a page that has reloaded is dropped", async () => {
     const { helpers, call } = await start();
-    const view = (await call("POST", "/desktop-apps/claude/dock", {})).body as unknown as DockSessionView;
+    const view = (await call("POST", "/desktop-apps/claude/dock", { mode: "embed" })).body as unknown as DockSessionView;
     const h = helpers[0]!;
     const post = async (p: string, body: Record<string, unknown>) => (await call("POST", `/desktop-apps/claude/dock/${p}`, { session: view.session, ...body })).status;
     // The reloaded page (sent at 2000) has asked for the app to be shown and put back inside ...
