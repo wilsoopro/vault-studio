@@ -75,3 +75,36 @@ export function isAtEnd(m: ScrollMetrics): boolean {
 export function movedUpOutOfEnd(previousTop: number, m: ScrollMetrics): boolean {
   return m.scrollTop < previousTop - 1 && !isAtEnd(m);
 }
+
+/** The event the message box sends its pane's transcript for PageUp / PageDown (detail.direction: -1 up, 1 down). */
+export const TRANSCRIPT_PAGE_EVENT = "vs-transcript-page";
+
+/** One page: the view's height less about two lines, so the reader keeps their place. */
+export function pageDistance(clientHeight: number): number {
+  return Math.max(40, clientHeight - 48);
+}
+
+/** Where a chat's transcript was left: its scroll offset, and whether it was following the newest message. */
+export interface RememberedPosition {
+  readonly top: number;
+  readonly following: boolean;
+}
+
+/** Positions are kept for this many chats (the most recently left), in memory only. */
+export const MAX_REMEMBERED_POSITIONS = 100;
+// A Map keeps insertion order, so its first key is the chat left longest ago.
+const positions = new Map<string, RememberedPosition>();
+
+export function rememberPosition(sessionId: string, position: RememberedPosition): void {
+  positions.delete(sessionId);
+  positions.set(sessionId, position);
+  while (positions.size > MAX_REMEMBERED_POSITIONS) {
+    const oldest = positions.keys().next().value;
+    if (oldest === undefined) break;
+    positions.delete(oldest);
+  }
+}
+
+export function recallPosition(sessionId: string): RememberedPosition | undefined {
+  return positions.get(sessionId);
+}

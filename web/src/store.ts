@@ -21,6 +21,19 @@ import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
 import { SETUP_LATER_KEY } from "./lib/setup-wizard";
 import { addTab, canOpenTab, markSeen, markUnread, moveTab, neighbourAfterClose, persistTabs, readStoredTabs, restoreTabs, type Tab } from "./lib/tabs";
 import {
+  DRAFT_SAVE_DELAY_MS,
+  NEW_CHAT_DRAFT,
+  collectDraftTexts,
+  draftTexts,
+  nextStoredDrafts,
+  readStoredDrafts,
+  stashDraft,
+  switchPaneDraft,
+  writeStoredDrafts,
+  type DraftTexts,
+  type StoredDrafts,
+} from "./lib/drafts";
+import {
   api,
   login,
   subscribeSession,
@@ -94,6 +107,7 @@ export interface Pane {
   model?: string;
   agent?: string;
   approvalMode: ApprovalMode;
+  /** The message box's text: the shown chat's unsent draft (it moves to `drafts` when the pane shows another chat). */
   draft: string;
 }
 
@@ -196,6 +210,12 @@ export interface StoreState {
 
   sessions: SessionMeta[];
   chats: Record<string, ChatState>;
+  /**
+   * Chat window UX: unsent drafts of chats no pane shows, by session id (and
+   * NEW_CHAT_DRAFT for text typed into an empty pane). A shown chat's draft
+   * is its pane's box. Saved to this browser (lib/drafts.ts).
+   */
+  drafts: Record<string, string>;
 
   /** Automations state: jobs, webhooks, and run history keyed by "<kind>:<id>". */
   jobs: AutomationJob[];
@@ -384,6 +404,52 @@ export type SendOutcome = "sent" | "busy" | "empty" | "failed";
 
 /** Panes whose send is still starting: a second Enter in that window does nothing. */
 const sendsInFlight = new Set<string>();
+
+/*
+ * When each chat's tab was last closed (a running count). openInPane loads
+ * the transcript before showing it; a tab closed while that load runs (say,
+ * closing two tabs quickly, the second while the pane falls back to it)
+ * must stay closed instead of coming back when the load finishes.
+ */
+let tabCloseCount = 0;
+const tabClosedAt = new Map<string, number>();
+
+/*
+ * Chat window UX: drafts are written to this browser at most
+ * DRAFT_SAVE_DELAY_MS after a change (and at once when the page is hidden or
+ * closed), so a burst of typing is one write.
+ */
+let storedDrafts: StoredDrafts = readStoredDrafts(browserStorage("local"));
+let storedDraftsJson = JSON.stringify(storedDrafts);
+let pendingDraftTexts: DraftTexts | undefined;
+let draftSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushDrafts(): void {
+  if (draftSaveTimer !== undefined) {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = undefined;
+  }
+  if (!pendingDraftTexts) return;
+  const next = nextStoredDrafts(storedDrafts, pendingDraftTexts, Date.now());
+  pendingDraftTexts = undefined;
+  const json = JSON.stringify(next);
+  if (json === storedDraftsJson) return;
+  storedDrafts = next;
+  storedDraftsJson = json;
+  writeStoredDrafts(browserStorage("local"), next);
+}
+
+function scheduleDraftSave(texts: DraftTexts): void {
+  pendingDraftTexts = texts;
+  draftSaveTimer ??= setTimeout(flushDrafts, DRAFT_SAVE_DELAY_MS);
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushDrafts);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushDrafts();
+  });
+}
 
 function newPane(partial?: Partial<Pane>): Pane {
   return { id: crypto.randomUUID(), approvalMode: "ask", draft: "", ...partial };
@@ -650,6 +716,21 @@ export const useStore = create<StoreState>((set, get) => {
    * and the active one opens in the first pane. Best-effort: a failure here
    * leaves the strip empty and never blocks the app from loading.
    */
+  /**
+   * Chat window UX: the stashed new-chat draft (text typed into an empty pane)
+   * moves into the first empty pane whose box is empty, if there is one.
+   */
+  function showNewChatDraft(): void {
+    set((state) => {
+      const text = state.drafts[NEW_CHAT_DRAFT];
+      const target = text ? state.panes.find((p) => !p.sessionId && !p.draft.trim()) : undefined;
+      if (!text || !target) return {};
+      const drafts = { ...state.drafts };
+      delete drafts[NEW_CHAT_DRAFT];
+      return { drafts, panes: state.panes.map((p) => (p.id === target.id ? { ...p, draft: text } : p)) };
+    });
+  }
+
   async function restoreOpenTabs(): Promise<void> {
     const { tabs, active } = restoreTabs(readStoredTabs(browserStorage("session")), get().sessions, Date.now());
     if (tabs.length === 0) return;
@@ -694,6 +775,7 @@ export const useStore = create<StoreState>((set, get) => {
     usageOpen: false,
     sessions: [],
     chats: {},
+    drafts: draftTexts(storedDrafts),
     jobs: [],
     webhooks: [],
     runsByOwner: {},
@@ -742,6 +824,9 @@ export const useStore = create<StoreState>((set, get) => {
         // sessions still exist; each is subscribed so it streams in the
         // background, and the active one is shown in the first pane.
         await restoreOpenTabs();
+        // Chat window UX: a pane still empty after that shows the draft typed
+        // into an empty pane before the reload.
+        showNewChatDraft();
         // Subscribe the tab's shared SSE stream to the automations pseudo-session
         // so a run start/finish refreshes the open run-history list.
         subscribeSession(
@@ -793,6 +878,12 @@ export const useStore = create<StoreState>((set, get) => {
     setLayout(n) {
       set((state) => {
         const panes = state.panes.slice(0, n);
+        // Chat window UX: a pane that goes away keeps its unsent draft (with
+        // its chat, or as the new-chat draft).
+        let drafts = state.drafts;
+        for (const gone of state.panes.slice(n)) {
+          if (gone.draft.trim()) drafts = stashDraft(drafts, gone.sessionId ?? NEW_CHAT_DRAFT, gone.draft);
+        }
         while (panes.length < n) {
           const base = state.config;
           panes.push(
@@ -805,8 +896,9 @@ export const useStore = create<StoreState>((set, get) => {
           );
         }
         const activePaneId = panes.some((p) => p.id === state.activePaneId) ? state.activePaneId : panes[0]!.id;
-        return { layout: n, panes, activePaneId, activeTabId: panes.find((p) => p.id === activePaneId)?.sessionId };
+        return { layout: n, panes, drafts, activePaneId, activeTabId: panes.find((p) => p.id === activePaneId)?.sessionId };
       });
+      showNewChatDraft();
     },
 
     setActivePane(id) {
@@ -1210,7 +1302,18 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     async openInPane(paneId, sessionId) {
+      const startedAt = tabCloseCount;
       const record = await api.loadSession(sessionId);
+      if ((tabClosedAt.get(sessionId) ?? -1) > startedAt) {
+        // Its tab was closed while the transcript loaded: it stays closed, and
+        // a pane still empty because of it shows another open chat instead.
+        const s = get();
+        const pane = s.panes.find((p) => p.id === paneId);
+        const taken = shownSessions(s.panes);
+        const next = pane && !pane.sessionId ? s.tabs.find((t) => !taken.has(t.id)) : undefined;
+        if (next) await get().openInPane(paneId, next.id);
+        return;
+      }
       // Round S1 (A1): the pane adopts the session's stored provider / model /
       // agent. A field the session does not carry (a session saved before S1)
       // or a provider / agent that no longer exists leaves the pane's own
@@ -1228,7 +1331,11 @@ export const useStore = create<StoreState>((set, get) => {
       if (meta.agent && agents.some((a) => a.name === meta.agent)) adopt.agent = meta.agent;
       let evictedClose: (() => void) | undefined;
       set((state) => {
-        const panes = state.panes.map((p) => (p.id === paneId ? { ...p, ...adopt, sessionId } : p));
+        // Chat window UX: the box's text stays with the chat it was typed
+        // for, and the opened chat's own unsent draft comes back.
+        const before = state.panes.find((p) => p.id === paneId);
+        const moved = switchPaneDraft(state.drafts, before?.sessionId, sessionId, before?.draft ?? "");
+        const panes = state.panes.map((p) => (p.id === paneId ? { ...p, ...adopt, sessionId, draft: moved.box } : p));
         const prev = state.chats[sessionId];
         // Overhaul G: a session still streaming in the background (an open tab)
         // keeps its live items; the saved transcript does not yet hold the
@@ -1252,7 +1359,7 @@ export const useStore = create<StoreState>((set, get) => {
           delete chats[added.evicted.id];
         }
         const activeTabId = panes.find((p) => p.id === state.activePaneId)?.sessionId;
-        return { panes, chats, tabs, activeTabId };
+        return { panes, chats, tabs, activeTabId, drafts: moved.stash };
       });
       evictedClose?.();
       if (adopt.provider) void get().loadModels(adopt.provider);
@@ -1281,6 +1388,7 @@ export const useStore = create<StoreState>((set, get) => {
     closeTab(id) {
       const state = get();
       if (!state.tabs.some((t) => t.id === id)) return;
+      tabClosedAt.set(id, ++tabCloseCount);
       // Closing is not deleting: the run (if any) stops updating here and the
       // session is unsubscribed; the server still saves whatever it finishes.
       const close = state.chats[id]?.close;
@@ -1299,8 +1407,21 @@ export const useStore = create<StoreState>((set, get) => {
       set((s) => {
         const chats = { ...s.chats };
         delete chats[id];
-        const panes = s.panes.map((p) => (p.sessionId === id ? { ...p, sessionId: undefined } : p));
-        return { tabs: s.tabs.filter((t) => t.id !== id), chats, panes, activeTabId: panes.find((p) => p.id === s.activePaneId)?.sessionId };
+        // Chat window UX: the closed chat keeps its unsent draft. A pane that
+        // falls back to a neighbour gets that chat's draft when it opens; one
+        // left empty shows the new-chat draft.
+        let drafts = s.drafts;
+        const panes = s.panes.map((p) => {
+          if (p.sessionId !== id) return p;
+          if (fallbacks.some((f) => f.paneId === p.id)) {
+            drafts = stashDraft(drafts, id, p.draft);
+            return { ...p, sessionId: undefined, draft: "" };
+          }
+          const moved = switchPaneDraft(drafts, id, undefined, p.draft);
+          drafts = moved.stash;
+          return { ...p, sessionId: undefined, draft: moved.box };
+        });
+        return { tabs: s.tabs.filter((t) => t.id !== id), chats, panes, drafts, activeTabId: panes.find((p) => p.id === s.activePaneId)?.sessionId };
       });
       close?.();
       for (const f of fallbacks) void get().openInPane(f.paneId, f.sessionId).catch(() => undefined);
@@ -1336,11 +1457,19 @@ export const useStore = create<StoreState>((set, get) => {
       // Overhaul G: a deleted session's tab goes too (and is unsubscribed).
       const close = get().chats[id]?.close;
       set((state) => {
-        const panes = state.panes.map((p) => (p.sessionId === id ? { ...p, sessionId: undefined } : p));
-        if (!state.tabs.some((t) => t.id === id)) return { panes };
+        // Chat window UX: a deleted chat's unsent draft goes with it; a pane
+        // left empty shows the new-chat draft.
+        let drafts = stashDraft(state.drafts, id, "");
+        const panes = state.panes.map((p) => {
+          if (p.sessionId !== id) return p;
+          const moved = switchPaneDraft(drafts, id, undefined, "");
+          drafts = moved.stash;
+          return { ...p, sessionId: undefined, draft: moved.box };
+        });
+        if (!state.tabs.some((t) => t.id === id)) return { panes, drafts };
         const chats = { ...state.chats };
         delete chats[id];
-        return { panes, chats, tabs: state.tabs.filter((t) => t.id !== id), activeTabId: panes.find((p) => p.id === state.activePaneId)?.sessionId };
+        return { panes, drafts, chats, tabs: state.tabs.filter((t) => t.id !== id), activeTabId: panes.find((p) => p.id === state.activePaneId)?.sessionId };
       });
       close?.();
       await get().refreshSessions();
@@ -1619,4 +1748,13 @@ useStore.subscribe((state, prev) => {
   if (!state.ready) return;
   if (state.tabs === prev.tabs && state.activeTabId === prev.activeTabId) return;
   persistTabs(browserStorage("session"), state.tabs, state.activeTabId);
+});
+
+// Chat window UX: keep every unsent draft (the stash plus each pane's box) in
+// this browser's localStorage, so a draft survives a reload. Also only after
+// bootstrap, for the same reason as the tabs above.
+useStore.subscribe((state, prev) => {
+  if (!state.ready) return;
+  if (state.panes === prev.panes && state.drafts === prev.drafts) return;
+  scheduleDraftSave(collectDraftTexts(state.drafts, state.panes));
 });

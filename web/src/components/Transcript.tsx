@@ -23,6 +23,7 @@ import { friendlyError, type FixAction } from "../lib/friendly-errors";
 import { CLI_AGENT_SPEC } from "../lib/cli-agent";
 import type { ThemeId } from "../lib/theme";
 import { api } from "../api/client";
+import { focusComposerAtEnd } from "../lib/composer-focus";
 import { useTranscriptFollow } from "./useTranscriptFollow";
 
 type UserItem = Extract<ChatItem, { kind: "user" }>;
@@ -187,6 +188,8 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
       const s = useStore.getState();
       const draft = s.panes.find((p) => p.id === paneId)?.draft ?? "";
       s.patchPane(paneId, { draft: (draft ? draft + " " : "") + choice });
+      // The chosen option is in the box: the cursor follows it there.
+      focusComposerAtEnd(paneId, { onlyIfAllowed: true });
     },
     [paneId],
   );

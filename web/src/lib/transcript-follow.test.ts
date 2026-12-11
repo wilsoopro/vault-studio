@@ -3,7 +3,19 @@
  * transcript scrolls by (components/useTranscriptFollow.ts applies them).
  */
 import { describe, expect, it } from "vitest";
-import { END_THRESHOLD_PX, FOLLOWING, distanceFromEnd, isAtEnd, movedUpOutOfEnd, nextFollow, type FollowState } from "./transcript-follow";
+import {
+  END_THRESHOLD_PX,
+  FOLLOWING,
+  MAX_REMEMBERED_POSITIONS,
+  distanceFromEnd,
+  isAtEnd,
+  movedUpOutOfEnd,
+  nextFollow,
+  pageDistance,
+  recallPosition,
+  rememberPosition,
+  type FollowState,
+} from "./transcript-follow";
 
 const view = (scrollTop: number, scrollHeight = 2000, clientHeight = 500) => ({ scrollTop, scrollHeight, clientHeight });
 
@@ -58,5 +70,31 @@ describe("scroll metrics", () => {
     expect(movedUpOutOfEnd(1500, view(1495))).toBe(false); // still inside the end band
     expect(movedUpOutOfEnd(1200, view(1300))).toBe(false); // moved down (the app's own pin)
     expect(movedUpOutOfEnd(1200, view(1199.5))).toBe(false); // sub-pixel jitter
+  });
+
+  it("a page keeps about two lines of overlap, and is never tiny", () => {
+    expect(pageDistance(500)).toBe(452);
+    expect(pageDistance(60)).toBe(40);
+  });
+});
+
+describe("remembered positions", () => {
+  it("returns where each chat was left", () => {
+    rememberPosition("chat-a", { top: 120, following: false });
+    rememberPosition("chat-b", { top: 0, following: true });
+    expect(recallPosition("chat-a")).toEqual({ top: 120, following: false });
+    expect(recallPosition("chat-b")).toEqual({ top: 0, following: true });
+    expect(recallPosition("never-shown")).toBeUndefined();
+  });
+
+  it("keeps only the most recently left chats", () => {
+    for (let i = 0; i <= MAX_REMEMBERED_POSITIONS; i++) rememberPosition(`cap-${i}`, { top: i, following: false });
+    expect(recallPosition("cap-0")).toBeUndefined();
+    expect(recallPosition(`cap-${MAX_REMEMBERED_POSITIONS}`)).toEqual({ top: MAX_REMEMBERED_POSITIONS, following: false });
+    // Leaving a chat again makes it the newest, so it survives the next trim.
+    rememberPosition("cap-1", { top: 1, following: false });
+    rememberPosition("cap-extra", { top: 0, following: true });
+    expect(recallPosition("cap-1")).toBeDefined();
+    expect(recallPosition("cap-2")).toBeUndefined();
   });
 });

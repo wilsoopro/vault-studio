@@ -9,16 +9,32 @@
  * after layout and before paint, so the view never shows a frame behind.
  *
  * A reader gesture (wheel, scroll keys, touch, a scrollbar or text-selection
- * drag) that moves the view up out of the end band releases follow; reaching
- * the end again re-arms it. "Jump to latest" is wanted while released and
- * away from the end; it shows after a short delay (so it never flashes while
- * a chat opens) and hides at once.
+ * drag, PageUp / PageDown typed in the message box) that moves the view up
+ * out of the end band releases follow; reaching the end again re-arms it.
+ * "Jump to latest" is wanted while released and away from the end; it shows
+ * after a short delay (so it never flashes while a chat opens) and hides at
+ * once.
+ *
+ * Each chat is reopened where it was left (in memory, for the last 100
+ * chats), and the place survives the chat view being hidden and shown again.
  *
  * Only this scroller moves (scrollTop). scrollIntoView, used before, also
  * scrolls every scrollable ancestor, such as the stacked pane grid on a phone.
  */
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { FOLLOWING, distanceFromEnd, isAtEnd, movedUpOutOfEnd, nextFollow, type FollowEvent, type FollowState } from "../lib/transcript-follow";
+import {
+  FOLLOWING,
+  TRANSCRIPT_PAGE_EVENT,
+  distanceFromEnd,
+  isAtEnd,
+  movedUpOutOfEnd,
+  nextFollow,
+  pageDistance,
+  recallPosition,
+  rememberPosition,
+  type FollowEvent,
+  type FollowState,
+} from "../lib/transcript-follow";
 import { prefersReducedMotion } from "../lib/motion";
 import { isEditableTarget } from "../lib/escape";
 
@@ -56,7 +72,7 @@ export function useTranscriptFollow(
 
   const syncJump = useCallback(() => {
     const el = scrollRef.current;
-    const want = el !== null && follow.current.mode === "released" && !isAtEnd(el);
+    const want = el !== null && el.clientHeight > 0 && follow.current.mode === "released" && !isAtEnd(el);
     if (want === jumpWanted.current) return;
     jumpWanted.current = want;
     if (jumpTimer.current !== undefined) {
@@ -94,23 +110,35 @@ export function useTranscriptFollow(
   }, [dispatch, scrollRef, syncJump]);
 
   // Per session (the Transcript remounts its scroller for each one): start
-  // following at the end, and listen for the reader taking over.
+  // where the chat was left (else following at the end), and listen for the
+  // reader taking over.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const content = contentRef.current;
     if (!el || !content) return;
-    follow.current = FOLLOWING;
+    const saved = sessionId ? recallPosition(sessionId) : undefined;
+    if (saved && !saved.following) {
+      el.scrollTop = saved.top;
+      follow.current = isAtEnd(el) ? FOLLOWING : { mode: "released", atEnd: false };
+    } else {
+      follow.current = FOLLOWING;
+      el.scrollTop = el.scrollHeight;
+    }
     jumpWanted.current = false;
     setShowJump(false);
-    el.scrollTop = el.scrollHeight;
+    syncJump();
 
     let lastTop = el.scrollTop;
     let gestureUntil = 0;
     let pointerHeld = false;
     let touching = false;
+    // The chat view is hidden (display: none) while another view is shown:
+    // its scroller has no size and may lose its offset, so the place is kept here.
+    let hiddenTop: number | null = null;
     const inGesture = (): boolean => pointerHeld || touching || performance.now() < gestureUntil;
 
     const onScroll = (): void => {
+      if (el.clientHeight === 0) return;
       if (follow.current.mode === "following" && inGesture() && movedUpOutOfEnd(lastTop, el)) dispatch({ type: "navigated" });
       if (follow.current.mode === "released") dispatch({ type: isAtEnd(el) ? "reachedEnd" : "leftEnd" });
       lastTop = el.scrollTop;
@@ -130,6 +158,13 @@ export function useTranscriptFollow(
       if ((!inside && !(onPage && activeRef.current())) || isEditableTarget(t)) return;
       gestureUntil = performance.now() + GESTURE_MS;
     };
+    // PageUp / PageDown typed in the message box (Composer.tsx) when the box
+    // itself has nothing to scroll that way.
+    const onPage = (e: Event): void => {
+      const direction = (e as CustomEvent<{ direction?: number }>).detail?.direction === -1 ? -1 : 1;
+      gestureUntil = performance.now() + GESTURE_MS;
+      el.scrollBy({ top: direction * pageDistance(el.clientHeight), behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    };
     const onPointerDown = (e: PointerEvent): void => {
       if (e.pointerType !== "touch" && e.button === 0) pointerHeld = true;
     };
@@ -148,6 +183,15 @@ export function useTranscriptFollow(
     const ro =
       typeof ResizeObserver === "function"
         ? new ResizeObserver(() => {
+            if (el.clientHeight === 0) {
+              hiddenTop ??= lastTop;
+              return;
+            }
+            if (hiddenTop !== null) {
+              const top = hiddenTop;
+              hiddenTop = null;
+              if (follow.current.mode !== "following") el.scrollTop = top;
+            }
             if (follow.current.mode === "following" && distanceFromEnd(el) > 0) el.scrollTop = el.scrollHeight;
             syncJump();
           })
@@ -158,17 +202,22 @@ export function useTranscriptFollow(
     el.addEventListener("wheel", onWheel, { passive: true });
     el.addEventListener("pointerdown", onPointerDown, { passive: true });
     el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener(TRANSCRIPT_PAGE_EVENT, onPage);
     window.addEventListener("pointerup", onPointerUp, true);
     window.addEventListener("pointercancel", onPointerUp, true);
     window.addEventListener("touchend", onTouchEnd, true);
     window.addEventListener("touchcancel", onTouchEnd, true);
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
+      // The scroller may already be out of the document here, so the place
+      // comes from what the listeners last saw, not from the element.
+      if (sessionId) rememberPosition(sessionId, { top: hiddenTop ?? lastTop, following: follow.current.mode === "following" });
       ro?.disconnect();
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener(TRANSCRIPT_PAGE_EVENT, onPage);
       window.removeEventListener("pointerup", onPointerUp, true);
       window.removeEventListener("pointercancel", onPointerUp, true);
       window.removeEventListener("touchend", onTouchEnd, true);

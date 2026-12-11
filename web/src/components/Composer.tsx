@@ -20,6 +20,12 @@
  * text stays in the box, with a note in the first case. The box grows with
  * its text up to a cap, then scrolls inside. Each store value is read through
  * its own selector, so a streamed chunk in another chat re-renders nothing here.
+ *
+ * Up / Down on the first / last line recall the messages sent in this chat
+ * (lib/prompt-history.ts); PageUp / PageDown scroll the chat when the box has
+ * nothing to scroll. Opening a chat with a click puts the cursor here
+ * (lib/composer-focus.ts). The box's text is this chat's draft, kept per chat
+ * and across reloads (lib/drafts.ts, store.ts).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApprovalMode, BudgetStatus, DeckPreset } from "@shared/types";
@@ -32,6 +38,9 @@ import { budgetChipLabel, createThrottledLoader } from "../lib/budget-chip";
 import { showBudgetPrompt } from "../lib/onboarding";
 import { BudgetPromptLink } from "./OnboardingPrompts";
 import { isMemorySlash, memorySlashDone, parseMemorySlash } from "../lib/memory-slash";
+import { caretAtHistoryEdge, promptHistory, stepPromptHistory, type RecallPosition } from "../lib/prompt-history";
+import { composerMayTakeFocus, focusInputAtEnd } from "../lib/composer-focus";
+import { TRANSCRIPT_PAGE_EVENT } from "../lib/transcript-follow";
 
 const APPROVAL_MODES: ApprovalMode[] = ["ask", "trust-reads", "trust", "yolo"];
 
@@ -128,6 +137,22 @@ export function Composer({ pane }: { pane: Pane }) {
   const [presets, setPresets] = useState<DeckPreset[]>([]);
   const [note, setNote] = useState<ComposerNote | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Up / Down recall: the sent message the box shows (null: the user's own text).
+  const recall = useRef<RecallPosition | null>(null);
+
+  // A chat opened in the active pane (a tab, a session row, + New chat,
+  // /clear, /fork) puts the cursor in its box when that is welcome (see
+  // lib/composer-focus.ts). A pane that mounts already showing a chat is not
+  // an "open", so focus stays where it is.
+  const shownSession = useRef(pane.sessionId);
+  useEffect(() => {
+    if (shownSession.current === pane.sessionId) return;
+    shownSession.current = pane.sessionId;
+    recall.current = null;
+    const el = inputRef.current;
+    if (!pane.sessionId || !el || useStore.getState().activePaneId !== pane.id) return;
+    if (composerMayTakeFocus(el)) focusInputAtEnd(el);
+  }, [pane.sessionId, pane.id]);
   useEffect(() => {
     let live = true;
     void loadPresets().then((p) => {
@@ -222,12 +247,13 @@ export function Composer({ pane }: { pane: Pane }) {
       }
       return true;
     }
+    // A command that ran leaves an empty box, so it is never kept as a draft.
     switch (cmd) {
       case "model":
-        if (arg) patchPane(pane.id, { model: arg });
+        if (arg) patchPane(pane.id, { model: arg, draft: "" });
         return true;
       case "agent":
-        if (arg) patchPane(pane.id, { agent: arg });
+        if (arg) patchPane(pane.id, { agent: arg, draft: "" });
         return true;
       case "yolo": {
         const mins = Number(arg) || config?.yolo.defaultDuration || 30;
@@ -236,10 +262,15 @@ export function Composer({ pane }: { pane: Pane }) {
         return true;
       }
       case "clear":
+        // Emptied first: the box's text would otherwise stay as the old chat's draft.
+        patchPane(pane.id, { draft: "" });
         await newSession(pane.id);
         return true;
       case "fork":
-        if (pane.sessionId) await forkSession(pane.sessionId);
+        if (pane.sessionId) {
+          patchPane(pane.id, { draft: "" });
+          await forkSession(pane.sessionId);
+        }
         return true;
       case "optimize":
         if (arg) patchPane(pane.id, { draft: arg });
@@ -277,6 +308,36 @@ export function Composer({ pane }: { pane: Pane }) {
     // An IME is composing (Japanese, Chinese or Korean input, some dictation):
     // its Enter picks a candidate and must never send.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
+    if (plain && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const el = e.currentTarget;
+      const direction = e.key === "ArrowUp" ? "back" : "forward";
+      if (!caretAtHistoryEdge(el.value, el.selectionStart, el.selectionEnd, direction)) return;
+      // Read at key time, so the box does not re-render on every streamed chunk.
+      const items = pane.sessionId ? (useStore.getState().chats[pane.sessionId]?.items ?? []) : [];
+      const step = stepPromptHistory({ direction, entries: promptHistory(items), position: recall.current, current: pane.draft });
+      if (!step) return;
+      e.preventDefault();
+      recall.current = step.position;
+      patchPane(pane.id, { draft: step.text });
+      // The cursor goes to the end of the recalled message once it is in the box.
+      requestAnimationFrame(() => {
+        const end = el.value.length;
+        el.setSelectionRange(end, end);
+      });
+      return;
+    }
+    if (plain && (e.key === "PageUp" || e.key === "PageDown")) {
+      const el = e.currentTarget;
+      const up = e.key === "PageUp";
+      // A long message scrolls inside the box first; then the keys page the chat.
+      const boxCanScroll = up ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      const transcript = el.closest("[data-pane-id]")?.querySelector('[data-testid="transcript"]');
+      if (boxCanScroll || !transcript) return;
+      e.preventDefault();
+      transcript.dispatchEvent(new CustomEvent(TRANSCRIPT_PAGE_EVENT, { detail: { direction: up ? -1 : 1 } }));
+      return;
+    }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.shiftKey) {
       e.preventDefault();
       void optimizeDraft(pane.id);
@@ -452,7 +513,14 @@ export function Composer({ pane }: { pane: Pane }) {
               className="vs-preset-chip"
               data-testid={`preset-${p.id}`}
               title={p.prompt}
-              onClick={() => patchPane(pane.id, { draft: p.prompt })}
+              onClick={() => {
+                patchPane(pane.id, { draft: p.prompt });
+                // The preset is in the box: the cursor follows it there.
+                requestAnimationFrame(() => {
+                  const el = inputRef.current;
+                  if (el && composerMayTakeFocus(el)) focusInputAtEnd(el);
+                });
+              }}
             >
               {p.label}
             </button>
