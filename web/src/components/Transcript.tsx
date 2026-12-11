@@ -66,7 +66,8 @@ async function runFix(kind: FixAction, paneId: string): Promise<void> {
       s.setView("command-centre");
       return;
     case "pick-model":
-      document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="composer-summary"], [data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.focus();
+      // Opens the pane's model picker (the chip's own click).
+      document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.click();
       return;
     case "retry":
       // retryLast sends a message the server never took (kept on its error
@@ -108,6 +109,11 @@ const UserMessage = memo(function UserMessage({ item }: { item: UserItem }) {
       </div>
       <div className="vs-msg-body" data-testid="user-message">
         {item.text}
+        {item.images ? (
+          <div className="vs-msg-attachments" data-testid="user-message-images">
+            {item.images === 1 ? "1 image attached" : `${item.images} images attached`}
+          </div>
+        ) : null}
       </div>
     </article>
   );

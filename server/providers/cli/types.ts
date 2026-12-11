@@ -58,6 +58,8 @@ export interface CliRunArgs {
    * 2.28 argv, byte for byte.
    */
   rulesProfile?: boolean;
+  /** Extra folders the CLI may read this run (claude: --add-dir), e.g. pasted chat images. */
+  addDirs?: readonly string[];
 }
 
 export type AuthState = "ok" | "login-needed" | "unknown";
@@ -73,6 +75,20 @@ export interface AuthProbe {
 
 /** Maps one parsed stdout JSON object to zero or more events (holds per-run state). */
 export type CliMapper = (obj: Record<string, unknown>) => CliEvent[];
+
+/**
+ * One model a CLI's listing yields (CliAdapter.modelProbe). Only `id` and
+ * `label` are certain; the rest is kept when the CLI states it (kiro does).
+ */
+export interface CliModelRow {
+  id: string;
+  label: string;
+  description?: string;
+  /** Context window in tokens. */
+  contextWindow?: number;
+  /** Price relative to the plan's baseline, in credits (kiro: Auto is 1.0). */
+  creditMultiplier?: number;
+}
 
 export interface CliAdapter {
   readonly id: CliId;
@@ -90,7 +106,12 @@ export interface CliAdapter {
    * via `--model`. Absent = the picker shows only "its own default model"
    * and listModels does not spawn anything.
    */
-  readonly modelProbe?: { args: readonly string[]; parse(stdout: string): { id: string; label: string }[] };
+  readonly modelProbe?: { args: readonly string[]; parse(stdout: string): CliModelRow[] };
+  /**
+   * Models offered in the picker when the CLI has no list command (claude).
+   * Each id is passed as --model. Ignored when modelProbe is set.
+   */
+  readonly staticModels?: readonly { id: string; label: string; description?: string }[];
   /**
    * Item 8: the CLI accepts the app's MCP servers as a config FILE via argv
    * (claude: --mcp-config). Others use their own MCP config for now.

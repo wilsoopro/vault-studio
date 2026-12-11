@@ -1,4 +1,5 @@
 import { test, expect, gotoApp } from "./fixtures";
+import { pickAgent } from "./pickers";
 
 test.describe("panes, agents and palette", () => {
   test("split into 2 and 4 panes, each with its own composer", async ({ page, server }) => {
@@ -20,8 +21,8 @@ test.describe("panes, agents and palette", () => {
     await gotoApp(page, server);
     const picker = page.getByTestId("agent-picker").first();
     await expect(picker).toBeVisible();
-    await picker.selectOption("reviewer");
-    await expect(picker).toHaveValue("reviewer");
+    await pickAgent(page, "reviewer");
+    await expect(picker).toHaveAttribute("data-value", "reviewer");
     // Switching agent does not break sending.
     await page.getByTestId("composer-input").first().fill("hi");
     await page.getByTestId("send-button").first().click();

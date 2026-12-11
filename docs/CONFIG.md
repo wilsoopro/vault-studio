@@ -170,8 +170,12 @@ does not write the file; the next ordinary save persists the cleaned config.
 
 - `chatEnabled` (default off) — **Use for chat.** Turning it on adds
   `providers.<id> = { "type": "cli", "cli": "<id>", "managed": "cli-toggle" }`,
-  so the CLI shows in the provider picker with its single `default` model (the
-  CLI's own configured model). Turning it off removes that entry only when the
+  so the CLI shows in the chat's model picker with its `default` row (the
+  CLI's own configured model), plus the models it can list: Kiro
+  (`kiro-cli chat --list-models`) and Antigravity (`agy models`) list their
+  plan's models, and Claude Code offers its own aliases (`opus`, `sonnet`,
+  `haiku`, `fable`). A CLI that is signed out says so in the picker, with its
+  sign-in command to copy. Turning it off removes that entry only when the
   toggle created it (`managed`); a `cli` provider you added by hand is left
   alone. It is refused while the entry is the default provider, or when a
   provider of that name already exists with another type.
@@ -232,7 +236,23 @@ credential storage, not the environment of the Vault Studio server.
 models** next to the default-model field to fetch the live list the selected
 default provider reports (for Bedrock: `ListInferenceProfiles` +
 `ListFoundationModels`), pick one, or type any id as a free-text override. If
-left unset, the composer asks you to pick a model before the first send.
+left unset, the composer asks you to pick a model before the first send. The
+chat's model picker can also set it: **Use <model> for new chats** at the foot
+of the picker saves the default provider and model the same way.
+
+### The chat's model picker
+
+One chip under the message box names the provider, the model and, for Kiro,
+its credit rate against Auto. Pressing it (or **Ctrl+/** in the box) opens a
+search over every provider's models, a rail with Favourites, Recent and each
+provider with the state of its list, and the models grouped by family. Only
+models chat can use are listed: Bedrock drops embedding, image, non-streaming
+and legacy models and lists a model behind an inference profile once, as that
+profile; an OpenAI-compatible server's embedding, audio, image and moderation
+ids are left out. A list that cannot load says why in place, with **Retry**,
+and the last good list stays; a model id no list carries can still be typed
+and used. Favourites, recent picks and the model last used on each provider
+are kept in this browser only.
 
 ### Test connection
 

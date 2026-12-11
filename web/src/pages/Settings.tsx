@@ -38,6 +38,8 @@ import { JarvisSettingsSection } from "../components/JarvisSettingsSection";
 import { SlackerSettingsSection } from "../components/SlackerSettingsSection";
 import { ConfirmDialog } from "../components/ops";
 import { ToolsBoard } from "../components/ToolsBoard";
+import { providerDraftsFrom } from "../lib/provider-drafts";
+import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
@@ -55,6 +57,9 @@ export function AgentEditor() {
   // Item 8: the agent's MCP allow list (server ids), enforced by the server.
   const [mcpText, setMcpText] = useState("");
   const [err, setErr] = useState<string | undefined>();
+  // The composer's agent menu "Manage agents..." opens Settings here.
+  const sectionRef = useRef<HTMLElement>(null);
+  useSettingsFocus("agents", sectionRef);
 
   function load(a: AgentSpec) {
     setDraft({ ...a });
@@ -81,7 +86,7 @@ export function AgentEditor() {
   }
 
   return (
-    <section data-testid="agent-editor" style={{ marginTop: 18 }}>
+    <section data-testid="agent-editor" style={{ marginTop: 18 }} ref={sectionRef}>
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>Agent editor</h3>
       <div style={{ display: "flex", gap: 16 }}>
         <div style={{ width: 180, flexShrink: 0 }}>
@@ -211,21 +216,8 @@ export function ProvidersEditor() {
   // Seed the editable drafts from the loaded config whenever it changes.
   useEffect(() => {
     if (!config) return;
-    const next: Record<string, ProviderDraft> = {};
-    for (const [name, p] of Object.entries(config.providers)) {
-      next[name] = {
-        type: p.type,
-        ...(p.region ? { region: p.region } : {}),
-        ...(p.profile ? { profile: p.profile } : {}),
-        ...(p.roleArn ? { roleArn: p.roleArn } : {}),
-        ...(p.endpoint ? { endpoint: p.endpoint } : {}),
-        ...(p.baseURL ? { baseURL: p.baseURL } : {}),
-        ...(p.cli ? { cli: p.cli } : {}),
-        ...(p.binaryPath ? { binaryPath: p.binaryPath } : {}),
-        ...(p.configDir ? { configDir: p.configDir } : {}),
-      };
-    }
-    setDrafts(next);
+    // The same entries the model picker's "Use for new chats" sends (lib/provider-drafts.ts).
+    setDrafts(providerDraftsFrom(config));
     setDefaultProvider(config.defaultProvider);
     setDefaultModel(config.defaultModel ?? "");
     setApprovalDefault(config.approvalDefault);

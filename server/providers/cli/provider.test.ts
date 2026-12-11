@@ -49,12 +49,14 @@ async function streamAll(p: CliProvider, content = "hi", signal?: AbortSignal): 
 }
 
 describe("CliProvider", () => {
-  it("lists one 'default' model (the CLI's own configured model)", async () => {
+  it("lists 'default' first, then Claude Code's model aliases (no process spawned)", async () => {
     const p = provider("claude");
     expect(p.name).toBe("cli:claude");
     const models = await p.listModels();
-    expect(models).toHaveLength(1);
     expect(models[0]!.id).toBe("default");
+    // Claude Code's own aliases, which it resolves to the newest model for the account.
+    expect(models.map((m) => m.id)).toEqual(["default", "opus", "sonnet", "haiku", "fable"]);
+    expect(models.find((m) => m.id === "fable")?.description).toMatch(/usage credits/);
   });
 
   it("lists kiro's real models after the default, and remembers them instead of asking the CLI again", async () => {
@@ -64,7 +66,9 @@ describe("CliProvider", () => {
     expect((await make(fake.env(undefined, "logged-out")).listModels()).map((m) => m.id)).toEqual(["default"]);
     const first = await make(fake.env()).listModels();
     expect(first.map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
-    expect(first[2]).toEqual({ id: "fixture-large", label: "fixture-large (2x credits)", provider: "cli:kiro" });
+    // kiro's description, context window and credit rate arrive as data; the label is the name alone.
+    expect(first[2]).toEqual({ id: "fixture-large", label: "fixture-large", provider: "cli:kiro", description: "A large fixture model", contextWindow: 1000000, creditMultiplier: 2 });
+    expect(first[0]).toMatchObject({ id: "default", isDefault: true });
     // The fake would now answer with a different list; a remembered list is served without a new run.
     const changed = { ...fake.env(), FAKE_CLI_PAYLOAD: "fixture-other" };
     expect((await make(changed).listModels()).map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
@@ -75,6 +79,33 @@ describe("CliProvider", () => {
     expect((await make(otherHome).listModels()).map((m) => m.id)).toEqual(["default", "auto", "fixture-large"]);
     resetCliModelCache();
   }, 60_000);
+
+  it("says how a kiro list was read: live, then cached, and signed out with kiro's own sign-in hint", async () => {
+    resetCliModelCache();
+    const make = (env: NodeJS.ProcessEnv) => new CliProvider(CLI_ADAPTERS.kiro, { binary: () => fake.bin("kiro"), cwd: () => root, baseEnv: env, envPassthrough: FAKE_ENV_PASSTHROUGH });
+    // Signed out: the listing fails and kiro's own login probe says why.
+    const out = await make(fake.env(undefined, "logged-out")).listModelsDetailed();
+    expect(out.status).toBe("signed-out");
+    expect(out.detail).toBe("Kiro CLI is not signed in. Run `kiro-cli login` in your own terminal.");
+    expect(out.command).toBe("kiro-cli login");
+    expect(out.models.map((m) => m.id)).toEqual(["default"]);
+    const live = await make(fake.env()).listModelsDetailed();
+    expect(live.status).toBe("live");
+    expect(live.detail).toBeUndefined();
+    expect(live.fetchedAt).toBeGreaterThan(0);
+    const again = await make(fake.env()).listModelsDetailed();
+    expect(again.status).toBe("cached");
+    expect(again.fetchedAt).toBe(live.fetchedAt);
+    resetCliModelCache();
+  }, 60_000);
+
+  it("a missing program is said, never shown as a one-model list, and nothing is spawned", async () => {
+    const missing = new CliProvider(CLI_ADAPTERS.kiro, { binary: () => path.join(root, "no-such-kiro"), cwd: () => root, baseEnv: fake.env(), envPassthrough: FAKE_ENV_PASSTHROUGH });
+    const out = await missing.listModelsDetailed();
+    expect(out.status).toBe("fallback");
+    expect(out.detail).toMatch(/^Kiro CLI is not installed\. Install the Kiro CLI/);
+    expect(out.models.map((m) => m.id)).toEqual(["default"]);
+  });
 
   it("maps claude stream-json to text, external tool cards and usage", async () => {
     const evs = await streamAll(provider("claude"));

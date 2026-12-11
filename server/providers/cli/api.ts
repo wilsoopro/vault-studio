@@ -49,6 +49,7 @@ import type { CliAdapter } from "./types.js";
 import type { ResolvedMcpServer } from "./mcp.js";
 import { resolvePassthrough } from "./passthrough.js";
 import { listKiroAgentNames } from "./kiro-agent.js";
+import { CLI_LOGIN_ARGS } from "./login-args.js";
 
 export interface CreateCliDeps {
   /** The live in-memory config (cliTools is read on every call and updated in place). */
@@ -128,18 +129,9 @@ export function configDirProblem(p: string, adapter: Pick<CliAdapter, "label" | 
   return undefined;
 }
 
-/**
- * Each CLI's OWN sign-in command (argv after the binary). The Sign in button
- * opens it in a new, visible terminal window on this computer: the user signs
- * in inside the official CLI, and Studio never sees the password or token.
- */
-export const CLI_LOGIN_ARGS: Record<CliId, readonly string[]> = {
-  claude: ["auth", "login"],
-  // agy signs in on its first interactive launch (no separate login subcommand is documented).
-  antigravity: [],
-  codex: ["login"],
-  kiro: ["login"],
-};
+// Each CLI's own sign-in command lives in login-args.ts (the chat provider
+// names it too, when a model listing finds the CLI signed out).
+export { CLI_LOGIN_ARGS };
 
 /** cmd.exe metacharacters: a resolved path containing one is refused rather than quoted. */
 const CMD_UNSAFE = /[&|<>^%"!\r\n\0]/;

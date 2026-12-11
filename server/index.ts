@@ -37,7 +37,7 @@ import { binaryPathProblem, configDirProblem, createCli, isLoopback, openSignInW
 import { CLI_ADAPTERS } from "./providers/cli/adapters.js";
 import { createBacklog } from "./backlog/api.js";
 import { createSpecs } from "./specs/api.js";
-import type { Provider } from "./providers/base.js";
+import { listModelsWithStatus, type Provider } from "./providers/base.js";
 import { createDefaultRegistry } from "./tools/builtins/index.js";
 import { Sandbox } from "./tools/sandbox.js";
 import { createFsDeny } from "./fs-deny.js";
@@ -123,6 +123,7 @@ import { createSiteDecoderTool } from "./tools/builtins/site-decoder.js";
 import { createBuiltinMoney } from "./money/builtin.js";
 import { createCliRun } from "./cli-run.js";
 import { createSetup } from "./setup.js";
+import { parseImages, saveImages, withImageNotes } from "./attachments.js";
 
 /**
  * In-memory fan-out of session SSE events, multiplexed per browser TAB (B2).
@@ -2066,14 +2067,20 @@ export function createApp(opts: CreateAppOptions): AppContext {
     res.json({ providers: Object.keys(config.providers), defaultProvider: config.defaultProvider });
   });
 
+  // The composer's model picker reads `status` and `detail` (shared/types.ts
+  // ModelListResponse): a listing that fails or a signed-out CLI is an
+  // expected answer (200), so the picker can say why and offer Retry. Only a
+  // provider that cannot be built from its config answers 400.
   api.get("/models", async (req: Request, res: Response) => {
     const name = resolveProviderName(config, typeof req.query["provider"] === "string" ? (req.query["provider"] as string) : undefined);
+    let provider: Provider;
     try {
-      const provider = makeProvider(name);
-      res.json({ models: await provider.listModels() });
+      provider = makeProvider(name);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
+      return;
     }
+    res.json(await listModelsWithStatus(provider));
   });
 
   // Sessions CRUD.
@@ -2277,13 +2284,22 @@ export function createApp(opts: CreateAppOptions): AppContext {
   }
   async function sendChat(body: Record<string, unknown>, res: ChatSendReply): Promise<void> {
     const session = String(body.session ?? "");
-    const content = String(body.content ?? "");
-    if (!session || !content) {
+    const images = parseImages(body.images);
+    if ("error" in images) return void res.status(400).json({ error: images.error });
+    let content = String(body.content ?? "");
+    if (!session || (!content && images.length === 0)) {
       res.status(400).json({ error: "session and content are required" });
       return;
     }
     try { validateSessionId(session); }
     catch { return void res.status(400).json({ error: "invalid session id" }); }
+    if (images.length > 0) {
+      try {
+        content = withImageNotes(content, saveImages(session, images));
+      } catch (err) {
+        return void res.status(500).json({ error: `could not save the pasted image: ${(err as Error).message}` });
+      }
+    }
     if (closing) return void res.status(503).json({ error: "server shutting down" });
     if (activeChats.has(session)) return void res.status(409).json({ error: "This session already has an active run. Stop it or wait." });
     const agents = loadAgents(loadAgentsOpts);

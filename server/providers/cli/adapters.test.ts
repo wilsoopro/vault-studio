@@ -61,7 +61,7 @@ describe("argv per mode", () => {
     expect(a.argv({ prompt: "Task: x", mode: "chat" })).toEqual(["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--", "Task: x"]);
   });
 
-  it("kiro: lists its plan's models from `chat --list-models --format json`, ids and short labels only", () => {
+  it("kiro: lists its plan's models from `chat --list-models --format json`, with description, context and credit rate as data", () => {
     const a = CLI_ADAPTERS.kiro;
     expect(a.modelProbe?.args).toEqual(["chat", "--list-models", "--format", "json"]);
     const doc = JSON.stringify({
@@ -69,16 +69,21 @@ describe("argv per mode", () => {
         { model_name: "auto", description: "Chosen by task", model_id: "auto", context_window_tokens: 1000000, rate_multiplier: 1.0, rate_unit: "Credit" },
         { model_name: "fixture-large", model_id: "fixture-large", rate_multiplier: 2.25, rate_unit: "Credit" },
         { model_name: "no rate", model_id: "fixture-small" },
+        { model_name: "other unit", model_id: "fixture-tokens", rate_multiplier: 3, rate_unit: "Token", description: "  two\n lines  " },
+        { model_name: "bad numbers", model_id: "fixture-bad", rate_multiplier: 0, rate_unit: "Credit", context_window_tokens: -5 },
         { model_name: "dup", model_id: "auto" },
         { model_name: "bad id", model_id: "has space; rm -rf" },
         { model_name: "x".repeat(130), model_id: "too-long-label" },
         "not an object",
       ],
     });
+    // The label is the name alone: the price is a number, never glued into the text.
     const want = [
-      { id: "auto", label: "auto (1x credits)" },
-      { id: "fixture-large", label: "fixture-large (2.25x credits)" },
+      { id: "auto", label: "auto", description: "Chosen by task", contextWindow: 1000000, creditMultiplier: 1 },
+      { id: "fixture-large", label: "fixture-large", creditMultiplier: 2.25 },
       { id: "fixture-small", label: "no rate" },
+      { id: "fixture-tokens", label: "other unit", description: "two lines" },
+      { id: "fixture-bad", label: "bad numbers" },
     ];
     expect(a.modelProbe?.parse(doc)).toEqual(want);
     // A banner line before and after the document does not break it.
@@ -125,6 +130,13 @@ describe("argv: own config (W1-B)", () => {
         expect(a.argv({ ...base, ownConfig: false }), `${a.id} ${mode}`).toEqual(a.argv(base));
       }
     }
+  });
+
+  it("claude passes each addDirs folder as --add-dir (pasted chat images)", () => {
+    const claude = CLI_ADAPTERS.claude;
+    expect(claude.argv({ prompt: "p", mode: "chat", addDirs: ["/tmp/a"] })).toEqual([
+      "-p", "p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--strict-mcp-config", "--add-dir", "/tmp/a",
+    ]);
   });
 
   it("claude ON: no --strict-mcp-config and no app --mcp-config; build keeps acceptEdits + no git push / remote", () => {

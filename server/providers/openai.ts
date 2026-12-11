@@ -80,6 +80,20 @@ function toOpenAIMessages(messages: ProviderMessage[]): OpenAIMessage[] {
   });
 }
 
+/**
+ * Model ids chat completions cannot answer with, as OpenAI and the local
+ * servers name them: embeddings (text-embedding-3-small, nomic-embed-text),
+ * audio (whisper-1, tts-1, gpt-4o-transcribe, gpt-4o-realtime-preview),
+ * images (dall-e-3, gpt-image-1) and moderation (omni-moderation-latest).
+ * Anything else is offered: a server's own chat model is never hidden.
+ */
+const NOT_CHAT = /embed|whisper|(^|[-_.:/])tts([-_.:]|$)|transcribe|realtime|dall-e|gpt-image|moderation/i;
+
+/** True for a model id the composer may offer for chat. */
+export function openAiChatModel(id: string): boolean {
+  return !NOT_CHAT.test(id);
+}
+
 function toOpenAITools(tools: ToolSpec[] | undefined) {
   if (!tools || tools.length === 0) return undefined;
   return tools.map((t) => ({
@@ -109,7 +123,9 @@ export class OpenAIProvider implements Provider {
   async listModels(): Promise<Model[]> {
     if (!this.client.models?.list) return [];
     const res = await this.client.models.list();
-    return res.data.map((m) => ({ id: m.id, label: m.id, provider: "openai" }));
+    // /v1/models lists every model the key can use; only the ones chat
+    // completions can answer with are offered in the composer.
+    return res.data.filter((m) => openAiChatModel(m.id)).map((m) => ({ id: m.id, label: m.id, provider: "openai" }));
   }
 
   async *stream(req: StreamRequest): AsyncIterable<SseEvent> {

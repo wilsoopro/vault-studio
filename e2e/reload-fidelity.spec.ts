@@ -1,4 +1,5 @@
 import { test, expect, gotoApp } from "./fixtures";
+import { pickAgent, pickApproval } from "./pickers";
 
 /**
  * BUG 1: after a page reload a saved tool-call card used to lose its tool name
@@ -12,8 +13,8 @@ test.describe("tool-call card survives a reload", () => {
 
     // Use the general agent (all built-in tools) and trust-reads so the readOnly
     // read_file auto-approves and the round-trip completes without a click.
-    await page.getByTestId("agent-picker").first().selectOption("general");
-    await page.getByTestId("approval-trust-reads").first().click();
+    await pickAgent(page, "general");
+    await pickApproval(page, "trust-reads");
 
     await page.getByTestId("composer-input").fill('CALL:read_file:{"path":"notes.txt"}');
     await page.getByTestId("send-button").click();

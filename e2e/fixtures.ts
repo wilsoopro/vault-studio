@@ -43,10 +43,25 @@ interface Started {
   output: string[];
 }
 
+/**
+ * The server's environment: the runner's, without any cloud credential. The
+ * app reads every provider's model list at start (model picker design D9), so
+ * the unconfigured bedrock / anthropic entries must fail fast and offline:
+ * no AWS profile, keys, files or instance metadata, and no API keys.
+ */
+function serverEnv(home: string, root: string, port: number): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, VAULT_STUDIO_HOME: home, WORKSPACE_ROOT: root, PORT: String(port) };
+  for (const k of ["AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) delete env[k];
+  env.AWS_CONFIG_FILE = path.join(home, "no-aws-config");
+  env.AWS_SHARED_CREDENTIALS_FILE = path.join(home, "no-aws-credentials");
+  env.AWS_EC2_METADATA_DISABLED = "true";
+  return env;
+}
+
 function startChild(home: string, root: string, port = 0): Promise<Started> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [tsxCli, bootScript], {
-      env: { ...process.env, VAULT_STUDIO_HOME: home, WORKSPACE_ROOT: root, PORT: String(port) },
+      env: serverEnv(home, root, port),
       stdio: ["ignore", "pipe", "pipe"],
     });
     let buf = "";

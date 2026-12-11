@@ -34,6 +34,17 @@ describe("OpenAIProvider", () => {
     expect(models.map((m) => m.id)).toEqual(["gpt-x", "llama-local"]);
   });
 
+  it("offers only models chat completions can answer with (no embedding, audio, image or moderation ids)", async () => {
+    const ids = [
+      "gpt-5.1", "gpt-4o-mini", "o4-mini", "llama3.2:latest", "qwen3:8b", "llava:13b", "gpt-4o-search-preview",
+      "text-embedding-3-small", "nomic-embed-text:latest", "mxbai-embed-large", "whisper-1", "tts-1-hd", "gpt-4o-mini-tts",
+      "gpt-4o-transcribe", "gpt-4o-realtime-preview", "dall-e-3", "gpt-image-1", "omni-moderation-latest",
+    ];
+    const client = { ...fakeClient([]), models: { async list() { return { data: ids.map((id) => ({ id })) }; } } };
+    const p = new OpenAIProvider({ type: "openai-compatible" }, client);
+    expect((await p.listModels()).map((m) => m.id)).toEqual(["gpt-5.1", "gpt-4o-mini", "o4-mini", "llama3.2:latest", "qwen3:8b", "llava:13b", "gpt-4o-search-preview"]);
+  });
+
   it("streams content and assembles tool_calls across chunks", async () => {
     const p = new OpenAIProvider(
       { type: "openai-compatible" },

@@ -117,14 +117,55 @@ export const ProviderMessageSchema = z.object({
 });
 export type ProviderMessage = z.infer<typeof ProviderMessageSchema>;
 
-/** A model advertised by a provider's listModels(). */
+/**
+ * A model advertised by a provider's listModels(). Everything past `id` is
+ * optional and only set when the provider reports it (the composer's model
+ * picker shows what is there and invents nothing).
+ */
 export const ModelSchema = z.object({
   id: z.string(),
-  /** Optional display label; falls back to id in the UI. */
+  /** Optional display label; falls back to id in the UI. Never carries a price. */
   label: z.string().optional(),
   provider: z.string().optional(),
+  /** One line from the provider about the model (Kiro: its own description). */
+  description: z.string().optional(),
+  /** Context window in tokens, when the provider states it. */
+  contextWindow: z.number().int().positive().optional(),
+  /** Price relative to the provider's baseline (Kiro: credits, Auto = 1.0). */
+  creditMultiplier: z.number().positive().optional(),
+  /** Model family for grouping in the picker ("Claude", "GPT", ...), when known. */
+  family: z.string().optional(),
+  /** The provider's own default row ("default" for a CLI, "auto" when offered). */
+  isDefault: z.boolean().optional(),
 });
 export type Model = z.infer<typeof ModelSchema>;
+
+/**
+ * How a provider's model list was read (GET /api/models):
+ *  - live: the provider answered just now;
+ *  - cached: a list held from an earlier answer (a CLI listing is kept ten
+ *    minutes and refreshed in the background);
+ *  - fallback: the provider could not list its models, so only its own
+ *    default is offered (detail says why);
+ *  - signed-out: the CLI behind the provider is not signed in (detail is its
+ *    own sign-in hint);
+ *  - error: the listing failed (detail is the provider's message).
+ */
+export const ModelListStatusSchema = z.enum(["live", "cached", "fallback", "signed-out", "error"]);
+export type ModelListStatus = z.infer<typeof ModelListStatusSchema>;
+
+/** GET /api/models?provider=<name>. */
+export const ModelListResponseSchema = z.object({
+  models: z.array(ModelSchema),
+  status: ModelListStatusSchema,
+  /** What went wrong, or the fix (a sign-in command), for any status but live/cached. */
+  detail: z.string().optional(),
+  /** signed-out: the CLI's own sign-in command, to copy into a terminal ("kiro-cli login"). */
+  command: z.string().optional(),
+  /** When the list was read from the provider (epoch ms). */
+  fetchedAt: z.number().optional(),
+});
+export type ModelListResponse = z.infer<typeof ModelListResponseSchema>;
 
 /* ------------------------------------------------------------------ *
  * Approval
