@@ -28,7 +28,11 @@ can share.
   4 Dec 2026, at commit `aac17d2`. The next commit, `0ddbf82`, added two
   lines near the top of `README.md`, so from that commit on, add 2 to
   every `README.md` line number. No other cited file moved. Files change,
-  so the file and section name are the stable reference.
+  so the file and section name are the stable reference. On 11 Dec 2026 the
+  README was shortened: the text these `README.md` notes cite now lives,
+  unchanged, in `docs/FEATURES.md`, `docs/SETUP.md`, `docs/SECURITY.md` and
+  `docs/AUTOMATIONS.md`, and the line numbers still refer to `README.md` at
+  `aac17d2`.
 - **You never have to finish a day.** Every day ends in a safe state. Skip
   any day you do not need.
 
@@ -854,7 +858,7 @@ own doc.
 |---|---|
 | Money, an optional budget app that is not installed by default | [MONEY.md](MONEY.md) |
 | Desktop apps inside the window (Windows only) | [DESKTOP-APPS.md](DESKTOP-APPS.md) |
-| Meeting notes from transcript files, as an optional local script | README, "Meeting notes" |
+| Meeting notes from transcript files, as an optional local script | docs/FEATURES.md, "Meeting notes" |
 | Every setting, in full | [CONFIG.md](CONFIG.md) |
 | Provider and sign-in help | [CONNECTIONS.md](CONNECTIONS.md) |
 
