@@ -33,6 +33,13 @@ export const claudeAdapter: CliAdapter = {
   loginHint: "Run `claude` in your own terminal, then type /login (or run `claude auth login`).",
   installHint: "Install Claude Code from its official installer or npm (@anthropic-ai/claude-code), then sign in with your own account.",
   versionArgs: ["--version"],
+  // Claude Code has no "list models" command; these ids are passed as --model.
+  staticModels: [
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+  ],
   supportsMcpConfig: true,
   // Two accounts for one CLI: a provider entry's `configDir` is passed here.
   configDirEnv: "CLAUDE_CONFIG_DIR",
@@ -64,7 +71,7 @@ export const claudeAdapter: CliAdapter = {
       return exitCode === 0 ? "ok" : "unknown";
     },
   },
-  argv({ prompt, mode, model, mcpConfigPath, ownConfig }) {
+  argv({ prompt, mode, model, mcpConfigPath, ownConfig, addDirs }) {
     const out = ["-p", prompt, "--output-format", "stream-json", "--verbose"];
     if (mode === "build") {
       out.push(
@@ -94,6 +101,7 @@ export const claudeAdapter: CliAdapter = {
       }
     }
     if (model) out.push("--model", model);
+    for (const dir of addDirs ?? []) out.push("--add-dir", dir);
     return out;
   },
   createMapper() {

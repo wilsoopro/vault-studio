@@ -108,6 +108,11 @@ const UserMessage = memo(function UserMessage({ item }: { item: UserItem }) {
       </div>
       <div className="vs-msg-body" data-testid="user-message">
         {item.text}
+        {item.images ? (
+          <div className="vs-msg-attachments" data-testid="user-message-images">
+            {item.images === 1 ? "1 image attached" : `${item.images} images attached`}
+          </div>
+        ) : null}
       </div>
     </article>
   );

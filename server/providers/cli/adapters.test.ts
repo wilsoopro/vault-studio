@@ -127,6 +127,13 @@ describe("argv: own config (W1-B)", () => {
     }
   });
 
+  it("claude passes each addDirs folder as --add-dir (pasted chat images)", () => {
+    const claude = CLI_ADAPTERS.claude;
+    expect(claude.argv({ prompt: "p", mode: "chat", addDirs: ["/tmp/a"] })).toEqual([
+      "-p", "p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--strict-mcp-config", "--add-dir", "/tmp/a",
+    ]);
+  });
+
   it("claude ON: no --strict-mcp-config and no app --mcp-config; build keeps acceptEdits + no git push / remote", () => {
     const a = CLI_ADAPTERS.claude;
     expect(a.argv({ prompt: "p", mode: "build", mcpConfigPath: MCP, ownConfig: true })).toEqual([

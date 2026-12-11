@@ -41,6 +41,8 @@ import { isMemorySlash, memorySlashDone, parseMemorySlash } from "../lib/memory-
 import { caretAtHistoryEdge, promptHistory, stepPromptHistory, type RecallPosition } from "../lib/prompt-history";
 import { composerMayTakeFocus, focusInputAtEnd } from "../lib/composer-focus";
 import { TRANSCRIPT_PAGE_EVENT } from "../lib/transcript-follow";
+import { imageFilesFrom, MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "../lib/chat-images";
+import { Paperclip } from "@phosphor-icons/react";
 
 const APPROVAL_MODES: ApprovalMode[] = ["ask", "trust-reads", "trust", "yolo"];
 
@@ -148,6 +150,34 @@ export function Composer({ pane }: { pane: Pane }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Up / Down recall: the sent message the box shows (null: the user's own text).
   const recall = useRef<RecallPosition | null>(null);
+  // Pictures pasted, dropped or attached for the next message (lib/chat-images.ts).
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  async function addImages(files: File[]) {
+    if (files.length === 0) return;
+    const room = MAX_CHAT_IMAGES - images.length;
+    if (room <= 0) {
+      setNote({ ok: false, text: `At most ${MAX_CHAT_IMAGES} images per message.` });
+      return;
+    }
+    const added: ChatImage[] = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        added.push(await prepareChatImage(f));
+      } catch (e) {
+        setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (files.length > room) setNote({ ok: false, text: `At most ${MAX_CHAT_IMAGES} images per message.` });
+    if (added.length > 0) setImages((cur) => [...cur, ...added]);
+  }
+  function removeImage(i: number) {
+    setImages((cur) => {
+      const gone = cur[i];
+      if (gone) URL.revokeObjectURL(gone.preview);
+      return cur.filter((_, k) => k !== i);
+    });
+  }
 
   // A chat opened in the active pane (a tab, a session row, + New chat,
   // /clear, /fork) puts the cursor in its box when that is welcome (see
@@ -300,7 +330,7 @@ export function Composer({ pane }: { pane: Pane }) {
 
   async function onSend() {
     const text = pane.draft;
-    if (!text.trim()) return;
+    if (!text.trim() && images.length === 0) return;
     setNote(null);
     if (text.trim().startsWith("/")) {
       const handled = await runSlash(text.trim());
@@ -315,7 +345,13 @@ export function Composer({ pane }: { pane: Pane }) {
       return;
     }
     try {
-      const outcome = await send(pane.id, text);
+      const sentImages = images;
+      const outcome = await send(pane.id, text, sentImages.map(({ mediaType, data }) => ({ mediaType, data })));
+      // The pictures stay attached unless the message went: a refused send keeps them with the text.
+      if (outcome === "sent" && sentImages.length > 0) {
+        for (const im of sentImages) URL.revokeObjectURL(im.preview);
+        setImages((cur) => cur.filter((im) => !sentImages.includes(im)));
+      }
       if (outcome === "busy") setNote({ ok: false, text: BUSY_NOTE, busy: true });
     } catch (e) {
       // Only starting a new chat can throw here; the text is back in the box.
@@ -558,9 +594,39 @@ export function Composer({ pane }: { pane: Pane }) {
         </div>
       )}
 
+      {images.length > 0 && (
+        <div className="vs-composer-images" data-testid="composer-images">
+          {images.map((im, i) => (
+            <div key={im.preview} className="vs-composer-image">
+              <img src={im.preview} alt={`Attached image ${i + 1}`} />
+              <button type="button" aria-label={`Remove image ${i + 1}`} onClick={() => removeImage(i)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="vs-composer-row">
         <textarea
           ref={inputRef}
+          onPaste={(e) => {
+            const files = imageFilesFrom(e.clipboardData);
+            if (files.length > 0) {
+              e.preventDefault();
+              void addImages(files);
+            }
+          }}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            const files = imageFilesFrom(e.dataTransfer);
+            if (files.length > 0) {
+              e.preventDefault();
+              void addImages(files);
+            }
+          }}
           className="vs-textarea"
           aria-label="Message"
           data-testid="composer-input"
@@ -571,6 +637,27 @@ export function Composer({ pane }: { pane: Pane }) {
           onKeyDown={onKeyDown}
         />
         <div className="vs-composer-actions">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              void addImages(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="vs-btn-ghost vs-btn"
+            data-testid="attach-image-button"
+            aria-label="Attach image"
+            title="Attach image (or paste or drop one into the message box)"
+            onClick={() => fileInput.current?.click()}
+          >
+            <Paperclip size={16} aria-hidden="true" />
+          </button>
           <button
             type="button"
             className="vs-btn-ghost vs-btn"
@@ -613,8 +700,8 @@ export function Composer({ pane }: { pane: Pane }) {
               type="button"
               className="vs-btn"
               data-testid="send-button"
-              disabled={!pane.draft.trim()}
-              title={pane.draft.trim() ? "Send (Enter)" : "Type a message to send"}
+              disabled={!pane.draft.trim() && images.length === 0}
+              title={pane.draft.trim() || images.length > 0 ? "Send (Enter)" : "Type a message to send"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 if (e.detail === 0) inputRef.current?.focus();

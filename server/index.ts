@@ -123,6 +123,7 @@ import { createSiteDecoderTool } from "./tools/builtins/site-decoder.js";
 import { createBuiltinMoney } from "./money/builtin.js";
 import { createCliRun } from "./cli-run.js";
 import { createSetup } from "./setup.js";
+import { parseImages, saveImages, withImageNotes } from "./attachments.js";
 
 /**
  * In-memory fan-out of session SSE events, multiplexed per browser TAB (B2).
@@ -2261,13 +2262,22 @@ export function createApp(opts: CreateAppOptions): AppContext {
   }
   async function sendChat(body: Record<string, unknown>, res: ChatSendReply): Promise<void> {
     const session = String(body.session ?? "");
-    const content = String(body.content ?? "");
-    if (!session || !content) {
+    const images = parseImages(body.images);
+    if ("error" in images) return void res.status(400).json({ error: images.error });
+    let content = String(body.content ?? "");
+    if (!session || (!content && images.length === 0)) {
       res.status(400).json({ error: "session and content are required" });
       return;
     }
     try { validateSessionId(session); }
     catch { return void res.status(400).json({ error: "invalid session id" }); }
+    if (images.length > 0) {
+      try {
+        content = withImageNotes(content, saveImages(session, images));
+      } catch (err) {
+        return void res.status(500).json({ error: `could not save the pasted image: ${(err as Error).message}` });
+      }
+    }
     if (closing) return void res.status(503).json({ error: "server shutting down" });
     if (activeChats.has(session)) return void res.status(409).json({ error: "This session already has an active run. Stop it or wait." });
     const agents = loadAgents(loadAgentsOpts);

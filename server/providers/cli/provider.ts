@@ -38,6 +38,7 @@ import type { CliAdapter, CliEvent } from "./types.js";
 import { claudeMcpConfig, mcpSecretValues, writeOwnerMarker, writeTempMcpConfig, type ResolvedMcpServer, type TempMcpConfig } from "./mcp.js";
 import { sensitivePaths, writeKiroAgent } from "./kiro-agent.js";
 import { studioPaths } from "../../config.js";
+import { attachmentsRoot } from "../../attachments.js";
 import { kiroProfileFormat, prepareKiroWindowsHome, type KiroHomeLinks } from "./kiro-home.js";
 import { pointerEnvOnly, preparePassthrough, type LinkedPassthrough } from "./passthrough.js";
 import type { CliPassthroughSettings } from "../../../shared/types.js";
@@ -255,7 +256,10 @@ export class CliProvider implements Provider {
     // others stay a single default so opening the picker does not spawn them.
     const fallback: Model[] = [{ id: "default", label: `${this.adapter.label} (its own default model)`, provider: this.name }];
     const probe = this.adapter.modelProbe;
-    if (!probe) return fallback;
+    if (!probe) {
+      const fixed = this.adapter.staticModels ?? [];
+      return [...fallback, ...fixed.map((m): Model => ({ id: m.id, label: m.label, provider: this.name }))];
+    }
     const env = this.opts.baseEnv ?? process.env;
     const bin = resolveBinary(this.opts.binary() ?? this.adapter.program, env);
     if (!bin) return fallback;
@@ -459,7 +463,7 @@ export class CliProvider implements Provider {
       return;
     }
     Object.assign(overlay, dirOverlay.env);
-    const argv = [bin, ...this.adapter.argv({ prompt, mode: "chat", ...(model ? { model } : {}), ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}), ...(rulesProfile ? { rulesProfile: true } : {}) })];
+    const argv = [bin, ...this.adapter.argv({ prompt, mode: "chat", ...(model ? { model } : {}), ...(tmp ? { mcpConfigPath: tmp.file } : {}), ...(agentName ? { agentName } : {}), ...(own ? { ownConfig: true } : {}), ...(rulesProfile ? { rulesProfile: true } : {}), ...(prompt.includes(attachmentsRoot()) ? { addDirs: [attachmentsRoot()] } : {}) })];
     const map = this.adapter.createMapper();
     const q = new EventQueue<SseEvent>();
     let errored = false;

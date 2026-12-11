@@ -591,6 +591,7 @@ export const api = {
     provider?: string;
     model?: string;
     approvalMode?: string;
+    images?: { mediaType: string; data: string }[];
   }) => req<{ ok: boolean }>("/api/chat/send", { method: "POST", body: JSON.stringify(body) }),
 
   cancelChat: (session: string) => req<{ ok: boolean; cancelled: boolean }>("/api/chat/cancel", { method: "POST", body: JSON.stringify({ session }) }),

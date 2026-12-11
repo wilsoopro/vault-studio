@@ -82,7 +82,8 @@ export interface ToolItem {
  * the persisted turn's `ts` on reload, or the browser clock for a live turn.
  */
 export type ChatItem =
-  | { kind: "user"; uid?: number; text: string; at?: number }
+  /** images: how many pictures went with the message (shown under its text). */
+  | { kind: "user"; uid?: number; text: string; images?: number; at?: number }
   | { kind: "assistant"; uid?: number; text: string; streaming?: boolean; lessonsApplied?: string[]; at?: number }
   | ToolItem
   | { kind: "diff"; uid?: number; path: string; unified: string }
@@ -391,7 +392,8 @@ export interface StoreState {
   refreshConfig: () => Promise<void>;
   testProvider: (name: string, provider?: ProviderInput) => Promise<TestConnectionResult>;
 
-  send: (paneId: string, text: string) => Promise<SendOutcome>;
+  /** images: pasted, dropped or attached pictures (base64), sent with the text. */
+  send: (paneId: string, text: string, images?: ChatImagePayload[]) => Promise<SendOutcome>;
   stop: (paneId: string) => void;
   retryLast: (paneId: string) => Promise<void>;
   resolveApproval: (
@@ -418,6 +420,12 @@ let yoloTimer: ReturnType<typeof setInterval> | undefined;
  * not take the message; the text is back in the box and an error card says why.
  */
 export type SendOutcome = "sent" | "busy" | "empty" | "failed";
+
+/** A picture sent with a message: its MIME type and base64 bytes (lib/chat-images.ts). */
+export interface ChatImagePayload {
+  mediaType: string;
+  data: string;
+}
 
 /** Panes whose send is still starting: a second Enter in that window does nothing. */
 const sendsInFlight = new Set<string>();
@@ -1761,9 +1769,11 @@ export const useStore = create<StoreState>((set, get) => {
       return api.testProvider(name, provider);
     },
 
-    async send(paneId, text) {
+    async send(paneId, text, images) {
       const trimmed = text.trim();
-      if (!trimmed) return "empty";
+      const pics = images ?? [];
+      // A picture on its own is a message too.
+      if (!trimmed && pics.length === 0) return "empty";
       if (!get().panes.some((p) => p.id === paneId)) return "empty";
       // Chat window UX: one send at a time per pane, and never over a reply
       // that is still running (the server refuses it with 409, which used to
@@ -1813,7 +1823,7 @@ export const useStore = create<StoreState>((set, get) => {
         // Wait (bounded) for the SSE connection so we don't miss early events.
         const ready = get().chats[sessionId]?.ready;
         if (ready) await Promise.race([ready, new Promise<void>((r) => setTimeout(r, 2000))]);
-        const userItem: ChatItem = { kind: "user", uid: nextItemUid(), text: trimmed, at: Date.now() };
+        const userItem: ChatItem = { kind: "user", uid: nextItemUid(), text: trimmed, ...(pics.length > 0 ? { images: pics.length } : {}), at: Date.now() };
         set((state) => {
           const chat = state.chats[sessionId] ?? { items: [], streaming: false };
           return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, userItem], streaming: true } } };
@@ -1822,6 +1832,7 @@ export const useStore = create<StoreState>((set, get) => {
           await api.send({
             session: sessionId,
             content: trimmed,
+            ...(pics.length > 0 ? { images: pics } : {}),
             ...(pane.agent ? { agent: pane.agent } : {}),
             ...(pane.provider ? { provider: pane.provider } : {}),
             ...(pane.model ? { model: pane.model } : {}),

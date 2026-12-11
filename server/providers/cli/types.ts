@@ -58,6 +58,8 @@ export interface CliRunArgs {
    * 2.28 argv, byte for byte.
    */
   rulesProfile?: boolean;
+  /** Extra folders the CLI may read this run (claude: --add-dir), e.g. pasted chat images. */
+  addDirs?: readonly string[];
 }
 
 export type AuthState = "ok" | "login-needed" | "unknown";
@@ -91,6 +93,11 @@ export interface CliAdapter {
    * and listModels does not spawn anything.
    */
   readonly modelProbe?: { args: readonly string[]; parse(stdout: string): { id: string; label: string }[] };
+  /**
+   * Models offered in the picker when the CLI has no list command (claude).
+   * Each id is passed as --model. Ignored when modelProbe is set.
+   */
+  readonly staticModels?: readonly { id: string; label: string }[];
   /**
    * Item 8: the CLI accepts the app's MCP servers as a config FILE via argv
    * (claude: --mcp-config). Others use their own MCP config for now.
