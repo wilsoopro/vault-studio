@@ -103,10 +103,12 @@ function ImportCard({ kind, title, hint, accept, brainRoots }: { kind: ImportKin
         } catch {
           throw new Error("that file is not JSON");
         }
-        const r = await api.importCapture(doc);
+        // A file over the server's 8 MB limit is sent in pieces.
+        const r = await api.importCaptureFile(doc);
         const d = r.dropped;
         const dropped = d.invalid + d.denied + d.duplicate + d.stale + d.overCap;
-        setResult({ ok: true, text: `Imported ${r.accepted} event(s) (${r.shape === "studio" ? "Vault Studio export" : "ci_events export"}); dropped ${dropped}: ${d.duplicate} duplicate, ${d.stale} too old, ${d.invalid} invalid, ${d.denied} denied site, ${d.overCap} over the cap.` });
+        const pieces = r.pieces > 1 ? ` in ${r.pieces} parts` : "";
+        setResult({ ok: true, text: `Imported ${r.accepted} event(s)${pieces} (${r.shape === "studio" ? "Vault Studio export" : "ci_events export"}); dropped ${dropped}: ${d.duplicate} duplicate, ${d.stale} too old, ${d.invalid} invalid, ${d.denied} denied site, ${d.overCap} over the cap.` });
       } else {
         const r = await api.importKnowledge(kind, file, kind === "brain" ? { brainRoot } : {});
         if (r.target === "memory") setResult({ ok: true, text: `Added ${r.notes} note(s) to Memory, tagged "import".` });

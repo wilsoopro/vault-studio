@@ -507,17 +507,27 @@ Capture is off until you turn it on. <!-- docs/CONFIG.md "Capture (the Vault Cap
 1. Open **Work**, then **CI Engine**. Find **Get the recorder working**. It
    has four steps. <!-- web/src/pages/CiEngine.tsx:309-455 -->
 2. Step 1: press **Turn capture on**.
-3. Step 2: install a userscript manager such as Tampermonkey in your browser
-   if you do not have one. Then press **Open Userscripts** and press
-   **Install** next to **Vault Capture**.
-4. Step 3: open one of your allowed sites. A consent box appears. Choose
-   **Turn on**. Click around for a minute.
-5. Back in CI Engine press **Refresh**. Events are sent every 10 seconds.
+3. Step 2: press **Install in your browser**. In the desktop app the link
+   opens in your default browser; if you work in another browser, press
+   **Copy link** and open it there. The page names your browser and lists
+   what to do: add a userscript manager (Tampermonkey or Violentmonkey) if
+   it has none, press **Install Vault Capture**, then **Install** again on
+   the manager's screen.
+4. Step 3: in that browser open one of your allowed sites. A consent box
+   appears. Choose **Turn on**. Click around for a minute. The install page
+   changes to **Working** once events arrive.
+5. Back in CI Engine press **Refresh**. Events are sent about every 10
+   seconds.
 
-**You are done when** **Events kept** is above zero.
+**You are done when** step 3 of the checklist shows a tick and your browser
+is listed under **Your data** with "last sent".
 
-**If it goes wrong:** if **Install** does nothing, press **Copy script** and
-paste it into a new script in your userscript manager. The desktop sensor is
+**If it goes wrong:** in Chrome, Edge, Brave or Opera, open the browser's
+extensions page, choose **Details** on the userscript manager and turn on
+**Allow User Scripts**. If no install screen opens, press **Copy the script
+instead** on the install page and paste it into a new script in your
+userscript manager. Do not install the sensor inside the desktop app window:
+it is a private browser profile and records nothing. The desktop sensor is
 a separate download, needs Python 3, and is Windows only for now. Skip it
 this month if you are not on Windows.
 <!-- web/src/pages/CiEngine.tsx:377 -->

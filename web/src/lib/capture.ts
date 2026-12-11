@@ -40,3 +40,60 @@ export function matchLabel(m: string): string {
   const path = (x[2] ?? "").replace(/\/?\*$/, "");
   return `${x[1]}${path}`;
 }
+
+/**
+ * The server refuses a request body over 8 MB, and a month of capture from
+ * an older dashboard is larger than that. A capture export with an `events`
+ * array is cut into pieces whose JSON stays under `maxBytes`, each with the
+ * same envelope fields (schema, version, kind, ...), so every piece imports
+ * like the whole file would. Anything else (not an object, no events array,
+ * already small) comes back as the one piece it is.
+ */
+export function splitCaptureImport(doc: unknown, maxBytes = 6 * 1024 * 1024): unknown[] {
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return [doc];
+  const envelope = doc as Record<string, unknown>;
+  const events = envelope["events"];
+  if (!Array.isArray(events)) return [doc];
+  const rest = { ...envelope };
+  delete rest["events"];
+  const enc = new TextEncoder();
+  const base = enc.encode(JSON.stringify({ ...rest, events: [] })).length;
+  if (base + enc.encode(JSON.stringify(events)).length <= maxBytes) return [doc];
+  const pieces: unknown[] = [];
+  let cur: unknown[] = [];
+  let size = base;
+  for (const e of events) {
+    const n = enc.encode(JSON.stringify(e)).length + 1;
+    if (cur.length > 0 && size + n > maxBytes) {
+      pieces.push({ ...rest, events: cur });
+      cur = [];
+      size = base;
+    }
+    cur.push(e);
+    size += n;
+  }
+  if (cur.length > 0) pieces.push({ ...rest, events: cur });
+  return pieces;
+}
+
+/** Totals of several import results (one per piece of a split import). */
+export function sumImportResults<R extends { accepted: number; dropped: Record<string, number> }>(results: readonly R[]): { accepted: number; dropped: Record<string, number> } {
+  const dropped: Record<string, number> = {};
+  let accepted = 0;
+  for (const r of results) {
+    accepted += r.accepted;
+    for (const [k, n] of Object.entries(r.dropped)) dropped[k] = (dropped[k] ?? 0) + n;
+  }
+  return { accepted, dropped };
+}
+
+/** Where one sensor install has got to, in words, from its two timestamps. */
+export function installState(i: { lastUsedAt: number | null; lastEventAt?: number | null }, now: number = Date.now()): { tone: "ok" | "warn" | "idle"; text: string } {
+  const DAY = 86_400_000;
+  if (typeof i.lastEventAt === "number") {
+    const when = new Date(i.lastEventAt).toLocaleString();
+    return now - i.lastEventAt > DAY ? { tone: "warn", text: `last sent ${when}; nothing since` } : { tone: "ok", text: `last sent ${when}` };
+  }
+  if (i.lastUsedAt !== null) return { tone: "warn", text: "connected, but has not sent any events yet" };
+  return { tone: "idle", text: "never connected: not installed in a browser that records, or not turned on" };
+}

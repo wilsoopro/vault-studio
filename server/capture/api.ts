@@ -160,6 +160,12 @@ export interface CreateCaptureDeps {
   backlog: { store: BacklogStore; hasProject: (id: string) => boolean };
   /** Optional: one no-tools model question, for the plain-words explanation. Absent = rules only. */
   assist?: Assist;
+  /**
+   * True when Studio runs as the desktop app. Its window is a private browser
+   * profile, so a sensor installed from inside it can never record: the
+   * status says so and the UI offers the install link instead.
+   */
+  desktopApp?: boolean;
   log?: (msg: string) => void;
   now?: () => number;
 }
@@ -172,9 +178,18 @@ export interface Capture {
   /**
    * Wave 4 (#8): the same numbers GET /capture/status and GET
    * /capture/candidates report (stored events, and the merged candidate
-   * list), for the Pipeline snapshot. Read-only.
+   * list), for the Pipeline snapshot. Read-only. `lastReceivedAt` is when a
+   * sensor last delivered events (null = never; imported events do not count).
    */
-  pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number };
+  pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number; lastReceivedAt: number | null };
+}
+
+/** How many of the newest stored events the intake remembers, to refuse a batch it already stored. */
+export const INGEST_DEDUPE_KEYS = 20_000;
+
+/** The identity of one event for the intake's duplicate check (the control is part of it: two clicks in one millisecond differ by it). */
+function ingestKey(e: CaptureEvent): string {
+  return `${e.ts}|${e.tool}|${e.route}|${e.action}|${e.control ?? ""}|${e.session}`;
 }
 
 export function createCapture(deps: CreateCaptureDeps): Capture {
@@ -189,6 +204,44 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
   let lastPrune = 0;
 
   const cfg = () => deps.config.capture;
+
+  /**
+   * The intake delivers at least once: a sensor re-sends a batch whose reply
+   * it never saw (the tab closed, the laptop slept, the reply took longer
+   * than its timeout). Without a check here that batch was stored twice and
+   * every count built on it doubled. The keys of the newest stored events
+   * are kept in memory (seeded from the file on first use, reset whenever
+   * the file is changed by anything but the intake).
+   */
+  let recentKeys: Set<string> | undefined;
+  function recentIngestKeys(): Set<string> {
+    if (!recentKeys) {
+      const { events } = store.read();
+      recentKeys = new Set(events.slice(-INGEST_DEDUPE_KEYS).map(ingestKey));
+    }
+    return recentKeys;
+  }
+  function remember(keys: readonly string[]): void {
+    const set = recentIngestKeys();
+    for (const k of keys) set.add(k);
+    // A Set keeps insertion order, so the first entries are the oldest.
+    let over = set.size - INGEST_DEDUPE_KEYS;
+    if (over <= 0) return;
+    for (const k of set) {
+      set.delete(k);
+      if (--over <= 0) break;
+    }
+  }
+  const forgetRecent = (): void => {
+    recentKeys = undefined;
+  };
+
+  /** When a sensor last delivered events, across every install (null = never). */
+  function lastReceivedAt(): number | null {
+    let newest: number | null = null;
+    for (const i of installs.list()) if (i.lastEventAt !== null && (newest === null || i.lastEventAt > newest)) newest = i.lastEventAt;
+    return newest;
+  }
 
   /** Retention: drop events older than capture.retentionDays, at most hourly. */
   function maybePrune(force = false): void {
@@ -225,7 +278,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     const { events, truncated } = store.read();
     const recent = events.length > MINE_MAX_EVENTS ? events.slice(-MINE_MAX_EVENTS) : events;
     const mined = mineCandidates(recent);
-    const early = mineEarlySignals(recent, new Set(mined.map((c) => c.id)));
+    const early = mineEarlySignals(recent, mined);
     cached = { key, events, truncated: truncated || recent.length < events.length, readCut: truncated, mined, early };
     return cached;
   }
@@ -253,7 +306,15 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     const seen = new Set<string>();
     const merged = mined.map((c) => {
       seen.add(c.id);
-      const s = state[c.id];
+      // A decision stored under an id this pattern had before its rotations
+      // were folded (c.aliases) still applies, and is not listed a second time.
+      let s = state[c.id];
+      for (const alias of c.aliases ?? []) {
+        if (state[alias]) {
+          seen.add(alias);
+          s ??= state[alias];
+        }
+      }
       return s ? { ...c, status: s.status, ...(s.backlogItemId ? { backlogItemId: s.backlogItemId } : {}), ...(s.liveAt ? { liveAt: s.liveAt } : {}), ...(s.verification ? { verification: s.verification } : {}) } : c;
     });
     for (const [id, s] of Object.entries(state)) {
@@ -324,13 +385,18 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       if (!cfg().enabled && req.path !== "/api/capture/policy") return void res.status(403).json({ error: "capture is off; turn it on in the CI Engine view" });
       // Per-install rate limit, after auth so a stranger cannot spend an install's budget.
       if (!perInstall.tryAcquire(install, INGEST_RATE_PER_MIN, now())) return void res.status(429).json({ error: "rate limit exceeded" });
+      // Which install this is, for the "last delivered" stamp.
+      res.locals["captureInstall"] = install;
       next();
     };
 
     app.get("/api/capture/policy", authenticate, (_req, res) => {
       const rules = captureRules(cfg());
       res.setHeader("Cache-Control", "no-store");
-      res.json({ enabled: rules.enabled, siteMode: rules.siteMode, allowHosts: rules.allowHosts, deny: [...rules.denyHosts, ...categoryHosts(rules)], desktopApps: rules.desktopApps, denyApps: rules.denyApps, skipAppKinds: rules.skipAppKinds });
+      // detailHosts: the sensor reduces a route before it leaves the page, so
+      // it has to know which sites keep their page words (the server applies
+      // the same list again on arrival).
+      res.json({ enabled: rules.enabled, siteMode: rules.siteMode, allowHosts: rules.allowHosts, deny: [...rules.denyHosts, ...categoryHosts(rules)], desktopApps: rules.desktopApps, denyApps: rules.denyApps, skipAppKinds: rules.skipAppKinds, detailHosts: rules.detailHosts });
     });
 
     app.post("/api/capture/events", authenticate, parse, (req: Request, res: Response) => {
@@ -338,13 +404,33 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       if (!body || !Array.isArray(body.events)) return void res.status(400).json({ error: "expected {events: [...]}" });
       if (body.events.length > MAX_EVENTS_PER_POST) return void res.status(400).json({ error: `at most ${MAX_EVENTS_PER_POST} events per request` });
       const t = now();
-      const dropped: Record<DropReason, number> = { invalid: 0, denied: 0, stale: 0 };
-      const accepted = [];
+      const dropped: Record<DropReason | "duplicate", number> = { invalid: 0, denied: 0, stale: 0, duplicate: 0 };
+      const accepted: CaptureEvent[] = [];
+      const keys: string[] = [];
+      let known: Set<string>;
+      try {
+        known = recentIngestKeys();
+      } catch (err) {
+        log(`[capture] could not read stored events: ${(err as Error).message}`);
+        return void res.status(500).json({ error: "could not store events" });
+      }
+      const inBatch = new Set<string>();
       for (const raw of body.events) {
         // The server's own privacy pass: route re-stripped, deny list, allow-listed fields only.
         const r = sanitizeEvent(raw, { now: t, retentionDays: cfg().retentionDays, denyHosts: cfg().denyHosts, rules: captureRules(cfg()) });
-        if ("event" in r) accepted.push(r.event);
-        else dropped[r.drop]++;
+        if (!("event" in r)) {
+          dropped[r.drop]++;
+          continue;
+        }
+        // Already stored (a batch sent again), or twice in this batch.
+        const key = ingestKey(r.event);
+        if (known.has(key) || inBatch.has(key)) {
+          dropped.duplicate++;
+          continue;
+        }
+        inBatch.add(key);
+        keys.push(key);
+        accepted.push(r.event);
       }
       try {
         // Review m4: the event cap is enforced on append (with retention).
@@ -353,6 +439,10 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
         log(`[capture] could not store events: ${(err as Error).message}`);
         return void res.status(500).json({ error: "could not store events" });
       }
+      remember(keys);
+      // "Delivered" means this install sent real events, new or already held.
+      const install: unknown = res.locals["captureInstall"];
+      if (typeof install === "string" && accepted.length + dropped.duplicate > 0) installs.markEvents(install);
       maybePrune();
       res.json({ accepted: accepted.length, dropped });
     });
@@ -392,7 +482,10 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       try {
         const removed = store.removeWhere((event) => isToolRefused(event.tool, rules));
         // Removal shrinks the file, changing the snapshot's mtime/size key even on coarse clocks.
-        if (removed > 0) cached = undefined;
+        if (removed > 0) {
+          cached = undefined;
+          forgetRecent();
+        }
         res.json({ removed });
       } catch (err) {
         log(`[capture] could not apply recording rules: ${(err as Error).message}`);
@@ -411,14 +504,17 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
         newestTs: events[events.length - 1]?.ts ?? null,
         tools: new Set(events.map((e) => e.tool)).size,
         installs: installs.list(),
+        lastReceivedAt: lastReceivedAt(),
+        desktopApp: deps.desktopApp === true,
         denyHosts: cfg().denyHosts,
         builtInDenyHosts: [...BUILT_IN_DENY_HOSTS],
       };
       res.json(status);
     });
 
-    api.post("/capture/installs", (_req, res) => {
-      const minted = installs.mint();
+    api.post("/capture/installs", (req, res) => {
+      const raw = (req.body as { label?: unknown } | undefined)?.label;
+      const minted = installs.mint(typeof raw === "string" ? raw : undefined);
       // The id is logged; the secret never is.
       log(`[capture] new capture install ${minted.id}.`);
       res.status(201).json(minted);
@@ -440,6 +536,8 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
 
     api.delete("/capture/events", (_req, res) => {
       store.clear();
+      cached = undefined;
+      forgetRecent();
       log("[capture] stored events purged by the user.");
       res.json({ ok: true });
     });
@@ -494,6 +592,8 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
         log(`[capture] could not store imported events: ${(err as Error).message}`);
         return fail(res, 500, "could not store events");
       }
+      // The intake's duplicate check is re-seeded from the file on its next use.
+      if (accepted.length > 0) forgetRecent();
       maybePrune();
       log(`[capture] imported ${accepted.length} event(s) (${shape} shape); dropped ${Object.values(dropped).reduce((a, n) => a + n, 0)}.`);
       const result: CaptureImportResult = { shape, accepted: accepted.length, dropped };
@@ -551,7 +651,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       } catch {
         return fail(res, 404, "the desktop sensor is missing from this install");
       }
-      const minted = installs.mint();
+      const minted = installs.mint("Desktop sensor");
       log(`[capture] new capture install ${minted.id} (desktop sensor).`);
       const text = raw.replace("__VS_INGEST_URL__", `http://127.0.0.1:${deps.config.port}/api/capture/events`).replace("__VS_CAPTURE_SECRET__", minted.secret);
       res.setHeader("Content-Type", "text/x-python; charset=utf-8");
@@ -625,7 +725,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
     });
   }
 
-  function pipelineView(): { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number } {
+  function pipelineView(): { enabled: boolean; events: number; candidates: CaptureCandidate[]; newestTs: number | null; sensors: number; lastReceivedAt: number | null } {
     const c = candidates();
     const { events } = snapshot();
     return {
@@ -634,6 +734,7 @@ export function createCapture(deps: CreateCaptureDeps): Capture {
       candidates: c.candidates,
       newestTs: events[events.length - 1]?.ts ?? null,
       sensors: installs.list().length,
+      lastReceivedAt: lastReceivedAt(),
     };
   }
 

@@ -9,7 +9,10 @@
  * Four miners, the ideas taken from the old CI Engine:
  *  - sequence: the same n steps (3..8) repeated within sessions, longest
  *    first; a shorter run already covered by a longer accepted one is not
- *    reported again. Cost = median step gap x (n-1) per run.
+ *    reported again. Cost = median step gap x (n-1) per run. Runs are counted
+ *    without overlap, and one routine is one candidate: the same steps read
+ *    from another starting step are folded together, and the loop between two
+ *    sites is dropped when a sequence already reports that ping-pong.
  *  - hotspot: one page (or one known control on a page) visited many times a
  *    day. Cost = median dwell per visit (or a quarter-minute per click).
  *  - dwell: a page where time on page is long AND uniform (low coefficient of
@@ -86,7 +89,8 @@ const STEP_GAP_CAP_MS = 60_000;
 /** At most this many candidates are returned (best first). */
 const MAX_CANDIDATES = 50;
 
-type Mined = Omit<CaptureCandidate, "id" | "status" | "title">;
+/** `idKey`: what the id is derived from when that is not `key` (a folded sequence; see mineSequences). */
+type Mined = Omit<CaptureCandidate, "id" | "status" | "title"> & { idKey?: string };
 
 function utcDay(ts: number): string {
   return new Date(ts).toISOString().slice(0, 10);
@@ -181,6 +185,11 @@ function mineSequences(sessions: Session[], days: number, s: MinerSettings): Min
   for (let n = s.ngram.maxN; n >= s.ngram.minN; n--) {
     const counts = new Map<string, { count: number; sessions: Set<string>; gaps: number[]; occ: { si: number; i: number }[] }>();
     streams.forEach((st, si) => {
+      // Each sequence is counted at most once per stretch of steps. A window
+      // sliding over A,B,A,B,A,B,... would count the same steps again at
+      // every second position, which multiplied the rate and the minutes
+      // (one 27-minute habit was reported as 65 minutes a day).
+      const nextFree = new Map<string, number>();
       for (let i = 0; i + n <= st.toks.length; i++) {
         let allClaimed = true;
         for (let j = i; j < i + n; j++) {
@@ -194,6 +203,8 @@ function mineSequences(sessions: Session[], days: number, s: MinerSettings): Min
           .slice(i, i + n)
           .map((x) => x.t)
           .join(">>");
+        if ((nextFree.get(key) ?? 0) > i) continue;
+        nextFree.set(key, i + n);
         let rec = counts.get(key);
         if (!rec) {
           rec = { count: 0, sessions: new Set(), gaps: [], occ: [] };
@@ -214,14 +225,37 @@ function mineSequences(sessions: Session[], days: number, s: MinerSettings): Min
       }
     }
   }
+  // The same routine caught at a different starting step (A,B,A,B and
+  // B,A,B,A; or A,B,A and B,A,B) is one habit: keep the more frequent
+  // reading, and derive the id from a form that does not depend on which
+  // reading that is.
+  const groups = new Map<string, typeof accepted>();
+  for (const g of accepted) {
+    const canon = canonicalSequence(g.key);
+    const list = groups.get(canon);
+    if (list) list.push(g);
+    else groups.set(canon, [g]);
+  }
+  const folded = [...groups].map(([canon, members]) => {
+    const best = [...members].sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1))[0]!;
+    const sessions = new Set<string>();
+    for (const m of members) for (const s of m.sessions) sessions.add(s);
+    return { ...best, sessions, canon, memberKeys: members.map((m) => m.key) };
+  });
   // A shorter sequence inside a longer accepted one, at a similar count, is the same habit.
-  const final = accepted.filter((g) => !accepted.some((h) => h.n > g.n && `>>${h.key}>>`.includes(`>>${g.key}>>`) && g.count <= h.count * 1.5));
+  const final = folded.filter((g) => !folded.some((h) => h.n > g.n && `>>${h.key}>>`.includes(`>>${g.key}>>`) && g.count <= h.count * 1.5));
   return final.map((g) => {
     const minutesPerOccurrence = (median(g.gaps) * (g.n - 1)) / 60_000;
     const perDay = g.count / days;
+    // The ids this routine had before rotations were folded, so a decision
+    // made on any of them (dismissed, queued, live) is carried over.
+    const id = candidateId("sequence", g.canon);
+    const aliases = [...new Set(g.memberKeys.map((k) => candidateId("sequence", k)))].filter((a) => a !== id);
     return {
       kind: "sequence",
       key: g.key,
+      idKey: g.canon,
+      ...(aliases.length > 0 ? { aliases } : {}),
       steps: g.key.split(">>"),
       occurrencesPerDay: round1(perDay),
       minutesPerDay: round1(perDay * minutesPerOccurrence),
@@ -230,6 +264,41 @@ function mineSequences(sessions: Session[], days: number, s: MinerSettings): Min
       minutesPerOccurrence: round2(minutesPerOccurrence),
     };
   });
+}
+
+/**
+ * One form for every reading of a routine: for strict alternation between
+ * two steps (A,B,A,... of length n), the two steps in order plus n, so
+ * A,B,A and B,A,B fold together; otherwise the lexicographically smallest
+ * rotation of the ">>"-joined key.
+ */
+function canonicalSequence(key: string): string {
+  const toks = key.split(">>");
+  const distinct = [...new Set(toks)];
+  if (distinct.length === 2 && toks.every((t, i) => i === 0 || t !== toks[i - 1])) return `${[...distinct].sort().join(">>")}>>x${toks.length}`;
+  let best = key;
+  for (let i = 1; i < toks.length; i++) {
+    const r = [...toks.slice(i), ...toks.slice(0, i)].join(">>");
+    if (r < best) best = r;
+  }
+  return best;
+}
+
+/** The tool of a step token ("tool route action[ control]"). */
+function stepTool(step: string): string {
+  return step.split(" ")[0] ?? "";
+}
+
+/**
+ * "a <-> b" (the loop miner's key) when a sequence is nothing but strict
+ * alternation between two sites or apps, else null. Such a sequence and the
+ * loop between the same two are one habit.
+ */
+function alternationPair(steps: readonly string[]): string | null {
+  const tools = steps.map(stepTool);
+  if (new Set(tools).size !== 2) return null;
+  for (let i = 1; i < tools.length; i++) if (tools[i] === tools[i - 1]) return null;
+  return [...new Set(tools)].sort().join(" <-> ");
 }
 
 function mineHotspots(sessions: Session[], days: number, s: MinerSettings): Mined[] {
@@ -402,20 +471,54 @@ export function mineCandidates(all_: readonly CaptureEvent[], settings: MinerSet
   const events = minable(all_);
   if (events.length < 2) return [];
   const { sessions, days } = sessionize(events);
-  const all = [...mineSequences(sessions, days, settings), ...mineHotspots(sessions, days, settings), ...mineDwell(sessions, days, settings), ...mineLoops(sessions, days, settings)];
+  const sequences = mineSequences(sessions, days, settings);
+  // Ping-pong between two sites that is already reported as a sequence (with
+  // the pages named) is not reported again as a loop between the same two.
+  const alternating = new Set(sequences.map((s) => alternationPair(s.steps)).filter((p): p is string => p !== null));
+  const loops = mineLoops(sessions, days, settings).filter((l) => !alternating.has(l.key));
+  const all = [...sequences, ...mineHotspots(sessions, days, settings), ...mineDwell(sessions, days, settings), ...loops];
   return all
-    .map((m): CaptureCandidate => ({ ...m, id: candidateId(m.kind, m.key), title: describeCandidate(m), status: "new" }))
+    .map(({ idKey, ...m }): CaptureCandidate => ({ ...m, id: candidateId(m.kind, idKey ?? m.key), title: describeCandidate(m), status: "new" }))
     .sort((a, b) => b.minutesPerDay - a.minutesPerDay || b.occurrencesPerDay - a.occurrencesPerDay || (a.id < b.id ? -1 : 1))
     .slice(0, MAX_CANDIDATES);
 }
 
+/** True when `inner` occurs as consecutive steps of `outer`, read as a cycle (so any rotation of it matches). */
+function containsCyclic(outer: readonly string[], inner: readonly string[]): boolean {
+  if (inner.length === 0 || inner.length > outer.length) return false;
+  const doubled = [...outer, ...outer];
+  for (let i = 0; i < outer.length; i++) {
+    let same = true;
+    for (let j = 0; j < inner.length; j++) {
+      if (doubled[i + j] !== inner[j]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return true;
+  }
+  return false;
+}
+
 /**
- * Early signals: what the looser thresholds find that the real ones do not
- * (`exclude` = the ids already reported as candidates). Best first, capped.
+ * Early signals: what the looser thresholds find that the real ones do not.
+ * `candidates` are the patterns already reported. An early signal is left
+ * out when it is one of them, when it is the same routine read longer or
+ * from another starting step, or when it is the loop of a reported
+ * two-site routine. Best first, capped.
  */
-export function mineEarlySignals(events: readonly CaptureEvent[], exclude: ReadonlySet<string>): CaptureCandidate[] {
+export function mineEarlySignals(events: readonly CaptureEvent[], candidates: readonly CaptureCandidate[]): CaptureCandidate[] {
+  const ids = new Set<string>();
+  for (const c of candidates) {
+    ids.add(c.id);
+    for (const a of c.aliases ?? []) ids.add(a);
+  }
+  const reported = candidates.filter((c) => c.kind === "sequence");
+  const pairs = new Set(reported.map((c) => alternationPair(c.steps)).filter((p): p is string => p !== null));
   return mineCandidates(events, EARLY_MINER_SETTINGS)
-    .filter((c) => !exclude.has(c.id))
+    .filter((c) => !ids.has(c.id) && !(c.aliases ?? []).some((a) => ids.has(a)))
+    .filter((c) => !(c.kind === "sequence" && reported.some((r) => containsCyclic(c.steps, r.steps) || containsCyclic(r.steps, c.steps))))
+    .filter((c) => !(c.kind === "loop" && pairs.has(c.key)))
     .slice(0, MAX_EARLY_SIGNALS);
 }
 

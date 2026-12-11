@@ -294,12 +294,12 @@ describe("capture rules routes", () => {
       expect(off.status).toBe(200);
       expect(off.headers.get("access-control-allow-origin")).toBeNull();
       expect(off.headers.get("cache-control")).toBe("no-store");
-      expect(await off.json()).toEqual({ enabled: false, siteMode: "all", allowHosts: [], deny: [], desktopApps: true, denyApps: [], skipAppKinds: [] });
+      expect(await off.json()).toEqual({ enabled: false, siteMode: "all", allowHosts: [], deny: [], desktopApps: true, denyApps: [], skipAppKinds: [], detailHosts: [] });
       // Ingest is still refused while off, so only the read-only policy is exempt.
       expect((await ingest(secret, ["a.example"])).status).toBe(403);
       await setCapture({ enabled: true, siteMode: "only", allowHosts: ["work.example"], denyHosts: ["mine.example"], denyCategories: ["jobs"], desktopApps: false, denyApps: ["sap"], skipAppKinds: ["chat"] });
       const on = (await (await bare("GET", "/api/capture/policy", { authorization: `Bearer ${secret}` })).json()) as Record<string, unknown>;
-      expect(on).toEqual({ enabled: true, siteMode: "only", allowHosts: ["work.example"], deny: ["mine.example", ...DENY_CATEGORIES.jobs.hosts], desktopApps: false, denyApps: ["sap"], skipAppKinds: ["chat"] });
+      expect(on).toEqual({ enabled: true, siteMode: "only", allowHosts: ["work.example"], deny: ["mine.example", ...DENY_CATEGORIES.jobs.hosts], desktopApps: false, denyApps: ["sap"], skipAppKinds: ["chat"], detailHosts: [] });
       expect(JSON.stringify(on)).not.toContain(secret);
     });
 

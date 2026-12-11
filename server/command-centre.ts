@@ -77,10 +77,21 @@ export interface RecorderCardSummary {
   sensors: number;
   /** Newest stored event (ms), or null. */
   newestTs: number | null;
+  /**
+   * When a sensor last delivered events (ms), or null when none ever has.
+   * Imported events do not count, so a recorder living on an old import reads
+   * as quiet. Absent (older callers) = judge by `newestTs`, as before.
+   */
+  lastReceivedAt?: number | null;
   candidates: { title: string; minutesPerDay: number; status: string }[];
 }
 
 const RECORDER_QUIET_MS = 24 * 60 * 60_000;
+
+/** "4 Dec 2026": a day as people read it, for the card's text. */
+function dayLabel(ts: number): string {
+  return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
 
 /**
  * The workflow recorder card: off, waiting for a sensor, quiet, collecting,
@@ -122,6 +133,15 @@ export function recorderCard(r: RecorderCardSummary, now: number): CommandCentre
     return card;
   }
   const quiet = r.newestTs !== null && now - r.newestTs > RECORDER_QUIET_MS;
+  // A feed that stopped is said first, even with patterns waiting: those
+  // patterns then come from old or imported data and will age out.
+  if (r.lastReceivedAt !== undefined && (r.lastReceivedAt === null || now - r.lastReceivedAt > RECORDER_QUIET_MS)) {
+    card.tone = "warn";
+    card.status = r.lastReceivedAt === null ? "No sensor has sent anything yet" : `Nothing received since ${dayLabel(r.lastReceivedAt)}`;
+    const waiting = fresh.length > 0 ? ` The ${plural(fresh.length, "pattern")} waiting come from older or imported events.` : "";
+    card.detail = `Install the sensor in the browser you work in (CI Engine, Install in your browser), then choose Turn on on any site.${waiting}`;
+    return card;
+  }
   if (fresh.length > 0) {
     const top = fresh[0]!;
     card.tone = "warn";

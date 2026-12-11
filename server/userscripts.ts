@@ -56,11 +56,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Request, Response, Router } from "express";
+import type { Express, Request, Response, Router } from "express";
 import type { Build, BuildProject, Config, UserscriptInfo, UserscriptPack, UserscriptPackImportResult, UserscriptPackScript } from "../shared/types.js";
 import { USERSCRIPT_PACK_LIMITS, USERSCRIPT_PACK_SCHEMA } from "../shared/types.js";
 import { git } from "./builds/worktree.js";
 import { serverWrite } from "./builds/server-writes.js";
+import { browserInfo, expiredPage, INSTALL_LINK_PREFIX, installPage, installPageHeaders, InstallLinks } from "./capture/install-links.js";
 import { lexists } from "./fs-guard.js";
 import { requestIsHttps } from "./login.js";
 import { isSharedWildcardBase } from "./public-suffixes.js";
@@ -395,10 +396,20 @@ export interface CreateUserscriptsDeps {
   config: Config;
   dir: string;
   dataHome: string;
-  /** Mint a capture install for a served sensor (server/capture/secrets.ts). */
-  mintCaptureSecret: () => { id: string; secret: string };
+  /** Mint a capture install for a served sensor (server/capture/secrets.ts). `label` names the browser. */
+  mintCaptureSecret: (label?: string) => { id: string; secret: string };
   /** Review m6: rotate an existing install's secret (undefined = unknown id). */
-  rotateCaptureSecret: (id: string) => { id: string; secret: string } | undefined;
+  rotateCaptureSecret: (id: string, label?: string) => { id: string; secret: string } | undefined;
+  /** An install's last check-in and last delivery, for an install link's status (undefined = revoked). */
+  captureInstall?: (id: string) => { lastUsedAt: number | null; lastEventAt: number | null } | undefined;
+  /**
+   * The desktop app only: open a sensor install link in the user's default
+   * browser (true = started). Absent everywhere else, where the page shows
+   * the link instead.
+   */
+  openInBrowser?: (url: string) => boolean;
+  /** True in the desktop app, whose window cannot run a sensor (the Userscripts view says so). */
+  desktopApp?: boolean;
   /** Review M1: look up a build and its project for the Accept-screen list. */
   getBuild: (id: string) => Build | undefined;
   getProject: (id: string) => BuildProject | undefined;
@@ -690,14 +701,28 @@ export function createUserscripts(deps: CreateUserscriptsDeps) {
     return out;
   }
 
-  /** The loopback origin the sensor should post to (it may only @connect 127.0.0.1 / localhost). */
-  function ingestUrl(req: Request): string {
+  /** This server's loopback base URL as the request reached it (only a loopback Host is trusted). */
+  function loopbackBase(req: Request): string {
     const host = req.get("host") ?? "";
     // Only a loopback Host header is trusted for the URL; anything else
     // (a proxy name, a spoofed header) falls back to the configured port.
     const safe = /^(?:127\.0\.0\.1|localhost):\d{1,5}$/.test(host) ? host : `127.0.0.1:${deps.config.port}`;
-    return `http://${safe}/api/capture/events`;
+    return `http://${safe}`;
   }
+
+  /** The loopback origin the sensor should post to (it may only @connect 127.0.0.1 / localhost). */
+  function ingestUrl(req: Request): string {
+    return `${loopbackBase(req)}/api/capture/events`;
+  }
+
+  /** The bundled sensor with this server's ingest address and `secret` filled in, or null when the file is missing. */
+  function sensorText(ingest: string, secret: string): string | null {
+    const raw = readScript(BUNDLED_FILE);
+    return raw === null ? null : raw.replace("__VS_INGEST_URL__", ingest).replace("__VS_CAPTURE_SECRET__", secret);
+  }
+
+  /** Install links (server/capture/install-links.ts): the sensor for a browser that is not signed in. */
+  const installLinks = new InstallLinks(now);
 
   /** This browser's capture install id, from the m6 cookie (validated). */
   function installCookie(req: Request): string | undefined {
@@ -733,7 +758,8 @@ export function createUserscripts(deps: CreateUserscriptsDeps) {
         // SameSite=Strict, and is scoped to this route; knowing an id only
         // lets a signed-in user rotate it (this route is token-gated).
         const prior = installCookie(req);
-        const issued = (prior !== undefined ? deps.rotateCaptureSecret(prior) : undefined) ?? deps.mintCaptureSecret();
+        const label = browserInfo(req.get("user-agent")).label;
+        const issued = (prior !== undefined ? deps.rotateCaptureSecret(prior, label) : undefined) ?? deps.mintCaptureSecret(label);
         const secure = requestIsHttps(req) ? "; Secure" : "";
         res.setHeader("Set-Cookie", `${INSTALL_COOKIE}=${issued.id}; HttpOnly; SameSite=Strict; Path=/api/userscripts; Max-Age=31536000${secure}`);
         text = raw.replace("__VS_INGEST_URL__", ingestUrl(req)).replace("__VS_CAPTURE_SECRET__", issued.secret);
@@ -1010,8 +1036,69 @@ export function createUserscripts(deps: CreateUserscriptsDeps) {
 
   const flag = (v: unknown): boolean => v === "1" || v === "true";
 
+  /**
+   * The install-link routes. Mounted on the app BEFORE the token-gated /api
+   * router, because the browser that opens a link is not signed in to Studio:
+   * the link's code is the credential (see install-links.ts for what it can
+   * and cannot do). Only GETs; nothing here reads or changes anything else.
+   */
+  function registerPublicRoutes(app: Express): void {
+    const code = (req: Request): string => String(req.params["code"] ?? "");
+    const nonce = (): string => crypto.randomBytes(16).toString("base64");
+
+    app.get(`${INSTALL_LINK_PREFIX}:code`, (req, res) => {
+      const n = nonce();
+      installPageHeaders((k, v) => res.setHeader(k, v), n);
+      const expiresAt = installLinks.expiresAt(code(req));
+      if (expiresAt === undefined) return void res.status(404).type("text/html").send(expiredPage(n));
+      res.type("text/html").send(installPage({ code: code(req), nonce: n, userAgent: req.get("user-agent"), expiresAt }));
+    });
+
+    app.get(`${INSTALL_LINK_PREFIX}:code/vault-capture.user.js`, (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      const label = browserInfo(req.get("user-agent")).label;
+      const issued = installLinks.fetchScript(code(req), () => {
+        const minted = deps.mintCaptureSecret(label);
+        log(`[userscripts] install link: new capture install ${minted.id} (${label}).`);
+        return minted;
+      });
+      if (issued === undefined) return void res.status(404).type("text/plain").send("// this install link has expired; make a new one in Vault Studio");
+      if (issued === "used-up") return void res.status(410).type("text/plain").send("// this install link has been used up; make a new one in Vault Studio");
+      const text = sensorText(ingestUrl(req), issued.secret);
+      if (text === null) return void res.status(404).type("text/plain").send("// the bundled sensor is missing");
+      // text/plain + nosniff: a page cannot run it with a <script> tag (see install-links.ts).
+      res.type("text/plain; charset=utf-8").send(text);
+    });
+
+    app.get(`${INSTALL_LINK_PREFIX}:code/status`, (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      const state = installLinks.state(code(req), (id) => deps.captureInstall?.(id));
+      res.status(state === "expired" ? 404 : 200).json({ state });
+    });
+  }
+
   function registerApiRoutes(api: Router): void {
-    api.get("/userscripts", (_req, res) => res.json({ scripts: list() }));
+    api.get("/userscripts", (_req, res) => res.json({ scripts: list(), desktopApp: deps.desktopApp === true }));
+    // A link that installs the sensor in another browser on this computer.
+    // POST: it creates a credential, so a prefetch or a reload never makes one.
+    // {open: true} in the desktop app also opens it in the default browser.
+    api.post("/capture/install-links", (req, res) => {
+      const link = installLinks.create();
+      const url = `${loopbackBase(req)}${INSTALL_LINK_PREFIX}${link.code}`;
+      const wantOpen = (req.body as { open?: unknown } | undefined)?.open === true;
+      let opened = false;
+      if (wantOpen && deps.openInBrowser) {
+        try {
+          opened = deps.openInBrowser(url);
+        } catch (err) {
+          log(`[userscripts] could not open the install link in the default browser: ${(err as Error).message}`);
+        }
+      }
+      res.setHeader("Cache-Control", "no-store");
+      res.status(201).json({ url, expiresAt: link.expiresAt, opened });
+    });
     // Package E: before /userscripts/:file, which would otherwise claim "pack".
     api.get("/userscripts/pack", (_req, res) => {
       const pack = exportPack();
@@ -1039,5 +1126,5 @@ export function createUserscripts(deps: CreateUserscriptsDeps) {
     });
   }
 
-  return { list, registerAcceptedBuild, inspectBuild, exportPack, importPack, registerApiRoutes };
+  return { list, registerAcceptedBuild, inspectBuild, exportPack, importPack, registerApiRoutes, registerPublicRoutes };
 }

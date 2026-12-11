@@ -69,6 +69,53 @@ test.describe("recorder on the hub, explained", () => {
   });
 });
 
+test.describe("sensor install link (any browser on this computer)", () => {
+  test("a browser that is not signed in opens the link, gets the steps and the sensor, and the page shows when events arrive", async ({ browser, page, server, request }) => {
+    const headers = { "x-vault-token": server.token };
+    expect((await request.post(`${server.baseURL}/api/config/home`, { headers, data: { capture: { enabled: true } } })).status()).toBe(200);
+
+    // Studio's own page makes the link (the signed-in side).
+    await page.goto(appUrl(server, "intro=skip&view=ci-engine"));
+    await page.getByTestId("capture-consent").getByTestId("sensor-install-create").click();
+    const url = await page.getByTestId("sensor-install-url").first().inputValue();
+    expect(url).toMatch(/\/api\/capture\/install\/[A-Za-z0-9_-]{32}$/);
+
+    // Another browser profile with no Studio cookie at all.
+    const other = await browser.newContext();
+    const tab = await other.newPage();
+    const errors: string[] = [];
+    tab.on("pageerror", (e) => errors.push(e.message));
+    tab.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await tab.goto(url.replace(/^http:\/\/127\.0\.0\.1:\d+/, server.baseURL));
+    await expect(tab.getByRole("heading", { level: 1 })).toContainText("Install Vault Capture in");
+    await expect(tab.locator("#vs-status")).toHaveClass(/waiting/);
+
+    // The userscript manager fetches the script; then the sensor turns on and sends.
+    const script = await (await other.request.get(`${url.replace(/^http:\/\/127\.0\.0\.1:\d+/, server.baseURL)}/vault-capture.user.js`)).text();
+    const secret = /CAPTURE_SECRET = "([^"]+)"/.exec(script)?.[1] ?? "";
+    expect(secret.length).toBeGreaterThan(30);
+    await expect(tab.locator("#vs-status")).toHaveClass(/downloaded/, { timeout: 10_000 });
+    expect((await request.get(`${server.baseURL}/api/capture/policy`, { headers: { authorization: `Bearer ${secret}` } })).status()).toBe(200);
+    await expect(tab.locator("#vs-status")).toHaveClass(/connected/, { timeout: 10_000 });
+    const sent = await request.post(`${server.baseURL}/api/capture/events`, { headers: { authorization: `Bearer ${secret}` }, data: { events: [{ ts: Date.now(), tool: "work.example.com", route: "/orders", action: "pageview", session: "s_link" }] } });
+    expect(sent.status()).toBe(200);
+    await expect(tab.locator("#vs-status")).toHaveClass(/receiving/, { timeout: 10_000 });
+    await expect(tab.locator("#vs-status")).toContainText("events are arriving");
+    // The page's script ran under its strict CSP without errors.
+    expect(errors).toEqual([]);
+    // The link never signed that browser in.
+    expect((await other.request.get(`${server.baseURL}/api/capture/status`)).status()).toBe(401);
+    await other.close();
+
+    // Back in Studio: the install is named after the browser and shows it has sent.
+    await page.getByTestId("capture-refresh").click();
+    await expect(page.getByTestId("capture-install").filter({ hasText: "last sent" })).toHaveCount(1);
+
+    await request.post(`${server.baseURL}/api/config/home`, { headers, data: { capture: { enabled: false } } });
+    await request.delete(`${server.baseURL}/api/capture/events`, { headers });
+  });
+});
+
 test.describe("jarvis understands", () => {
   test("a request in the user's own words is read, shown, and answered; a laptop command waits for a yes; an unknown one offers the closest", async ({ page, server }) => {
     await page.goto(appUrl(server, "intro=skip&view=jarvis"));

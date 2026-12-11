@@ -11,6 +11,7 @@
  * Run as a child (`--child`) of scripts/start-desktop.mjs: readiness and a
  * single-use sign-in nonce go to the parent over IPC, never to stdout/logs.
  */
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import fs from "node:fs";
@@ -19,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigSchema, type Config } from "../shared/types.js";
+import { INSTALL_LINK_PREFIX } from "./capture/install-links.js";
 import { dropRetiredClis, studioPaths, writeConfigAtomic } from "./config.js";
 import { folderGuard, newRootRefusal, type FolderGuard } from "./folders.js";
 import { createApp, type AppContext } from "./index.js";
@@ -128,17 +130,55 @@ export function desktopCliBaseEnv(env: NodeJS.ProcessEnv, allowCliPath: boolean)
 const SENSOR_ROUTES = [{ method: "POST", path: "/api/capture/events" }, { method: "GET", path: "/api/capture/policy" }] as const;
 
 /**
+ * The argv that opens `url` in the user's default browser, or null when the
+ * URL is not a sensor install link on this server (`port`). Only such a URL
+ * is ever handed to the OS: http, 127.0.0.1, this port, the install-link
+ * prefix and a link code, nothing else (no query, no fragment). Windows uses
+ * explorer.exe (it hands an http URL to the default browser); macOS `open`;
+ * elsewhere `xdg-open`.
+ */
+export function defaultBrowserArgv(url: string, port: number, platform: NodeJS.Platform = process.platform): string[] | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" || u.hostname !== LOOPBACK || u.port !== String(port) || u.search !== "" || u.hash !== "") return null;
+  if (!u.pathname.startsWith(INSTALL_LINK_PREFIX) || !/^[A-Za-z0-9_-]{32}$/.test(u.pathname.slice(INSTALL_LINK_PREFIX.length))) return null;
+  if (platform === "win32") return [path.join(process.env["SystemRoot"] ?? "C:\\Windows", "explorer.exe"), u.href];
+  if (platform === "darwin") return ["open", u.href];
+  return ["xdg-open", u.href];
+}
+
+/** Open a sensor install link in the default browser (see defaultBrowserArgv). True when the program was started. */
+function openInDefaultBrowser(url: string, port: number): boolean {
+  const argv = defaultBrowserArgv(url, port);
+  if (!argv) return false;
+  const child = spawn(argv[0]!, argv.slice(1), { shell: false, detached: true, stdio: "ignore", windowsHide: true });
+  child.on("error", () => undefined);
+  child.unref();
+  return true;
+}
+
+/**
  * Exact loopback Host/Origin gate (DNS-rebinding and cross-site defence).
  *
- * Two exceptions to the Origin rule: capture ingest and the read-only policy.
- * Userscript managers call them from an extension Origin, not Studio's. Both
- * require the sensor's own bearer secret and grant no CORS access. The Host
- * rule still applies, so a rebound DNS name cannot reach them.
+ * Exceptions to the Origin rule, never to the Host rule:
+ *  - capture ingest and the read-only policy: userscript managers call them
+ *    from an extension Origin, not Studio's. Both require the sensor's own
+ *    bearer secret and grant no CORS access;
+ *  - GETs under the sensor install-link prefix: opened in the user's own
+ *    browser and fetched by its userscript manager (an extension Origin).
+ *    Each needs the link's code, and none sends a CORS header, so another
+ *    site can make a request but never read the answer.
+ * The Host rule still applies, so a rebound DNS name cannot reach them.
  */
 export function desktopRequestAllowed(host: string | undefined, origin: string | undefined, port: number, method?: string, urlPath?: string): boolean {
   const expected = `${LOOPBACK}:${port}`;
   if (host !== expected) return false;
   if (origin === undefined || origin === `http://${expected}`) return true;
+  if (method === "GET" && typeof urlPath === "string" && urlPath.startsWith(INSTALL_LINK_PREFIX)) return true;
   return SENSOR_ROUTES.some((route) => method === route.method && urlPath === route.path);
 }
 
@@ -235,6 +275,10 @@ export async function startDesktop(opts: DesktopOptions): Promise<DesktopHandle>
     kiroAgentsDir: null, mcpImportHome: null, historyHome: emptyHome, userHome: emptyHome, guardHome,
     cliBaseEnv: desktopCliBaseEnv(process.env, opts.allowCliPath === true),
     sandbox: () => ({ mode: "none" }),
+    // The window is a private browser profile: the recorder offers install links instead,
+    // and can open one in the default browser (port is read when a link is opened).
+    desktopApp: true,
+    openInBrowser: (url) => openInDefaultBrowser(url, port),
   });
   await ctx.pluginsReady;
   // The automations scheduler runs, so an ENABLED job (the Daily brief at

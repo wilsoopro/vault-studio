@@ -5692,3 +5692,10 @@ kbd {
 .vs-cr-seen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
 .vs-cr-seen li { display: flex; align-items: center; gap: 12px; }
 .vs-cr-seen-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* CI Engine / Userscripts: "Install in your browser" (a link for any browser on this computer). */
+.vs-cie-install { display: grid; gap: 8px; justify-items: start; width: 100%; min-width: 0; }
+.vs-cie-install-link { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.vs-cie-install-link p { margin: 0; }
+.vs-cie-install-row { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; }
+.vs-cie-install-row .vs-input { flex: 1 1 260px; min-width: 0; }

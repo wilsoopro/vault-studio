@@ -43,8 +43,9 @@ interface Node {
 type Responder = (o: { method: string; url: string; data?: string; onload: (r: { status: number; responseText: string }) => void; onerror: () => void }) => void;
 
 /** One page load of the userscript. `store` is the shared GM storage. */
-function load(opts: { host: string; store: Record<string, unknown>; now: number; responder?: Responder }) {
+function load(opts: { host: string; store: Record<string, unknown>; now: number; responder?: Responder; href?: string }) {
   const reqs: Array<{ method: string; url: string; body: any }> = [];
+  const menus: Array<{ label: string; fn: () => void }> = [];
   const registry = new Map<string, Node>();
   const timers: Array<() => void> = [];
   const mk = (tag: string): Node => {
@@ -62,7 +63,7 @@ function load(opts: { host: string; store: Record<string, unknown>; now: number;
   const docEl = mk("html");
   const alerts: string[] = [];
   const ctx: Record<string, unknown> = {
-    location: { host: opts.host, href: `http://${opts.host}/page` },
+    location: { host: opts.host, href: opts.href ?? `http://${opts.host}/page` },
     document: {
       hidden: false, addEventListener() {}, getElementById: (id: string) => registry.get(id) ?? null,
       createElement: (t: string) => mk(t), documentElement: docEl,
@@ -70,11 +71,12 @@ function load(opts: { host: string; store: Record<string, unknown>; now: number;
     window: { addEventListener() {} },
     history: { pushState() {}, replaceState() {} },
     GM_getValue: (k: string, d: unknown) => (k in opts.store ? opts.store[k] : d),
-    GM_setValue: (k: string, v: unknown) => { opts.store[k] = JSON.parse(JSON.stringify(v)); },
+    GM_setValue: (k: string, v: unknown) => { opts.store[k] = v === undefined ? undefined : JSON.parse(JSON.stringify(v)); },
     GM_xmlhttpRequest: (o: any) => {
       reqs.push({ method: o.method, url: o.url, body: o.data ? JSON.parse(o.data) : null });
       (opts.responder ?? (() => {}))(o);
     },
+    GM_registerMenuCommand: (label: string, fn: () => void) => { menus.push({ label, fn }); return menus.length; },
     setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
     clearTimeout() {}, setInterval() { return 0; },
     Date: { now: () => opts.now }, URL, Math, JSON, Array, alert: (m: string) => alerts.push(m), console,
@@ -83,7 +85,8 @@ function load(opts: { host: string; store: Record<string, unknown>; now: number;
   const dot = () => registry.get("vs-cap-dot");
   const color = () => dot()?.style.background ?? /background:(#[0-9a-f]+)/.exec(dot()?.attrs.style ?? "")?.[1];
   const openMenu = () => { dot()!.listeners.click![0]!({ isTrusted: true, stopPropagation() {} }); return registry.get("vs-cap-menu")!; };
-  return { reqs, timers, dot, color, openMenu, alerts, posts: () => reqs.filter((r) => r.method === "POST") };
+  const consentShown = () => registry.has("vs-cap-consent");
+  return { reqs, timers, dot, color, openMenu, alerts, menus, consentShown, posts: () => reqs.filter((r) => r.method === "POST") };
 }
 
 const ok = (p: unknown): Responder => (o) => { if (o.method === "GET") o.onload({ status: 200, responseText: JSON.stringify(p) }); };
@@ -92,8 +95,8 @@ const T0 = 1_800_000_000_000;
 const ev = (tool: string) => ({ ts: T0, tool, route: "/", action: "pageview", session: "s_1" });
 
 describe("userscript policy (browser sensor)", () => {
-  it("is version 1.3.0 and reads the policy URL next to the ingest URL", () => {
-    expect(SCRIPT).toMatch(/@version\s+1\.3\.0/);
+  it("is version 1.4.0 and reads the policy URL next to the ingest URL", () => {
+    expect(SCRIPT).toMatch(/@version\s+1\.4\.0/);
     const s: Record<string, unknown> = { vs_consent: true };
     const p = load({ host: "example.com", store: s, now: T0, responder: ok({ enabled: true, siteMode: "all", deny: [] }) });
     const get = p.reqs.find((r) => r.method === "GET")!;
@@ -200,7 +203,125 @@ describe("userscript policy (browser sensor)", () => {
     p.timers.forEach((t) => t());
     for (const r of p.reqs) expect(r.url.startsWith("http://127.0.0.1:9/api/capture/")).toBe(true);
   });
+
+  it("1.4.0: records a tool whose name merely contains 'sso' (associate-...), still skips a sign-in host", () => {
+    const work = load({ host: "associate-portal.example.com", store: { vs_consent: true }, now: T0, responder: ok({ enabled: true }) });
+    work.timers.forEach((t) => t());
+    expect(work.dot()).toBeDefined();
+    expect(work.posts().length).toBeGreaterThan(0);
+    const signin = load({ host: "idp-sso.example.com", store: { vs_consent: true }, now: T0, responder: ok({ enabled: true }) });
+    expect(signin.reqs).toHaveLength(0);
+    expect(signin.dot()).toBeUndefined();
+  });
+
+  it("1.4.0: keeps page words on a site the policy lists in detailHosts, and only there", () => {
+    const pol = { enabled: true, siteMode: "all", deny: [], detailHosts: [".example.org"] };
+    const routes = (host: string) => {
+      const p = load({ host, store: { vs_consent: true, vs_policy: { at: T0, policy: pol } }, now: T0 + MIN, href: `http://${host}/team/North7/weekly-summary?x=1` });
+      p.timers.forEach((t) => t());
+      return p.posts().flatMap((r) => r.body.events.map((e: any) => e.route));
+    };
+    expect(routes("tools.example.org")).toContain("/team/{id}/weekly-summary");
+    expect(routes("tools.other.example")).toContain("/team/{id}/{slug}");
+    // The leading dot means subdomains only: the bare domain is not listed.
+    expect(routes("example.org")).toContain("/team/{id}/{slug}");
+  });
+
+  it("1.4.0: clears 're-install needed' once the server accepts its events again", () => {
+    const s: Record<string, unknown> = { vs_consent: true, vs_rejected: true, vs_queue: [ev("fine.example")] };
+    load({ host: "fine.example", store: s, now: T0, responder: (o) => o.onload({ status: 200, responseText: o.method === "GET" ? "{}" : '{"accepted":1}' }) });
+    expect(s.vs_rejected).toBe(false);
+  });
+
+  it("1.4.0: after 'No thanks' it is silent but offers 'Turn Vault Capture on' in the manager's menu, which asks again", () => {
+    const s: Record<string, unknown> = { vs_consent: false };
+    const p = load({ host: "plain.example", store: s, now: T0, responder: ok({ enabled: true }) });
+    p.timers.forEach((t) => t());
+    expect(p.reqs).toEqual([]);
+    expect(p.dot()).toBeUndefined();
+    expect(p.menus.map((m) => m.label)).toEqual(["Turn Vault Capture on"]);
+    p.menus[0]!.fn();
+    expect(s.vs_consent).toBeNull();
+    expect(p.consentShown()).toBe(true);
+  });
 });
+
+describe("userscript in a manager with only the asynchronous GM.* API (Greasemonkey 4, Safari Userscripts)", () => {
+  it("reads its values first, then asks for consent, records and sends; values are stored as JSON text", async () => {
+    const store: Record<string, string> = {};
+    const p = loadAsync({ host: "plain.example", store, now: T0 });
+    await p.settle();
+    expect(p.consentShown()).toBe(true);
+    p.clickYes();
+    await p.settle();
+    expect(JSON.parse(store.vs_consent!)).toBe(true);
+    p.timers.forEach((t) => t());
+    await p.settle();
+    const sent = p.reqs.filter((r) => r.method === "POST").flatMap((r) => r.body.events.map((e: any) => e.action));
+    expect(sent).toContain("pageview");
+    for (const r of p.reqs) expect(r.url.startsWith("http://127.0.0.1:9/api/capture/")).toBe(true);
+  });
+
+  it("a later page in that manager starts straight away from the stored consent", async () => {
+    const store: Record<string, string> = { vs_consent: "true" };
+    const p = loadAsync({ host: "plain.example", store, now: T0 });
+    await p.settle();
+    expect(p.consentShown()).toBe(false);
+    expect(p.dotShown()).toBe(true);
+  });
+});
+
+/** One page load of the userscript in a manager that has ONLY GM.getValue / GM.setValue / GM.xmlHttpRequest. */
+function loadAsync(opts: { host: string; store: Record<string, string>; now: number }) {
+  const reqs: Array<{ method: string; url: string; body: any }> = [];
+  const registry = new Map<string, Node>();
+  const timers: Array<() => void> = [];
+  const mk = (tag: string): Node => {
+    const n: Node = {
+      tag, attrs: {}, style: {}, children: [], textContent: "", listeners: {},
+      setAttribute(k, v) { n.attrs[k] = v; },
+      getAttribute(k) { return n.attrs[k]; },
+      appendChild(c) { n.children.push(c); if (c.attrs.id) registry.set(c.attrs.id, c); return c; },
+      addEventListener(t, f) { (n.listeners[t] ||= []).push(f); },
+      remove() { if (n.attrs.id) registry.delete(n.attrs.id); },
+      focus() {},
+    };
+    return n;
+  };
+  const docEl = mk("html");
+  const GM = {
+    getValue: (k: string) => Promise.resolve(opts.store[k]),
+    setValue: (k: string, v: unknown) => { opts.store[k] = String(v); return Promise.resolve(); },
+    xmlHttpRequest: (o: any) => {
+      reqs.push({ method: o.method, url: o.url, body: o.data ? JSON.parse(o.data) : null });
+      if (o.method === "GET") o.onload({ status: 200, responseText: JSON.stringify({ enabled: true }) });
+      else o.onload({ status: 200, responseText: '{"accepted":1}' });
+    },
+    registerMenuCommand: () => undefined,
+  };
+  const ctx: Record<string, unknown> = {
+    location: { host: opts.host, href: `http://${opts.host}/page` },
+    document: { hidden: false, addEventListener() {}, getElementById: (id: string) => registry.get(id) ?? null, createElement: (t: string) => mk(t), documentElement: docEl },
+    window: { addEventListener() {} },
+    history: { pushState() {}, replaceState() {} },
+    GM,
+    setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+    clearTimeout() {}, setInterval() { return 0; },
+    Date: { now: () => opts.now }, URL, Math, JSON, Array, Promise, Object, alert: () => undefined, console,
+  };
+  vm.runInNewContext(SCRIPT, ctx);
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  return {
+    reqs, timers, settle,
+    consentShown: () => registry.has("vs-cap-consent"),
+    dotShown: () => registry.has("vs-cap-dot"),
+    clickYes: () => {
+      const box = registry.get("vs-cap-consent")!;
+      const find = (n: Node): Node | undefined => (n.attrs.id === "vs-cap-yes" ? n : n.children.map(find).find(Boolean));
+      find(box)!.listeners.click![0]!({ isTrusted: true });
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Desktop sensor: real Python, stdlib mocks, no Windows needed.

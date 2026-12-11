@@ -104,7 +104,8 @@ export interface PickCandidate {
 export interface CreatePipelineDeps {
   config: Config;
   traceFile: string;
-  capture: { pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[] } };
+  /** `lastReceivedAt`: when a sensor last delivered (null = never; absent = not reported, no feed blocker). */
+  capture: { pipelineView: () => { enabled: boolean; events: number; candidates: CaptureCandidate[]; lastReceivedAt?: number | null } };
   backlog: { list: () => BacklogItem[]; pin: (id: string) => BacklogItem | undefined };
   builds: { list: () => Build[]; pendingReviewCap: () => number; hasProjects: () => boolean };
   /** The default provider + model (Settings), or an error to show. */
@@ -234,6 +235,15 @@ export function createPipeline(deps: CreatePipelineDeps) {
     if (pending >= capN) blockers.push({ id: "review-full", tone: "error", title: `Review queue full: ${pending} of ${capN}`, detail: "Nothing new is built while this many builds wait. Accept or reject the ready ones.", view: "builds" });
     else if (build.ready > 0) blockers.push({ id: "review-waiting", tone: "warn", title: `${build.ready} build${build.ready === 1 ? "" : "s"} waiting for your review`, detail: "A build stops at ready until you accept or reject it; the outcome is recorded under Learn.", view: "builds" });
     if (!cap.enabled) blockers.push({ id: "capture-off", tone: "warn", title: "Capture is off", detail: "Without capture nothing new is mined from how you work. Turn it on in the CI Engine view if you want measured friction here.", view: "ci-engine" });
+    else if (cap.lastReceivedAt !== undefined && (cap.lastReceivedAt === null || now() - cap.lastReceivedAt > 24 * 60 * 60_000)) {
+      blockers.push({
+        id: "capture-quiet",
+        tone: "warn",
+        title: cap.lastReceivedAt === null ? "No sensor has sent anything yet" : "No sensor has sent anything in the last day",
+        detail: "Candidates only come from older or imported events until a sensor sends. Install it in the browser you work in from the CI Engine view.",
+        view: "ci-engine",
+      });
+    }
     if (!deps.builds.hasProjects()) blockers.push({ id: "no-projects", tone: "idle", title: "No build project yet", detail: "Register a project in the Command Centre so backlog items can be built.", view: "command-centre" });
     if (queuedItems.length === 0) blockers.push({ id: "no-candidates", tone: "idle", title: "Nothing queued to pick from", detail: "Send a mined candidate to the backlog from the CI Engine, or add an item in the Command Centre.", view: "ci-engine" });
     return {

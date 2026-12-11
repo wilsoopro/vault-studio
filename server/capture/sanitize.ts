@@ -30,6 +30,13 @@
  * "docs.", "wiki.", …) is kept. The deny list is checked on the FULL host
  * first, so "login.acme.example.com" is still denied.
  *
+ * Detail sites (capture.detailHosts, none by default): for a host the user
+ * listed, or a subdomain of one, the full host is the site key and plain
+ * page words are kept ("/team/{id}/weekly-summary" instead of
+ * "/{slug}/{id}/{slug}"). Without that, every tool on one company domain is
+ * the same site and no candidate can say which tool it is about. The id,
+ * email, number, profile and code-host rules above still apply.
+ *
  * Control: only an id from the fixed CONTROL_VOCABULARY (and [a-z-]{1,24})
  * is kept; anything a page made up is dropped to null.
  *
@@ -85,10 +92,71 @@ export const DENY_CATEGORIES: Record<typeof DENY_CATEGORY_IDS[number], { label: 
   jobs: { label: "Job searches", hosts: ["seek", "indeed", "glassdoor"] },
 };
 
-export function captureRules(cfg: CaptureConfig): CaptureRules {
-  const { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps } = cfg;
-  return { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps };
+/**
+ * Built-in words matched on a word boundary of the host (its start, or after
+ * a ".", "-" or "_") instead of as letters anywhere in it. As plain
+ * substrings they also hit ordinary tools: "sso" is inside "associate" and
+ * "professor", "auth" inside "author", "gov" inside "governance". Each
+ * pattern still catches the sign-in hosts its word was listed for. Every
+ * other built-in entry stays a substring, because over-blocking a bank or a
+ * password manager is the safe direction. The browser sensor carries the same
+ * table (userscripts/vault-capture.user.js, DENY_BOUNDARY); a test keeps the
+ * two equal.
+ */
+export const BUILT_IN_DENY_BOUNDARY: Readonly<Record<string, string>> = {
+  // A part of the name that starts or ends with log-in / log-on.
+  login: "(^|[._-])log-?[io]n|log-?[io]n($|[._:-])",
+  signin: "(^|[._-])sign-?[io]n|sign-?[io]n($|[._:-])",
+  // A part that ends in "auth" (oauth2, secureauth, corp-auth), or starts
+  // with it followed by n, z, enticat... or ori[sz]... (never "author").
+  auth: "(^|[._-])auth(\\d*|n|z|enticat[a-z]*|ori[sz][a-z]*)($|[._:-])|auth\\d*($|[._:-])",
+  sso: "(^|[._-])sso|sso\\d*($|[._:-])",
+  // A part that ends in gov or govt: gov.uk, my.gov.au, mygov.au, govt.nz (never "governance").
+  gov: "govt?($|[._:-])",
+  // The password manager (keeper.io, keepersecurity.com), never "timekeeper".
+  keeper: "(^|[._-])keeper(security)?($|[._:-])",
+};
+const DENY_BOUNDARY_RES: ReadonlyMap<string, RegExp> = new Map(Object.entries(BUILT_IN_DENY_BOUNDARY).map(([word, source]) => [word, new RegExp(source)]));
+
+/** True when a host[:port] hits the built-in list (boundary words by pattern, the rest as substrings). */
+export function isBuiltInDenied(tool: string): boolean {
+  const host = tool.toLowerCase();
+  return BUILT_IN_DENY_HOSTS.some((word) => {
+    const re = DENY_BOUNDARY_RES.get(word);
+    return re ? re.test(host) : host.includes(word);
+  });
 }
+
+export function captureRules(cfg: CaptureConfig): CaptureRules {
+  const { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps, detailHosts } = cfg;
+  return { enabled, siteMode, allowHosts, denyHosts, denyCategories, desktopApps, appDetail, skipAppKinds, denyApps, detailHosts };
+}
+
+/**
+ * True when `host` (host[:port]) is covered by one of `detailHosts`:
+ * "example.com" covers the host itself and every subdomain
+ * ("tools.example.com", never "badexample.com"); ".example.com" covers only
+ * its subdomains, for a domain whose bare name is a shop or a personal site.
+ * For such a site the full host and its page words are kept (see
+ * CaptureConfigSchema.detailHosts); the port never decides the match.
+ */
+export function isDetailHost(host: string, detailHosts: readonly string[] | undefined): boolean {
+  if (!detailHosts || detailHosts.length === 0) return false;
+  const h = host.toLowerCase().replace(/:\d{1,5}$/, "");
+  return detailHosts.some((entry) => {
+    const raw = entry.toLowerCase().replace(/:\d{1,5}$/, "");
+    const subdomainsOnly = raw.startsWith(".");
+    const e = raw.replace(/^\.+/, "");
+    return e.length > 0 && ((!subdomainsOnly && h === e) || h.endsWith(`.${e}`));
+  });
+}
+
+/**
+ * A path word kept on a detail host: letters with "-" or "_" inside, at most
+ * 40 characters. Digits never pass (a segment with a digit is {id} before
+ * this is consulted), nor do dots (a "first.last" segment can be a name).
+ */
+const DETAIL_WORD_RE = /^[a-z][a-z_-]{0,39}$/;
 
 export function categoryHosts(rules: CaptureRules): string[] {
   return rules.denyCategories.flatMap((id) => DENY_CATEGORIES[id].hosts);
@@ -160,9 +228,13 @@ export function isAllowedControl(id: unknown): id is string {
 
 /**
  * Reduce any path or URL to the stored route pattern ("/a/{id}/b"). `site`
- * (a site key) turns on the code-host rule. Never throws.
+ * (a site key) turns on the code-host rule. `detail` (the site is one of the
+ * user's detailHosts) also keeps plain page words that are not on the generic
+ * list ("weekly-summary", "rollup"); ids, emails, numbers, names after a
+ * profile prefix and code-host owners are replaced exactly as without it.
+ * Never throws.
  */
-export function sanitizeRoute(raw: string, site?: string): string {
+export function sanitizeRoute(raw: string, site?: string, detail = false): string {
   let p = String(raw ?? "");
   // A full URL: keep only its path. (URL parsing also normalises dot segments.)
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(p)) {
@@ -221,7 +293,7 @@ export function sanitizeRoute(raw: string, site?: string): string {
       if (i < raws.length - 1) out.push("{slug}");
       break;
     }
-    out.push(GENERIC_SEGMENTS.has(s) ? s : "{slug}");
+    out.push(GENERIC_SEGMENTS.has(s) || (detail && DETAIL_WORD_RE.test(s)) ? s : "{slug}");
   }
   return "/" + out.join("/");
 }
@@ -258,10 +330,14 @@ export function siteKey(tool: string): string {
   return sub.every((l) => GENERIC_SUBDOMAINS.has(l)) ? tool : registrable + port;
 }
 
-/** True when the host contains any built-in or user-added deny substring. */
+/**
+ * True when the host hits the built-in list (isBuiltInDenied) or contains one
+ * of the user's own entries. A user entry is a plain substring: it is the
+ * user's explicit choice, and that is how the rules card describes it.
+ */
 export function isDeniedTool(tool: string, extra: readonly string[]): boolean {
   const host = tool.toLowerCase();
-  return [...BUILT_IN_DENY_HOSTS, ...extra].some((s) => s.length > 0 && host.includes(s.toLowerCase()));
+  return isBuiltInDenied(host) || extra.some((s) => s.length > 0 && host.includes(s.toLowerCase()));
 }
 
 /** The prefix of a desktop-app tool id (a host can never contain a colon followed by letters). */
@@ -364,7 +440,10 @@ export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: Cap
   if (ts < opts.now - opts.retentionDays * 86_400_000 || ts > opts.now + FUTURE_SLACK_MS) return { drop: "stale" };
   // The deny list sees the FULL host, before any reduction.
   if (isDeniedTool(host, opts.denyHosts) || (opts.rules && isToolRefused(host, opts.rules))) return { drop: "denied" };
-  const tool = siteKey(host);
+  // A site on the user's detail list keeps its full host and page words;
+  // every other site is reduced to its registrable domain.
+  const detail = isDetailHost(host, opts.rules?.detailHosts);
+  const tool = detail ? host : siteKey(host);
   // Review M3: a control id survives only from the fixed vocabulary.
   const control = isAllowedControl(r["control"]) ? r["control"] : null;
   // Only a page_hide carries a dwell time.
@@ -373,5 +452,5 @@ export function sanitizeEvent(raw: unknown, opts: SanitizeOptions): { event: Cap
     action.data === "page_hide" && typeof dwellRaw === "number" && Number.isFinite(dwellRaw) && dwellRaw >= 0 ? Math.min(Math.round(dwellRaw), DWELL_CAP_MS) : null;
   // A session id is the sensor's random "s_<base36>"; anything else is not trusted.
   const session = typeof r["session"] === "string" && /^s_[a-z0-9]{1,24}$/.test(r["session"]) ? r["session"] : "s_unknown";
-  return { event: { ts, tool, route: sanitizeRoute(r["route"], tool), action: action.data, control, dwellMs, session } };
+  return { event: { ts, tool, route: sanitizeRoute(r["route"], tool, detail), action: action.data, control, dwellMs, session } };
 }
