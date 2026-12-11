@@ -12,7 +12,7 @@ import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
-import { DESKTOP_APP_IDS, DockGeometrySchema, dockIsActive, type DockSessionView } from "../shared/desktop-apps.js";
+import { DESKTOP_APP_IDS, DOCK_MODES, DockGeometrySchema, dockIsActive, type DockSessionView } from "../shared/desktop-apps.js";
 import type { AuditEntry } from "./approval/audit.js";
 import {
   applyHelperEvent,
@@ -94,10 +94,36 @@ describe("helper protocol (pure)", () => {
     // Both rules reach the native code on every path that picks or follows a window.
     expect(ps1).toMatch(/FindAppWindow\(\$info\.Folder, \$info\.SkipTitles\)/);
     expect(ps1).toMatch(/WaitAppWindow\(\$info\.Folder, 60000, \$info\.SkipTitles\)/);
-    expect(ps1).toMatch(/Run\(\$h, \$info\.Folder, \$Marker, \$info\.SkipTitles, \$info\.FollowNewWindow\)/);
+    expect(ps1).toMatch(/Run\(\$h, \$info\.Folder, \$Marker, \$info\.SkipTitles, \$info\.FollowNewWindow, \(\$Mode -eq 'embed'\)\)/);
     expect(ps1).not.toMatch(/FindAppWindow\(\$info\.Folder\)/);
     expect(ps1).toMatch(/followNewWindow \? FindAppWindow\(folder, skipTitles\) : IntPtr\.Zero/);
     expect(ps1).toMatch(/if \(app == studio\)/);
+  });
+
+  it("the script accepts exactly the modes the server offers, and docks when none is given", () => {
+    const ps1 = fs.readFileSync(HELPER_SCRIPT, "utf8");
+    const set = /\[ValidateSet\(([^)]*)\)\]\s*\[string\]\$Mode = '(\w+)'/.exec(ps1);
+    expect(set?.[1]?.split(",").map((s) => s.trim().replace(/'/g, ""))).toEqual([...DOCK_MODES]);
+    expect(set?.[2]).toBe("dock");
+  });
+
+  it("embedding keeps the app's own window style, takes it out before Studio's window goes, and falls back to docking", () => {
+    const ps1 = fs.readFileSync(HELPER_SCRIPT, "utf8");
+    // The child style is never set: with it a click no longer activates the app and keys go to Studio.
+    expect(ps1).not.toMatch(/WS_CHILD\s*=/);
+    expect(ps1).toMatch(/SetParent\(app, studio\);/);
+    // Every way out of the Studio window goes through TakeOut, which gives the app its own window back.
+    expect(ps1).toMatch(/SetParent\(app, IntPtr\.Zero\);/);
+    expect(ps1).toMatch(/if \(embedded\) TakeOut\(app, studio\);\s*if \(moved\) PutBack\(app, original\);/);
+    // The page turns embedding off before it unloads; the helper then holds the app as a separate window.
+    expect(ps1).toMatch(/cmd == "embed off"\) embedAllowed = false;/);
+    expect(ps1).toMatch(/bool wantEmbed = embedMode && embedAllowed && !embedFailed;/);
+    expect(ps1).toMatch(/if \(!wantEmbed\)\s*\{[^}]*TakeOut\(app, studio\);/);
+    // Windows refusing is not an error: the session carries on docked.
+    expect(ps1).toMatch(/embedFailed = true;\s*Emit\("embed-failed", null, null\);/);
+    // Its own Minimise or Maximise button takes it out, like a docked app.
+    expect(ps1).toMatch(/PopOut\(app, studio, original, SW_SHOWMINNOACTIVE\); Emit\("ended", "reason", "minimized"\)/);
+    expect(ps1).toMatch(/PopOut\(app, studio, original, SW_SHOWMAXIMIZED\); Emit\("ended", "reason", "maximized"\)/);
   });
 
   it("writes the pane as one geom line with plain decimals", () => {
@@ -114,7 +140,7 @@ describe("helper protocol (pure)", () => {
   });
 
   it("moves a session through its states; final states never change", () => {
-    let v: DockSessionView = { session: "a".repeat(32), marker: "b".repeat(12), state: "starting" };
+    let v: DockSessionView = { session: "a".repeat(32), marker: "b".repeat(12), state: "starting", mode: "dock" };
     v = applyHelperEvent(v, { event: "launching" });
     expect(v.state).toBe("launching");
     v = applyHelperEvent(v, { event: "waiting-studio" });
@@ -132,8 +158,34 @@ describe("helper protocol (pure)", () => {
     expect(applyHelperEvent({ ...v, state: "docked" }, { event: "error", message: "  Could not find this Studio window.  " })).toMatchObject({ state: "error", message: "Could not find this Studio window." });
   });
 
+  it("tracks whether an embed session's app is inside the Studio window", () => {
+    let v: DockSessionView = { session: "a".repeat(32), marker: "b".repeat(12), state: "waiting-studio", mode: "embed" };
+    v = applyHelperEvent(v, { event: "embedded" });
+    expect(v).toMatchObject({ state: "waiting-studio", embedded: true });
+    v = applyHelperEvent(v, { event: "docked" });
+    expect(v).toMatchObject({ state: "docked", embedded: true });
+    // Out of view while the pane is hidden: still inside.
+    v = applyHelperEvent(v, { event: "hidden" });
+    expect(v).toMatchObject({ state: "hidden", embedded: true });
+    // Taken out before the page unloads, and put back afterwards.
+    v = applyHelperEvent(v, { event: "detached" });
+    expect(v).toMatchObject({ embedded: false });
+    expect(v.embedFailed).toBeUndefined();
+    v = applyHelperEvent(v, { event: "embedded" });
+    expect(v.embedded).toBe(true);
+    // Any end leaves it outside.
+    expect(applyHelperEvent(v, { event: "ended", reason: "maximized" })).toMatchObject({ state: "ended", reason: "maximized", embedded: false });
+    expect(applyHelperEvent(v, { event: "error", message: "x" })).toMatchObject({ state: "error", embedded: false });
+    expect(sessionAfterExit(v, 0, "")).toMatchObject({ state: "ended", reason: "server", embedded: false });
+    expect(sessionAfterExit(v, 1, "boom")).toMatchObject({ state: "error", embedded: false });
+    // Windows refused: not an end, the session is docked instead.
+    const refused = applyHelperEvent({ ...v, embedded: false }, { event: "embed-failed" });
+    expect(refused).toMatchObject({ state: "hidden", embedded: false, embedFailed: true });
+    expect(dockIsActive(refused)).toBe(true);
+  });
+
   it("a helper that exits without saying how it ended: clean exit = ended, else an error with its stderr", () => {
-    const live: DockSessionView = { session: "a".repeat(32), marker: "b".repeat(12), state: "docked" };
+    const live: DockSessionView = { session: "a".repeat(32), marker: "b".repeat(12), state: "docked", mode: "dock" };
     expect(sessionAfterExit(live, 0, "")).toMatchObject({ state: "ended", reason: "server" });
     expect(sessionAfterExit(live, 1, "Add-Type:\n compile failed")).toMatchObject({ state: "error", message: "The dock helper stopped (exit 1): Add-Type: compile failed" });
     const ended: DockSessionView = { ...live, state: "ended", reason: "released" };
@@ -315,6 +367,7 @@ describe("routes", () => {
     const drive: [string, unknown][] = [
       ["/desktop-apps/antigravity/dock/geometry", { session: view.session, ...VIEWPORT }],
       ["/desktop-apps/antigravity/dock/visibility", { session: view.session, visible: false }],
+      ["/desktop-apps/antigravity/dock/embed", { session: view.session, embed: false }],
       ["/desktop-apps/antigravity/dock/release", { session: view.session }],
     ];
     for (const [p, body] of drive) expect((await raw("POST", p, phone, body)).status, p).toBe(403);
@@ -336,25 +389,89 @@ describe("routes", () => {
 
   it("Chrome docks and opens through the same fixed, audited helper", async () => {
     const { helpers, audits, call } = await start();
-    const r = await call("POST", "/desktop-apps/chrome/dock", {});
+    const r = await call("POST", "/desktop-apps/chrome/dock", { mode: "dock" });
     expect(r.status).toBe(201);
     const view = r.body as unknown as DockSessionView;
     expect(audits).toEqual([expect.objectContaining({ tool: "desktop-app-dock", args: { app: "chrome" }, mode: "human" })]);
-    expect(helpers[0]!.args).toEqual(["-Action", "dock", "-App", "chrome", "-Marker", view.marker]);
+    expect(helpers[0]!.args).toEqual(["-Action", "dock", "-App", "chrome", "-Marker", view.marker, "-Mode", "dock"]);
     expect((await call("POST", "/desktop-apps/chrome/dock/release", { session: view.session })).status).toBe(202);
+  });
+
+  it("embeds by default: its own audit line, the mode on the helper's command line, in and out on request", async () => {
+    const { helpers, audits, logs, call } = await start();
+    // Not a mode: nothing is audited or started.
+    expect((await call("POST", "/desktop-apps/claude/dock", { mode: "float" })).status).toBe(400);
+    expect((await call("POST", "/desktop-apps/claude/dock", { mode: "embed", extra: 1 })).status).toBe(400);
+    expect(helpers).toHaveLength(0);
+    expect(audits).toHaveLength(0);
+
+    // No mode given: Open inside embeds.
+    const r = await call("POST", "/desktop-apps/claude/dock", {});
+    expect(r.status).toBe(201);
+    const view = r.body as unknown as DockSessionView;
+    expect(view).toMatchObject({ state: "starting", mode: "embed" });
+    expect(view.embedded).toBeUndefined();
+    expect(audits).toEqual([expect.objectContaining({ tool: "desktop-app-embed", args: { app: "claude" }, mode: "human", reason: "human: Open inside clicked in Desktop apps" })]);
+    const h = helpers[0]!;
+    expect(h.args).toEqual(["-Action", "dock", "-App", "claude", "-Marker", view.marker, "-Mode", "embed"]);
+
+    const dock = async (): Promise<Record<string, unknown>> => (await call("GET", "/desktop-apps/claude/dock")).body;
+    h.say({ event: "waiting-studio" });
+    h.say({ event: "embedded" });
+    h.say({ event: "docked" });
+    await until(async () => (await dock())["state"] === "docked");
+    expect(await dock()).toMatchObject({ state: "docked", mode: "embed", embedded: true });
+    expect(logs).toContain("[desktop-apps] claude: inside the Studio window");
+
+    // The page takes the app out before it unloads, and asks for it back afterwards.
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: false })).status).toBe(204);
+    await until(() => h.lines.includes("embed off"));
+    h.say({ event: "detached" });
+    await until(async () => (await dock())["embedded"] === false);
+    expect(logs).toContain("[desktop-apps] claude: outside the Studio window");
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: true })).status).toBe(204);
+    await until(() => h.lines.includes("embed on"));
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session })).status).toBe(400);
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: "yes" })).status).toBe(400);
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: "d".repeat(32), embed: true })).status).toBe(404);
+
+    // Windows refusing to embed is not an end: the same session carries on docked.
+    h.say({ event: "embed-failed" });
+    await until(async () => (await dock())["embedFailed"] === true);
+    expect(await dock()).toMatchObject({ state: "docked", embedded: false, embedFailed: true });
+    expect(logs).toContain("[desktop-apps] claude: Windows refused to embed it, so it is docked instead");
+
+    h.say({ event: "ended", reason: "maximized" });
+    h.exit(0);
+    await until(async () => (await dock())["state"] === "ended");
+    expect(await dock()).toMatchObject({ state: "ended", reason: "maximized", embedded: false });
+    const late = await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: false });
+    expect(late.status).toBe(409);
+  });
+
+  it("a dock session never embeds: the unload request is accepted and nothing is sent to the helper", async () => {
+    const { helpers, call } = await start();
+    const view = (await call("POST", "/desktop-apps/claude/dock", { mode: "dock" })).body as unknown as DockSessionView;
+    expect(view.mode).toBe("dock");
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: false })).status).toBe(204);
+    expect((await call("POST", "/desktop-apps/claude/dock/embed", { session: view.session, embed: true })).status).toBe(204);
+    expect((await call("POST", "/desktop-apps/claude/dock/visibility", { session: view.session, visible: false })).status).toBe(204);
+    await until(() => helpers[0]!.lines.includes("hide"));
+    expect(helpers[0]!.lines).toEqual(["hide"]);
   });
 
   it("docks: audited human click, random marker, pane lines on stdin, hide/show, release, final state kept", async () => {
     const { helpers, audits, call } = await start();
-    const r = await call("POST", "/desktop-apps/claude/dock", {});
+    const r = await call("POST", "/desktop-apps/claude/dock", { mode: "dock" });
     expect(r.status).toBe(201);
     const view = r.body as unknown as DockSessionView;
     expect(view.session).toMatch(/^[0-9a-f]{32}$/);
     expect(view.marker).toMatch(/^[0-9a-f]{12}$/);
     expect(view.state).toBe("starting");
-    expect(audits).toEqual([expect.objectContaining({ tool: "desktop-app-dock", args: { app: "claude" }, mode: "human" })]);
+    expect(view.mode).toBe("dock");
+    expect(audits).toEqual([expect.objectContaining({ tool: "desktop-app-dock", args: { app: "claude" }, mode: "human", reason: "human: Dock over this area clicked in Desktop apps" })]);
     const h = helpers[0]!;
-    expect(h.args).toEqual(["-Action", "dock", "-App", "claude", "-Marker", view.marker]);
+    expect(h.args).toEqual(["-Action", "dock", "-App", "claude", "-Marker", view.marker, "-Mode", "dock"]);
 
     // A second Open inside while it is live reuses the session: no new helper, no new audit line.
     expect((await call("POST", "/desktop-apps/claude/dock", {})).body["session"]).toBe(view.session);

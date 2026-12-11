@@ -1,13 +1,18 @@
 /**
  * shared/desktop-apps.ts — Desktop apps: Claude desktop, the Antigravity IDE and Google Chrome opened
- * from Studio, either in their own window or docked into the Desktop apps view. Windows only.
+ * from Studio, in their own window or held in the Desktop apps view (embedded or docked). Windows only.
  *
  * Shared by the server (server/desktop-apps.ts, which runs scripts/windows/desktop-apps.ps1) and the
  * view (web/src/pages/DesktopApps.tsx).
  *
- * Docked is not embedded: a web page cannot hold another program's window. The helper keeps the app's
- * real window lined up over the view's pane and just above the Studio window, so it looks and moves
- * as if it were inside. The app keeps its own sign-in, settings and taskbar button.
+ * Two ways to hold an app in the view's pane (DockMode):
+ *  - embed (Open inside): the helper makes the app's real window a child of the Studio window, so
+ *    Windows moves, clips and minimises it with Studio and it has no taskbar button of its own. The
+ *    app shares the Studio window's fate: see docs/DESKTOP-APPS.md, "What embedding costs".
+ *  - dock: the app stays a separate window that the helper keeps lined up over the pane and just
+ *    above the Studio window. It keeps its own taskbar button.
+ * Either way it is the app itself, with its own sign-in and settings; a web page cannot hold another
+ * program's window, so nothing is copied into the page.
  *
  * This computer only: the server refuses every request that does not come from this computer
  * (a paired phone, another device on the network).
@@ -33,11 +38,16 @@ export const DESKTOP_APP_LABELS: Readonly<Record<DesktopAppId, DesktopAppLabel>>
     name: "Chrome",
     maker: "Google",
     download: "https://www.google.com/chrome/",
-    dockNote: "Your largest Chrome window is docked; your other Chrome windows stay where they are.",
+    dockNote: "Your largest Chrome window is used; your other Chrome windows stay where they are.",
   },
 });
 
-/** Where a dock session is. `ended` and `error` are final. */
+/** How a session holds the app: inside the Studio window, or as a separate window over the pane. */
+export const DOCK_MODES = ["embed", "dock"] as const;
+export type DockMode = (typeof DOCK_MODES)[number];
+export const DockModeSchema = z.enum(DOCK_MODES);
+
+/** Where a dock session is. `ended` and `error` are final. `docked` also covers an embedded app (see `embedded`). */
 export type DockState = "starting" | "launching" | "waiting-studio" | "docked" | "hidden" | "ended" | "error";
 
 /** Why a dock session ended. */
@@ -60,6 +70,12 @@ export interface DockSessionView {
   reason?: DockEndReason;
   /** The helper's own words when it failed. */
   message?: string;
+  /** What was asked for. */
+  mode: DockMode;
+  /** True while the app's window is part of the Studio window. */
+  embedded?: boolean;
+  /** True when embedding was asked for and Windows refused it: the app is docked instead. */
+  embedFailed?: boolean;
 }
 
 export interface DesktopAppView {
@@ -108,6 +124,16 @@ export type DockGeometry = z.infer<typeof DockGeometrySchema>;
 export const DockVisibilitySchema = z.object({ session: SessionIdSchema, visible: z.boolean() }).strict();
 
 export const DockSessionRefSchema = z.object({ session: SessionIdSchema }).strict();
+
+/** Open inside or Dock: which way to hold the app. No body, or no mode, means embed. */
+export const DockStartSchema = z.object({ mode: DockModeSchema.optional() }).strict();
+
+/**
+ * The page asks for the app to be taken out of the Studio window (`embed: false`) before that window
+ * closes or reloads, because Windows destroys a child window with its parent, and to be put back
+ * (`embed: true`) once the page is running again. Only an `embed` session acts on it.
+ */
+export const DockEmbedSchema = z.object({ session: SessionIdSchema, embed: z.boolean() }).strict();
 
 /** True while the session can still be told where the pane is. */
 export function dockIsActive(v: Pick<DockSessionView, "state"> | undefined): boolean {

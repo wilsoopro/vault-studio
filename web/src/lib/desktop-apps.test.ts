@@ -4,10 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { dockIsActive, dockTitleMarker, type DockEndReason, type DockSessionView } from "@shared/desktop-apps";
-import { dialogCoversPane, dockStatusText, geometryChanged, needsMarker, paneGeometry, pollInterval, stripDockMarker, withDockMarker } from "./desktop-apps";
+import { dialogCoversPane, dockStatusText, embedSessions, geometryChanged, needsMarker, paneGeometry, pollInterval, stripDockMarker, withDockMarker } from "./desktop-apps";
 
 const S = "a".repeat(32);
-const view = (state: DockSessionView["state"], extra: Partial<DockSessionView> = {}): DockSessionView => ({ session: S, marker: "0123456789ab", state, ...extra });
+const view = (state: DockSessionView["state"], extra: Partial<DockSessionView> = {}): DockSessionView => ({ session: S, marker: "0123456789ab", state, mode: "dock", ...extra });
 
 describe("pane geometry", () => {
   it("is the pane box in CSS px, the viewport and the scale, rounded to 0.01", () => {
@@ -86,5 +86,47 @@ describe("session follow-up", () => {
     expect(dockStatusText("Claude", undefined)).toBe("");
     const reasons: DockEndReason[] = ["released", "moved", "maximized", "minimized", "app-closed", "studio-closed", "shown-by-you", "server"];
     for (const r of reasons) expect(dockStatusText("X", view("ended", { reason: r })), r).toMatch(/X/);
+    for (const r of reasons) expect(dockStatusText("X", view("ended", { reason: r, mode: "embed" })), r).toMatch(/X/);
+  });
+});
+
+describe("an app inside the Studio window", () => {
+  const embed = (state: DockSessionView["state"], extra: Partial<DockSessionView> = {}): DockSessionView => view(state, { mode: "embed", ...extra });
+
+  it("says inside, out of view, on its way, and docked instead when Windows refused", () => {
+    expect(dockStatusText("Claude", embed("starting"))).toBe("Getting ready to open Claude inside this window…");
+    expect(dockStatusText("Claude", embed("docked", { embedded: true }))).toContain("Claude is inside this window.");
+    expect(dockStatusText("Claude", embed("hidden", { embedded: true }))).toContain("Claude is out of view");
+    // Between "docked over the pane" and "inside", and while it is outside for a page reload.
+    expect(dockStatusText("Claude", embed("docked"))).toBe("Putting Claude inside this window…");
+    expect(dockStatusText("Claude", embed("docked", { embedFailed: true }))).toContain("so it is docked over this area instead");
+    // A docked session never claims to be inside.
+    expect(dockStatusText("Claude", view("docked"))).not.toContain("inside");
+    expect(dockStatusText("Claude", view("hidden"))).toContain("Claude is minimised");
+  });
+  it("says taken out, not undocked, when an embedded app leaves", () => {
+    expect(dockStatusText("Chrome", embed("ended", { reason: "maximized" }))).toBe("You maximised Chrome, so it was taken out of this window.");
+    expect(dockStatusText("Chrome", embed("ended", { reason: "minimized" }))).toBe("You minimised Chrome, so it was taken out of this window.");
+    expect(dockStatusText("Chrome", embed("ended", { reason: "maximized", embedFailed: true }))).toBe("You maximised Chrome, so it was undocked.");
+    expect(dockStatusText("Chrome", embed("ended"))).toBe("Studio stopped holding Chrome.");
+    expect(dockStatusText("Chrome", embed("error"))).toBe("Opening Chrome inside this window failed.");
+  });
+  it("is asked about fast until it is inside, then slowly", () => {
+    expect(pollInterval(embed("docked"))).toBe(700);
+    expect(pollInterval(embed("hidden"))).toBe(700);
+    expect(pollInterval(embed("docked", { embedded: true }))).toBe(2500);
+    expect(pollInterval(embed("hidden", { embedded: true }))).toBe(2500);
+    expect(pollInterval(embed("docked", { embedFailed: true }))).toBe(2500);
+    expect(pollInterval(embed("ended"))).toBeUndefined();
+  });
+  it("lists the sessions to take out before the page unloads: live embed sessions only", () => {
+    const B = "b".repeat(32);
+    expect(embedSessions({})).toEqual([]);
+    expect(embedSessions({ claude: embed("docked", { embedded: true }), chrome: view("docked"), antigravity: embed("ended", { reason: "released" }) })).toEqual([{ id: "claude", session: S }]);
+    // One that is hidden, or still on its way in, is inside (or about to be) all the same.
+    expect(embedSessions({ claude: embed("hidden", { embedded: true }), antigravity: embed("launching", { session: B }) })).toEqual([
+      { id: "claude", session: S },
+      { id: "antigravity", session: B },
+    ]);
   });
 });
