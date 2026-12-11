@@ -9,13 +9,15 @@
  * Overhaul G: the pane header names the tab it shows ("tab N"); the tab strip
  * (TabStrip.tsx) above the grid lists every open chat.
  */
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useStore, type Pane } from "../store";
 import { Transcript } from "./Transcript";
 import { Composer } from "./Composer";
 import { DeckPanel } from "./DeckPanel";
 
-function ChatPane({ pane }: { pane: Pane }) {
+// Chat window UX: memoised, so a keystroke in one pane (a new pane object for
+// it alone) does not re-render the other panes.
+const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
   const activePaneId = useStore((s) => s.activePaneId);
   const setActivePane = useStore((s) => s.setActivePane);
   const sessions = useStore((s) => s.sessions);
@@ -77,7 +79,7 @@ function ChatPane({ pane }: { pane: Pane }) {
       <Composer pane={pane} />
     </section>
   );
-}
+});
 
 export function PaneGrid() {
   const panes = useStore((s) => s.panes);

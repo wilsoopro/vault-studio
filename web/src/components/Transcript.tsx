@@ -7,15 +7,30 @@
  * left with a neutral body). Tool, approval and error items keep their own
  * card styles so they never read as prose. The column is capped to a readable
  * line length (styles.css .vs-transcript-col).
+ *
+ * Chat window UX: the view follows a streaming reply until the reader scrolls
+ * up, then offers "Jump to latest" (useTranscriptFollow). Each item renders
+ * through a memoised row, so a streamed chunk re-renders only the message it
+ * changed; typing in the composer re-renders nothing here (the pane list is
+ * read inside handlers, not subscribed to).
  */
-import { useEffect, useRef } from "react";
-import { useStore, type ChatState } from "../store";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
+import { useStore, type ChatItem, type ChatState, type ToolItem } from "../store";
 import { ApprovalCard, DiffCard, LessonsAppliedChip, Markdown, OptionsChips, TokenCostBadge, ToolCallCard, parseOptions } from "./cards";
 import { ProviderSetupPrompt } from "./OnboardingPrompts";
 import { sessionProviderPrompt, showProviderPrompt } from "../lib/onboarding";
 import { friendlyError, type FixAction } from "../lib/friendly-errors";
 import { CLI_AGENT_SPEC } from "../lib/cli-agent";
+import type { ThemeId } from "../lib/theme";
 import { api } from "../api/client";
+import { useTranscriptFollow } from "./useTranscriptFollow";
+
+type UserItem = Extract<ChatItem, { kind: "user" }>;
+type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
+type DiffItem = Extract<ChatItem, { kind: "diff" }>;
+type ErrorItem = Extract<ChatItem, { kind: "error" }>;
+
+const NO_ITEMS: ChatItem[] = [];
 
 /** HH:MM for the message label; the full local date/time is the tooltip. */
 function MessageTime({ at }: { at?: number }) {
@@ -28,22 +43,153 @@ function MessageTime({ at }: { at?: number }) {
   );
 }
 
-export function Transcript({ sessionId, paneId }: { sessionId?: string; paneId: string }) {
+/** The one next step an error card offers. */
+async function runFix(kind: FixAction, paneId: string): Promise<void> {
+  const s = useStore.getState();
+  switch (kind) {
+    case "use-cli-agent":
+      if (!s.agents.some((a) => a.name === "cli")) await s.saveAgent(CLI_AGENT_SPEC);
+      s.patchPane(paneId, { agent: "cli" });
+      return;
+    case "aws-sign-in":
+      await api.awsLogin().catch(() => s.openProviderSetup());
+      return;
+    case "open-providers":
+      s.openProviderSetup();
+      return;
+    case "open-budget":
+      s.openBudgetSetup();
+      return;
+    case "open-command-centre":
+      s.setView("command-centre");
+      return;
+    case "pick-model":
+      document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="composer-summary"], [data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.focus();
+      return;
+    case "retry":
+      // retryLast sends a message the server never took (kept on its error
+      // card), else the last message sent.
+      await s.retryLast(paneId);
+      return;
+  }
+}
+
+const UserMessage = memo(function UserMessage({ item }: { item: UserItem }) {
+  return (
+    <article className="vs-msg vs-msg-user" aria-label="You">
+      <div className="vs-msg-meta" data-testid="message-meta">
+        <span className="vs-msg-role">You</span>
+        <MessageTime at={item.at} />
+      </div>
+      <div className="vs-msg-body" data-testid="user-message">
+        {item.text}
+      </div>
+    </article>
+  );
+});
+
+const AssistantMessage = memo(function AssistantMessage({ item, theme, onPick }: { item: AssistantItem; theme: ThemeId; onPick: (choice: string) => void }) {
+  const opts = parseOptions(item.text);
+  return (
+    <article className="vs-msg vs-msg-assistant" aria-label="Assistant" aria-busy={item.streaming ? true : undefined} data-testid="assistant-message">
+      <div className="vs-msg-meta" data-testid="message-meta">
+        <span className="vs-avatar vs-avatar-assistant" aria-hidden="true">✦</span>
+        <span className="vs-msg-role">Assistant{item.streaming ? " · …" : ""}</span>
+        <MessageTime at={item.at} />
+      </div>
+      <div className="vs-msg-body">
+        <Markdown text={item.text} theme={theme} />
+        <OptionsChips options={opts} onPick={onPick} />
+        <LessonsAppliedChip ids={item.lessonsApplied} />
+      </div>
+    </article>
+  );
+});
+
+const ToolRow = memo(function ToolRow({ item, sessionId }: { item: ToolItem; sessionId: string }) {
+  return (
+    <div className="vs-item-card">
+      <ToolCallCard tool={item} />
+      {item.approvalPending && (
+        <ApprovalCard tool={item} onDecision={(decision, editedArgs) => void useStore.getState().resolveApproval(sessionId, item.id, decision, editedArgs)} />
+      )}
+    </div>
+  );
+});
+
+const DiffRow = memo(function DiffRow({ item }: { item: DiffItem }) {
+  return <DiffCard path={item.path} unified={item.unified} />;
+});
+
+/**
+ * Errors are styled as errors, not prose. Only a live, new error is announced
+ * (role=alert); one restored from history is just shown, so reopening a
+ * session does not read out every past failure.
+ */
+const ErrorRow = memo(function ErrorRow({ item, paneId }: { item: ErrorItem; paneId: string }) {
+  const friendly = friendlyError(item.message);
+  if (!friendly) {
+    return (
+      <div className="vs-card vs-error-card" role={item.live ? "alert" : undefined} data-testid="error-item">
+        <span className="vs-error-icon" aria-hidden="true">⚠</span>
+        <span className="vs-error-text">{item.message}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="vs-card vs-error-card" role={item.live ? "alert" : undefined} data-testid="error-item" data-friendly="true">
+      <span className="vs-error-icon" aria-hidden="true">⚠</span>
+      <div className="vs-error-text" style={{ flex: 1, minWidth: 0 }}>
+        <strong>{friendly.title}</strong>
+        <div style={{ marginTop: 2 }}>{friendly.hint}</div>
+        <details style={{ marginTop: 4, fontSize: 12, opacity: 0.8 }}>
+          <summary style={{ cursor: "pointer" }}>Details</summary>
+          <span className="mono" style={{ overflowWrap: "anywhere" }}>{item.message}</span>
+        </details>
+      </div>
+      {friendly.action && (
+        <button type="button" className="vs-btn" data-testid={`error-fix-${friendly.action.kind}`} onClick={() => void runFix(friendly.action!.kind, paneId)}>
+          {friendly.action.label}
+        </button>
+      )}
+    </div>
+  );
+});
+
+export const Transcript = memo(function Transcript({ sessionId, paneId }: { sessionId?: string; paneId: string }) {
   const chat = useStore((s) => (sessionId ? s.chats[sessionId] : undefined)) as ChatState | undefined;
   const theme = useStore((s) => s.theme);
-  const resolveApproval = useStore((s) => s.resolveApproval);
-  const patchPane = useStore((s) => s.patchPane);
-  const panes = useStore((s) => s.panes);
   // S1 onboarding: the pane's provider type, for the "Set up a provider" prompt.
   const providerType = useStore((s) => {
     const name = s.panes.find((p) => p.id === paneId)?.provider ?? s.config?.defaultProvider;
     return name && s.config && Object.hasOwn(s.config.providers, name) ? s.config.providers[name]?.type : undefined;
   });
-  const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const isActivePane = useCallback(() => useStore.getState().activePaneId === paneId, [paneId]);
+  const { showJump, jumpToLatest, followEnd } = useTranscriptFollow(scrollRef, contentRef, sessionId, isActivePane);
+  const items = chat?.items ?? NO_ITEMS;
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [chat?.items.length, chat?.streaming]);
+  // A message the user just sent brings the view back to the end, even when
+  // they had scrolled up to read. A session that opens with history does not
+  // count: the count is only compared within one session.
+  let userCount = 0;
+  for (const item of items) if (item.kind === "user") userCount++;
+  const seenUsers = useRef<{ sessionId?: string; count: number }>({ count: 0 });
+  useLayoutEffect(() => {
+    const seen = seenUsers.current;
+    if (seen.sessionId === sessionId && userCount > seen.count) followEnd();
+    seenUsers.current = { sessionId, count: userCount };
+  }, [sessionId, userCount, followEnd]);
+
+  const pickOption = useCallback(
+    (choice: string) => {
+      const s = useStore.getState();
+      const draft = s.panes.find((p) => p.id === paneId)?.draft ?? "";
+      s.patchPane(paneId, { draft: (draft ? draft + " " : "") + choice });
+    },
+    [paneId],
+  );
 
   if (!sessionId) {
     return (
@@ -69,132 +215,46 @@ export function Transcript({ sessionId, paneId }: { sessionId?: string; paneId: 
     );
   }
 
-  const items = chat?.items ?? [];
   // S1 onboarding: a fresh mock chat, or a send that failed on credentials /
   // provider set-up, offers Settings → Providers under the transcript.
   const providerPrompt = sessionProviderPrompt(items, providerType);
 
-  /** The one next step an error card offers. */
-  async function fix(kind: FixAction) {
-    const s = useStore.getState();
-    switch (kind) {
-      case "use-cli-agent":
-        if (!s.agents.some((a) => a.name === "cli")) await s.saveAgent(CLI_AGENT_SPEC);
-        patchPane(paneId, { agent: "cli" });
-        return;
-      case "aws-sign-in":
-        await api.awsLogin().catch(() => s.openProviderSetup());
-        return;
-      case "open-providers":
-        s.openProviderSetup();
-        return;
-      case "open-budget":
-        s.openBudgetSetup();
-        return;
-      case "open-command-centre":
-        s.setView("command-centre");
-        return;
-      case "pick-model":
-        document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"] [data-testid="composer-summary"], [data-pane-id="${paneId}"] [data-testid="model-picker"]`)?.focus();
-        return;
-      case "retry":
-        await s.retryLast(paneId);
-        return;
-    }
-  }
-
-  function pickOption(choice: string) {
-    const pane = panes.find((p) => p.id === paneId);
-    patchPane(paneId, { draft: (pane?.draft ? pane.draft + " " : "") + choice });
-  }
-
   return (
-    <div className="vs-scroll vs-transcript" data-testid="transcript">
-      <div className="vs-transcript-col">
-        {items.map((item, i) => {
-          if (item.kind === "user") {
-            return (
-              <article key={i} className="vs-msg vs-msg-user" aria-label="You">
-                <div className="vs-msg-meta" data-testid="message-meta">
-                  <span className="vs-msg-role">You</span>
-                  <MessageTime at={item.at} />
-                </div>
-                <div className="vs-msg-body" data-testid="user-message">
-                  {item.text}
-                </div>
-              </article>
-            );
-          }
-          if (item.kind === "assistant") {
-            const opts = parseOptions(item.text);
-            return (
-              <article key={i} className="vs-msg vs-msg-assistant" aria-label="Assistant" aria-busy={item.streaming ? true : undefined} data-testid="assistant-message">
-                <div className="vs-msg-meta" data-testid="message-meta">
-                  <span className="vs-avatar vs-avatar-assistant" aria-hidden="true">✦</span>
-                  <span className="vs-msg-role">Assistant{item.streaming ? " · …" : ""}</span>
-                  <MessageTime at={item.at} />
-                </div>
-                <div className="vs-msg-body">
-                  <Markdown text={item.text} theme={theme} />
-                  <OptionsChips options={opts} onPick={pickOption} />
-                  <LessonsAppliedChip ids={item.lessonsApplied} />
-                </div>
-              </article>
-            );
-          }
-          if (item.kind === "tool") {
-            return (
-              <div key={i} className="vs-item-card">
-                <ToolCallCard tool={item} />
-                {item.approvalPending && (
-                  <ApprovalCard tool={item} onDecision={(decision, editedArgs) => void resolveApproval(sessionId, item.id, decision, editedArgs)} />
-                )}
-              </div>
-            );
-          }
-          if (item.kind === "diff") return <DiffCard key={i} path={item.path} unified={item.unified} />;
-          // Errors are styled as errors, not prose. Only a live, new error is
-          // announced (role=alert); one restored from history is just shown,
-          // so reopening a session does not read out every past failure.
-          // A repeat of the error just above adds nothing; show it once.
-          const prev = items[i - 1];
-          if (prev?.kind === "error" && prev.message === item.message) return null;
-          const friendly = friendlyError(item.message);
-          if (!friendly) {
-            return (
-              <div key={i} className="vs-card vs-error-card" role={item.live ? "alert" : undefined} data-testid="error-item">
-                <span className="vs-error-icon" aria-hidden="true">⚠</span>
-                <span className="vs-error-text">{item.message}</span>
-              </div>
-            );
-          }
-          return (
-            <div key={i} className="vs-card vs-error-card" role={item.live ? "alert" : undefined} data-testid="error-item" data-friendly="true">
-              <span className="vs-error-icon" aria-hidden="true">⚠</span>
-              <div className="vs-error-text" style={{ flex: 1, minWidth: 0 }}>
-                <strong>{friendly.title}</strong>
-                <div style={{ marginTop: 2 }}>{friendly.hint}</div>
-                <details style={{ marginTop: 4, fontSize: 12, opacity: 0.8 }}>
-                  <summary style={{ cursor: "pointer" }}>Details</summary>
-                  <span className="mono" style={{ overflowWrap: "anywhere" }}>{item.message}</span>
-                </details>
-              </div>
-              {friendly.action && (
-                <button type="button" className="vs-btn" data-testid={`error-fix-${friendly.action.kind}`} onClick={() => void fix(friendly.action!.kind)}>
-                  {friendly.action.label}
-                </button>
-              )}
+    <div className="vs-transcript-wrap">
+      {/* key: a new scroller per session, so each one starts at its own end. */}
+      <div key={sessionId} ref={scrollRef} className="vs-scroll vs-transcript" data-testid="transcript">
+        <div ref={contentRef} className="vs-transcript-col">
+          {items.map((item, i) => {
+            switch (item.kind) {
+              case "user":
+                return <UserMessage key={i} item={item} />;
+              case "assistant":
+                return <AssistantMessage key={i} item={item} theme={theme} onPick={pickOption} />;
+              case "tool":
+                return <ToolRow key={i} item={item} sessionId={sessionId} />;
+              case "diff":
+                return <DiffRow key={i} item={item} />;
+              case "error": {
+                // A repeat of the error just above adds nothing; show it once.
+                const prev = items[i - 1];
+                if (prev?.kind === "error" && prev.message === item.message) return null;
+                return <ErrorRow key={i} item={item} paneId={paneId} />;
+              }
+            }
+          })}
+          {providerPrompt && <ProviderSetupPrompt />}
+          {chat?.usage && (
+            <div style={{ marginTop: 8 }}>
+              <TokenCostBadge usage={chat.usage} />
             </div>
-          );
-        })}
-        {providerPrompt && <ProviderSetupPrompt />}
-        {chat?.usage && (
-          <div style={{ marginTop: 8 }}>
-            <TokenCostBadge usage={chat.usage} />
-          </div>
-        )}
-        <div ref={endRef} />
+          )}
+        </div>
       </div>
+      {showJump && (
+        <button type="button" className="vs-jump-latest" data-testid="jump-latest" onClick={jumpToLatest}>
+          <span aria-hidden="true">↓</span> Jump to latest
+        </button>
+      )}
     </div>
   );
-}
+});

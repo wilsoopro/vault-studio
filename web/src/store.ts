@@ -62,7 +62,8 @@ export type ChatItem =
   | { kind: "assistant"; text: string; streaming?: boolean; lessonsApplied?: string[]; at?: number }
   | ToolItem
   | { kind: "diff"; path: string; unified: string }
-  | { kind: "error"; message: string; live?: boolean };
+  /** unsent: the text of a message the server never took (its Retry sends exactly that). */
+  | { kind: "error"; message: string; live?: boolean; unsent?: string };
 
 export interface ChatState {
   items: ChatItem[];
@@ -353,7 +354,7 @@ export interface StoreState {
   refreshConfig: () => Promise<void>;
   testProvider: (name: string, provider?: ProviderInput) => Promise<TestConnectionResult>;
 
-  send: (paneId: string, text: string) => Promise<void>;
+  send: (paneId: string, text: string) => Promise<SendOutcome>;
   stop: (paneId: string) => void;
   retryLast: (paneId: string) => Promise<void>;
   resolveApproval: (
@@ -372,6 +373,17 @@ export interface StoreState {
 }
 
 let yoloTimer: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Chat window UX: what a send did. "busy": refused here because the pane's
+ * send is still starting or its session is still replying (the server allows
+ * one run per session); the text stays in the box. "failed": the server did
+ * not take the message; the text is back in the box and an error card says why.
+ */
+export type SendOutcome = "sent" | "busy" | "empty" | "failed";
+
+/** Panes whose send is still starting: a second Enter in that window does nothing. */
+const sendsInFlight = new Set<string>();
 
 function newPane(partial?: Partial<Pane>): Pane {
   return { id: crypto.randomUUID(), approvalMode: "ask", draft: "", ...partial };
@@ -1425,39 +1437,75 @@ export const useStore = create<StoreState>((set, get) => {
 
     async send(paneId, text) {
       const trimmed = text.trim();
-      if (!trimmed) return;
-      let pane = get().panes.find((p) => p.id === paneId);
-      if (!pane) return;
-      if (!pane.sessionId) {
-        await get().newSession(paneId);
-        pane = get().panes.find((p) => p.id === paneId)!;
-      }
-      const sessionId = pane.sessionId!;
-      ensureStream(sessionId);
-      // Wait (bounded) for the SSE connection so we don't miss early events.
-      const ready = get().chats[sessionId]?.ready;
-      if (ready) await Promise.race([ready, new Promise<void>((r) => setTimeout(r, 2000))]);
-      set((state) => {
-        const chat = state.chats[sessionId] ?? { items: [], streaming: false };
-        return {
-          chats: {
-            ...state.chats,
-            [sessionId]: { ...chat, items: [...chat.items, { kind: "user", text: trimmed, at: Date.now() }], streaming: true },
-          },
-          panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)),
-        };
-      });
+      if (!trimmed) return "empty";
+      const first = get().panes.find((p) => p.id === paneId);
+      if (!first) return "empty";
+      // Chat window UX: one send at a time per pane, and never over a reply
+      // that is still running (the server refuses it with 409, which used to
+      // lose the text and split the running reply in two).
+      if (sendsInFlight.has(paneId)) return "busy";
+      if (first.sessionId && get().chats[first.sessionId]?.streaming) return "busy";
+      sendsInFlight.add(paneId);
+      // The box empties at once, so a quick second Enter has nothing to send,
+      // and gets the text back if the send fails (unless something new was
+      // typed meanwhile). Retry sends an older message and leaves the box alone.
+      const fromBox = first.draft.trim() === trimmed;
+      const restoreDraft = (): void => {
+        if (!fromBox) return;
+        set((state) => ({ panes: state.panes.map((p) => (p.id === paneId && !p.draft.trim() ? { ...p, draft: text } : p)) }));
+      };
+      if (fromBox) set((state) => ({ panes: state.panes.map((p) => (p.id === paneId ? { ...p, draft: "" } : p)) }));
       try {
-        await api.send({
-          session: sessionId,
-          content: trimmed,
-          ...(pane.agent ? { agent: pane.agent } : {}),
-          ...(pane.provider ? { provider: pane.provider } : {}),
-          ...(pane.model ? { model: pane.model } : {}),
-          approvalMode: get().yolo.active ? "yolo" : pane.approvalMode,
+        let pane = first;
+        if (!pane.sessionId) {
+          try {
+            await get().newSession(paneId);
+          } catch (err) {
+            restoreDraft();
+            throw err;
+          }
+          pane = get().panes.find((p) => p.id === paneId) ?? pane;
+        }
+        const sessionId = pane.sessionId;
+        if (!sessionId) {
+          restoreDraft();
+          return "failed";
+        }
+        ensureStream(sessionId);
+        // Wait (bounded) for the SSE connection so we don't miss early events.
+        const ready = get().chats[sessionId]?.ready;
+        if (ready) await Promise.race([ready, new Promise<void>((r) => setTimeout(r, 2000))]);
+        const userItem: ChatItem = { kind: "user", text: trimmed, at: Date.now() };
+        set((state) => {
+          const chat = state.chats[sessionId] ?? { items: [], streaming: false };
+          return { chats: { ...state.chats, [sessionId]: { ...chat, items: [...chat.items, userItem], streaming: true } } };
         });
-      } catch (err) {
-        applyEvent(sessionId, { type: "error", message: (err as Error).message });
+        try {
+          await api.send({
+            session: sessionId,
+            content: trimmed,
+            ...(pane.agent ? { agent: pane.agent } : {}),
+            ...(pane.provider ? { provider: pane.provider } : {}),
+            ...(pane.model ? { model: pane.model } : {}),
+            approvalMode: get().yolo.active ? "yolo" : pane.approvalMode,
+          });
+          return "sent";
+        } catch (err) {
+          // The server never took the message: its bubble goes, the text goes
+          // back in the box, and an error card says why. The card keeps the
+          // text, so its Retry sends exactly what failed.
+          const message = (err as Error).message;
+          set((state) => {
+            const chat = state.chats[sessionId];
+            if (!chat) return {};
+            const items: ChatItem[] = [...chat.items.filter((i) => i !== userItem), { kind: "error", message, live: true, unsent: trimmed }];
+            return { chats: { ...state.chats, [sessionId]: { ...chat, items, streaming: false } } };
+          });
+          restoreDraft();
+          return "failed";
+        }
+      } finally {
+        sendsInFlight.delete(paneId);
       }
     },
 
@@ -1481,8 +1529,15 @@ export const useStore = create<StoreState>((set, get) => {
     async retryLast(paneId) {
       const pane = get().panes.find((p) => p.id === paneId);
       if (!pane?.sessionId) return;
-      const chat = get().chats[pane.sessionId];
-      const lastUser = [...(chat?.items ?? [])].reverse().find((i) => i.kind === "user") as { text: string } | undefined;
+      const items = get().chats[pane.sessionId]?.items ?? [];
+      // A message the server never took (its bubble was removed) is the one
+      // to retry; otherwise the last message that was sent.
+      const last = items[items.length - 1];
+      if (last?.kind === "error" && last.unsent) {
+        await get().send(paneId, last.unsent);
+        return;
+      }
+      const lastUser = [...items].reverse().find((i) => i.kind === "user") as { text: string } | undefined;
       if (lastUser) await get().send(paneId, lastUser.text);
     },
 
