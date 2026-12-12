@@ -230,6 +230,14 @@ config you trust.
 Because API-key env vars are scrubbed, use the CLI's own documented
 credential storage, not the environment of the Vault Studio server.
 
+A CLI keeps no memory between chat messages: each message starts it afresh
+with the conversation so far as one prompt (the agent's instructions, then the
+turns oldest first), at most 100,000 characters, oldest turns dropped first.
+On Windows the whole command line is capped at 32,767 characters, so there the
+prompt is cut to fit that line. Tool results the CLI produced (files it read,
+search hits) are part of the conversation, so after a long one a follow-up may
+carry only the latest turns.
+
 ### Default model
 
 `defaultModel` is **optional and never hardcoded**. In the UI, click **Load

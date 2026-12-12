@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeFakeBins, FAKE_ENV_PASSTHROUGH, type FakeBins } from "./testing.js";
-import { CliProvider, chatPrompt, resetCliModelCache } from "./provider.js";
+import { CliProvider, chatPrompt, chatPromptFitting, resetCliModelCache, windowsArgLength, windowsCommandLineLength, WINDOWS_COMMAND_LINE_MAX } from "./provider.js";
 import { CLI_ADAPTERS } from "./adapters.js";
 import type { CliId, SseEvent } from "../../../shared/types.js";
 import { runChat } from "../../sse.js";
@@ -181,6 +181,75 @@ describe("chatPrompt", () => {
     expect(p.length).toBeLessThanOrEqual(100_000);
     expect(p).toContain("LATEST");
     expect(p).not.toContain("OLDEST");
+  });
+});
+
+/**
+ * Windows starts a command line of at most 32,767 characters, its NUL
+ * included; a longer one fails with spawn ENAMETOOLONG before the CLI runs.
+ * Measured on Windows 11 with a 56-character kiro-cli.exe path on 2026-12-12:
+ * the lines below marked "starts" started and the others were refused.
+ */
+describe("Windows command line length", () => {
+  const program = "C:\\Users\\example\\AppData\\Local\\Programs\\bin\\kiro-cli.exe";
+  const line = (arg: string) => windowsCommandLineLength([program, "--version", "--", arg]);
+
+  it("counts each argument the way libuv quotes it", () => {
+    expect(program.length).toBe(56);
+    expect(windowsArgLength("")).toBe(2);
+    expect(windowsArgLength("plain")).toBe(5);
+    expect(windowsArgLength("a b")).toBe(5);
+    expect(windowsArgLength('say "hi"')).toBe(12);
+    // A backslash run is escaped only when it ends at a quote or at the end.
+    expect(windowsArgLength('a\\"b')).toBe(8);
+    expect(windowsArgLength("C:\\my dir\\")).toBe(13);
+    expect(windowsArgLength("a\\b c")).toBe(7);
+  });
+
+  it("matches the measured boundary", () => {
+    expect(line("x".repeat(32_696))).toBe(32_767); // starts
+    expect(line("x".repeat(32_697))).toBe(32_768); // refused
+    expect(line(`${'"'.repeat(16_346)} `)).toBe(32_766); // starts
+    expect(line(`${'"'.repeat(16_347)} `)).toBe(32_768); // refused
+    expect(line(`${"x".repeat(32_689)} \\\\`)).toBe(32_767); // starts
+    expect(line(`${"x".repeat(32_690)} \\\\`)).toBe(32_768); // refused
+    expect(line(`${"x".repeat(31_692)} ${"\\".repeat(1000)}y`)).toBe(32_767); // starts
+    expect(WINDOWS_COMMAND_LINE_MAX).toBe(32_767);
+  });
+
+  // A follow-up after a reply whose tool results were long: a knowledge search
+  // and two file reads came to 58,669 characters in the chat that found this.
+  const toolOutput = `{"hits":[${'{"path":"Projects/a/STATE.md","snippet":"say \\"hi\\""},'.repeat(1_100)}]}`;
+  const history = [
+    { role: "user" as const, content: "FIRST question" },
+    { role: "assistant" as const, content: "Searching." },
+    { role: "tool" as const, content: toolOutput },
+    { role: "assistant" as const, content: "ANSWER one" },
+    { role: "user" as const, content: "LATEST question" },
+  ];
+
+  it("cuts a quote-heavy history until the quoted prompt fits the room", () => {
+    const room = 31_000;
+    expect(windowsArgLength(chatPrompt("Be terse.", history))).toBeGreaterThan(room);
+    const p = chatPromptFitting("Be terse.", history, room);
+    expect(windowsArgLength(p)).toBeLessThanOrEqual(room);
+    expect(p).toContain("Be terse.");
+    expect(p).toContain("ANSWER one");
+    expect(p).toContain("LATEST question");
+    expect(p).not.toContain("FIRST question");
+    expect(p.trimEnd().endsWith("Reply to the last User message.")).toBe(true);
+  });
+
+  it("leaves a prompt that already fits as it is", () => {
+    const short = [{ role: "user" as const, content: "hello" }, { role: "assistant" as const, content: "hi" }, { role: "user" as const, content: "again" }];
+    expect(chatPromptFitting(undefined, short, 31_000)).toBe(chatPrompt(undefined, short));
+  });
+
+  it.runIf(process.platform === "win32")("a CLI chat turn with that history starts on Windows instead of failing with ENAMETOOLONG", async () => {
+    const events: SseEvent[] = [];
+    for await (const ev of provider("kiro").stream({ system: "Be terse.", messages: history, model: "default" })) events.push(ev);
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(events.some((e) => e.type === "text")).toBe(true);
   });
 });
 
