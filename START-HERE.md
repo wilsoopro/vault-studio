@@ -31,6 +31,8 @@ that window. [docs/INSTALL.md](docs/INSTALL.md) covers updating and common fault
 A setup opens the first time. It has five steps. Each step has **Skip for now**,
 and **Finish later** closes it. You can open it again from the setup bar on Home.
 
+![Setup step 1 of 5: Which AI do you use?](docs/screenshots/setup-step1.png)
+
 1. **Which AI do you use?** Pick Claude, ChatGPT (Codex), Gemini, Kiro or AWS
    Bedrock.
 2. **Sign in.** Press **Sign in** and finish in the window that opens. Vault Studio
@@ -48,12 +50,16 @@ and **Finish later** closes it. You can open it again from the setup bar on Home
 
    If you are not sure, choose **Ask before changes**.
 
+![Setup step 5 of 5: Safety level, with the three choices](docs/screenshots/setup-step5.png)
+
 The last screen lists any step still left to do and has a **Start a chat**
 button. If you skipped every step it offers **Try the Demo AI** instead.
 
 ## 3. Find your way around
 
 The menu on the left starts with six pages.
+
+![Home after setup: a greeting, Start a chat and Open Projects, and one recent chat](docs/screenshots/home.png)
 
 | Page | What it is for |
 |---|---|
@@ -78,6 +84,13 @@ Desktop apps is for Windows only.
    `List the files in my folder and tell me what you see.`
 4. Press **Send**. If Vault Studio asks before an action, read the card, then
    approve or deny it.
+
+![The safety level menu in Chat: Ask me, Ask before changes, Don't ask, and More](docs/screenshots/safety-levels.png)
+
+The pages also fit a phone-width screen:
+
+![Home at phone width](docs/screenshots/phone-home.png)
+![A chat at phone width](docs/screenshots/phone-chat.png)
 
 If the AI is **Demo AI**, the reply only repeats your message. Pick a real AI in
 **Settings**, under **Your AI**. A real chat with a paid AI can cost money. You

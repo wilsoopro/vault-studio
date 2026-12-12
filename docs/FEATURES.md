@@ -98,6 +98,12 @@ folders alone does not isolate a program that is already running.
 - **Vault Brain:** a map of your projects (built from each project's STATE.md,
   FEATURES.md, BACKLOG.md and journal/) with tag connections and full-text
   search.
+
+  ![Vault Brain with one project made from a starter note](screenshots/brain.png)
+- **Projects:** one list of your projects. An open project shows its folder,
+  notes, tasks and recent builds, with **Start a build**.
+
+  ![The Projects page with one project open: folder, notes, tasks and recent builds](screenshots/projects.png)
 - **CI Engine (learning from you):** an opt-in browser sensor (the bundled
   *Vault Capture* userscript) records which pages and known buttons you use —
   route patterns only, never page content — and the CI Engine mines them into
@@ -220,6 +226,10 @@ folders alone does not isolate a program that is already running.
   Data & privacy. **Assistant**: Safety level and Agents; Advanced holds the
   timed "No limits" setting and Voice commands. **Look & devices**: Appearance
   and Phone; Advanced holds Updates.
+
+  ![Settings, Tools & connections, Your AI: the AI for new chats and the AWS Bedrock sign-in card](screenshots/settings-your-ai.png)
+
+  ![Settings, Tools & connections, Apps: one Connect button per app](screenshots/settings-apps.png)
 - **Site Decoder:** needs a separate program on this computer. Vault Studio
   finds it in two ways only: the command already saved in its settings, or a
   program named `slacker` on your PATH. It does not search folders for it.

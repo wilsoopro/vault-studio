@@ -22,9 +22,13 @@ tokens, cookies or AWS keys in a chat or a source file.
 
 Open **Connections**. The top of the page lists your tools in three groups:
 **AI tools on this computer**, **AI services with a key** and **Other tools**.
-Each row has a status (**Ready**, **Needs sign-in**, **Not tested yet**, **Not
-installed** or **Not set up**) and one button for the next step: **Install**,
-**Sign in** or **Set up**. Use the provider's own browser/terminal login.
+Each row has a status (**Not checked** until you press **Check all**, then
+**Ready**, **Needs sign-in**, **Not tested yet**, **Not installed** or **Not
+set up**) and one button for the next step: **Install**, **Sign in** or **Set
+up**. Use the provider's own browser/terminal login.
+
+![The Connections page before Check all is pressed: one row per tool, each with a status and one button](screenshots/connections.png)
+
 In **Configure agent CLIs** or **Settings → Tools & connections → Advanced → Agent CLIs**, **Sign in** on an installed
 tool opens its own sign-in window on Windows, from loopback only. Studio never
 sees your password and checks again when its window gets focus. A saved toggle

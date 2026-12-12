@@ -6,7 +6,7 @@ Vault Studio is a free app that runs on your own computer and lets you chat with
 the AI you already use. The AI can read and change files in the folders you choose,
 and it asks you first, at the safety level you set.
 
-![Vault Studio](docs/screenshots/connections-desktop.png)
+![The Chat page: your chats on the left, one chat with a Demo AI reply, and the agent, AI and safety level under the message box](docs/screenshots/chat.png)
 
 ## Start in 3 steps
 
