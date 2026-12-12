@@ -135,7 +135,7 @@ test.describe("docs screenshots", () => {
     await shot(page, server, "chat.png");
 
     await page.getByTestId("approval-mode").first().click();
-    await page.getByRole("menu", { name: "Approval mode" }).waitFor();
+    await page.getByRole("menu", { name: "Safety level" }).waitFor();
     await shot(page, server, "safety-levels.png");
     await page.keyboard.press("Escape");
 
