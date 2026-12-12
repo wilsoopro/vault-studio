@@ -2,8 +2,8 @@
  * web/src/components/OnboardingPrompts.tsx — S1 onboarding: the two one-line
  * first-run prompts (rules in ../lib/onboarding.ts).
  *
- *  - ProviderSetupPrompt: "Set up a provider in Settings to talk to a real
- *    model", with a button that opens Settings scrolled to Providers. Shown
+ *  - ProviderSetupPrompt: "Pick a real AI in Settings to get answers.",
+ *    with a button that opens Settings scrolled to Providers. Shown
  *    by the Chat transcript while the pane uses the mock provider, or after
  *    a credentials/provider send error.
  *  - BudgetPromptLink: "Set a monthly budget", which opens Usage on the
@@ -16,9 +16,9 @@ export function ProviderSetupPrompt() {
   const openProviderSetup = useStore((s) => s.openProviderSetup);
   return (
     <div className="vs-card" data-testid="provider-setup-prompt" role="note" style={{ padding: "10px 12px", margin: "12px auto", maxWidth: 520, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-      <span style={{ flex: 1, minWidth: 200 }}>Set up a provider in Settings to talk to a real model</span>
+      <span style={{ flex: 1, minWidth: 200 }}>Pick a real AI in Settings to get answers.</span>
       <button type="button" className="vs-btn" data-testid="provider-setup-open" onClick={openProviderSetup}>
-        Open Settings → Providers
+        Open Settings
       </button>
     </div>
   );

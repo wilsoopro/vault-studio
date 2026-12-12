@@ -22,9 +22,11 @@ describe("onboarding prompts", () => {
   it("the provider prompt says what to do and has the Settings button", () => {
     const html = renderToStaticMarkup(<ProviderSetupPrompt />);
     expect(html).toContain('data-testid="provider-setup-prompt"');
-    expect(html).toContain("Set up a provider in Settings to talk to a real model");
+    expect(html).toContain("Pick a real AI in Settings to get answers.");
     expect(html).toContain('data-testid="provider-setup-open"');
-    expect(html).toContain("Open Settings → Providers");
+    expect(html).toContain("Open Settings<");
+    // The chat pane says AI, never the raw word provider.
+    expect(html.replace(/data-testid="[^"]*"/g, "")).not.toMatch(/provider/i);
   });
 
   it("the budget link has an open and a dismiss control under its testid", () => {
