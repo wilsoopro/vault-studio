@@ -1,14 +1,36 @@
 # Vault Studio features
 
-Every view and feature, one paragraph each. For a short overview see the [README](../README.md).
+Every page and feature, one paragraph each. For a short overview see the [README](../README.md).
+
+## The menu
+
+The menu starts in **Simple view** with six pages: **Home**, **Chat**,
+**Projects**, **Vault Brain**, **Connections** and **Settings**. **Show all
+tools** at the bottom of the menu switches to eight destinations that hold every
+page; **Simple view** switches back.
+
+| Destination | Pages |
+|---|---|
+| Home | Home |
+| Chat | Chat |
+| Work | Command Centre, Desktop apps, Specs, Pipeline, Projects, CI Engine, Userscripts, Site Decoder, Voice commands, CLI, Health, Services, Panels, Automations |
+| Inbox | Inbox, Daily brief, Calendar, Calendar Hub |
+| Knowledge | Vault Brain, Memory, Files, Artifacts, Lessons |
+| Activity | Sessions, Insights, Usage |
+| Connections | Connections |
+| Settings | Settings |
+
+Three pages are left out of the menu when this computer cannot use them:
+**Panels** with no plugin installed, **Site Decoder** unless its separate program
+is set up, and **Desktop apps** anywhere but Windows. Everything below that is
+not one of the six Simple view pages is under **Show all tools**.
 
 ## Start here: connect, work, review
 
-Open **Connections** in the left navigation for Claude Code, Kiro CLI,
-Antigravity CLI, Codex CLI, AWS/Bedrock and reviewed context imports. Sign in
-with the official CLI on the same host and user as Studio, then enable it. No
-provider is configured on a fresh install; installation and saved settings never
-count as verified model access.
+Open **Connections** for Claude Code, Kiro CLI, Antigravity CLI, Codex CLI, AWS
+Bedrock and your apps. Sign in with the AI tool's own sign-in, on the same
+computer and user as Vault Studio. No AI is set up on a fresh install, and a
+saved setting is not proof that a chat will work: send one small chat to check.
 
 - [Account and connection setup](CONNECTIONS.md)
 - [What is and is not protected](SECURITY.md)
@@ -22,20 +44,24 @@ built-in shell tool is switched off there on purpose. macOS has not been tested.
 Boxing in shell commands and builds needs Linux with bubblewrap; a list of allowed
 folders alone does not isolate a program that is already running.
 
-- **Providers:** Amazon Bedrock (default), Anthropic, and any OpenAI-compatible
-  endpoint (OpenAI, Ollama, LM Studio, vLLM). A deterministic `mock` provider
-  powers the tests.
+- **Your AI:** Claude Code, Codex CLI, Antigravity CLI (Gemini) and Kiro CLI with
+  your own sign-in; AWS Bedrock (sign in with AWS, access keys or a Bedrock API
+  key); the Anthropic API; and any OpenAI-compatible endpoint, including local
+  models (Ollama, LM Studio). A built-in **Demo AI** only repeats your message;
+  the tests use it.
 - **Agents:** JSON specs with a system prompt, tool allowlist, and default
-  approval mode. Three example agents ship built in; create your own in the
-  Settings → Agent editor.
+  safety level. Three example agents ship built in; create your own in
+  Settings → Assistant → Agents.
 - **Tools:** read/write/edit files, list/glob/grep, a cwd-scoped shell, web
   fetch, a todo list, a note store, and `spawn_subagent`, plus any MCP stdio
   servers you configure. File tools are confined to your configured workspace
   roots.
-- **Approvals:** `ask`, `trust-reads`, `trust`, and timed `yolo` — with a
-  denylist that always blocks catastrophic commands even in YOLO. The
-  composer's approval menu says what each mode does; on an agent CLI it says
-  the CLI only reads and uses its own permissions.
+- **Safety level:** **Ask me**, **Ask before changes**, **Don't ask**, and
+  **No limits (timed)**, which sits behind **More** in the chat's safety menu.
+  A denylist blocks catastrophic commands at every level. The menu says what
+  each level does; on an agent CLI it says the CLI only reads and uses its own
+  permissions. In config files the four levels are `ask`, `trust-reads`,
+  `trust` and `yolo`.
 - **Model picker:** one chip for provider and model under the message box:
   search across providers, favourites and recent picks, models grouped by
   family with Kiro's credit rates, and each provider's list state (ready,
@@ -51,18 +77,18 @@ folders alone does not isolate a program that is already running.
   in a sandboxed frame in the **Panels** view.
 - **Morning brief:** an automation template that reads your unread mail through
   your own mail MCP server (read-only), sorts it into Needs action and FYI and
-  drafts replies. A draft is sent to Slack only after you approve its own card —
-  in every mode, YOLO included.
+  drafts replies. A draft is sent to Slack only after you approve its own card,
+  at every safety level, the timed one included.
 - **Inbox:** a Home card with today's follow-ups (email, Slack, tasks) from your
   daily note and the Morning brief, with filter chips, dismiss and undo.
 - **Email drafts and sending:** Inbox → Messages reads your mail through your own
-  mail server (Settings → MCP), lets you write a draft, and can send it through
+  mail server (Settings → Apps), lets you write a draft, and can send it through
   that server's send tool. Sending is off until you set the tool, and each
   message goes only after you approve its own card. Nothing is sent
   automatically.
 - **Inbox set up:** Inbox → Set up makes a small notes vault and schedules the
   Daily brief, one click per step. Mail, calendar and Slack are added in
-  Settings → MCP and chosen in Settings → Home. See
+  Settings → Apps and chosen in Settings → Home and notes. See
   [docs/INBOX-SETUP.md](INBOX-SETUP.md).
 - **Vault Brain:** a map of your projects (built from each project's STATE.md,
   FEATURES.md, BACKLOG.md and journal/) with tag connections and full-text
@@ -169,7 +195,7 @@ folders alone does not isolate a program that is already running.
   type or say a command (open a view, the time, build status, open a link).
   Open it from the floating orb, **Ctrl+Alt+J** or the Voice commands view. Commands
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
-  import yours in Settings → Voice commands) or the generic example set. Voice uses the
+  import yours in Settings → Assistant → Advanced) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
   When your words match no phrase and a model is configured, Voice commands asks it
   which of your commands you meant, shows how it read you, and waits for
@@ -178,15 +204,22 @@ folders alone does not isolate a program that is already running.
   only. They run only when the desktop agent is online on
   `127.0.0.1:8765` of the Studio host; otherwise Voice commands says so and runs
   nothing. Studio never spawns them itself.
-- **Settings → Home:** your name and timezone (with a greeting preview), work
-  hours, the whole Morning brief block and the CLI panel limits, checked with
-  the same validators the server uses before they are saved.
-- **Navigation:** a left rail grouped like the old Vault sidebar — Overview
-  (Home, Connections, Brief, Calendar, Brain), Workspace (Chat, Command Centre, Voice commands, Pipeline, CI
-  Engine, Projects, Userscripts, Panels) and System (Sessions, Insights, Memory,
-  Health, Services, CLI, then Automations, Lessons, Usage and Settings). It
-  collapses to icons on a narrow desktop and is a drawer behind **Menu** on a
-  phone. Every view is a `?view=` link, and Alt+1…0 still switch views.
+- **Settings:** four groups, each with an **Advanced** part that starts closed.
+  **Tools & connections**: Your AI and Apps; Advanced holds the board of every
+  tool, providers and prices, Agent CLIs and Skills. **Workspace**: Folders, and
+  Home and notes (your name and timezone, work hours, the notes vault, the
+  Morning brief block and the CLI panel limits); Advanced holds retention and
+  Data & privacy. **Assistant**: Safety level and Agents; Advanced holds the
+  timed "No limits" setting and Voice commands. **Look & devices**: Appearance
+  and Phone; Advanced holds Updates. Older docs that say "Settings → MCP" mean
+  Apps, "Settings → Providers" means Your AI and its Advanced part, and
+  "Settings → Home" means Home and notes.
+- **Site Decoder:** needs a separate program on this computer. The page is
+  hidden unless that program is set up; a direct link to it then shows "This
+  tool needs a program that is not installed."
+- **Navigation:** the menu described at the top of this page. A page opened by
+  a link, a shortcut or the command palette while in Simple view shows as a
+  seventh entry tagged **Not in menu**. Every page is a `?view=` link.
 - **Digest templates:** five more automation templates — Daily overview,
   Session index, Email drafts, Slack digest and Task grooming. Each creates a
   **disabled** job; a run writes one markdown file into your vault

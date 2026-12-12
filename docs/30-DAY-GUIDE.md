@@ -8,31 +8,27 @@ can share.
 
 ## Read this first
 
-- **Status: evaluation only.** The project says so itself: "Evaluation only.
-  Release HOLD. Not a production-ready agent runtime."
-  <!-- START-HERE.md:3 -->
-- **Nothing calls a model on a fresh install.** No provider is set up and the
-  kill switch is on. <!-- START-HERE.md:58; docs/DESKTOP.md:10 -->
+- **Where it is tested.** Vault Studio is tested on Linux. Windows is a
+  preview and macOS has not been tested. On Windows the built-in shell tool is
+  switched off, and builds may fail, so Linux or WSL is the safer place for
+  Week 4.
+- **Nothing calls a model on a fresh install.** No AI is set up and the
+  kill switch is on. <!-- docs/DESKTOP.md, "What it is, and is not" -->
 - **You bring your own accounts.** Model, mail and calendar sign-ins are
-  yours. The app ships with none. <!-- README.md:38-40 -->
-- **Windows is partly supported.** The app installs and opens on Windows. The
-  chat shell tool and builds expect a Unix shell, so Linux or WSL is the safer
-  host for Week 4. <!-- README.md:31-36 -->
-- **How this guide was checked.** View and button names were read from the
+  yours. The app ships with none.
+- **How this guide was checked.** Page and button names were read from the
   app's source and docs. They were not clicked through with real mail,
   calendar or model accounts. Steps that need a real account are marked
   **(unverified with a real account)**. If your screen differs, trust the
-  screen and open an issue. <!-- START-HERE.md:126-131 -->
+  screen and open an issue.
 - **About the source notes.** The hidden comments next to a claim name the
-  file and line it came from. Lines were read from the working tree on
-  4 Dec 2026, at commit `aac17d2`. The next commit, `0ddbf82`, added two
-  lines near the top of `README.md`, so from that commit on, add 2 to
-  every `README.md` line number. No other cited file moved. Files change,
-  so the file and section name are the stable reference. On 11 Dec 2026 the
-  README was shortened: the text these `README.md` notes cite now lives,
-  unchanged, in `docs/FEATURES.md`, `docs/SETUP.md`, `docs/SECURITY.md` and
-  `docs/AUTOMATIONS.md`, and the line numbers still refer to `README.md` at
-  `aac17d2`.
+  file it came from. They were written against an older copy of the code, so
+  the line numbers are no longer exact, and notes that cite `README.md` refer
+  to text that now lives in `docs/FEATURES.md`, `docs/SETUP.md`,
+  `docs/SECURITY.md` and `docs/AUTOMATIONS.md`. The file and section name are
+  the stable reference.
+- **This guide uses the full menu.** The menu starts with six pages. On Day 1
+  you press **Show all tools**, and the rest of the guide assumes it is on.
 - **You never have to finish a day.** Every day ends in a safe state. Skip
   any day you do not need.
 
@@ -42,13 +38,13 @@ can share.
 |---|---|---|---|
 | 0 | Install and open the app | 15 to 30 | A terminal, then your browser |
 | **Week 1** | **Get set up and safe** | | |
-| 1 | Find the eight destinations | 5 | Home |
+| 1 | Find your way around the menu | 5 | Home |
 | 2 | Find the kill switch | 5 | Work → Command Centre |
 | 3 | Connect a model | 15 | Settings (setup wizard) |
 | 4 | Set a monthly spending limit | 5 | Activity → Usage |
-| 5 | Choose the folders the app may touch | 10 | Settings → Allowed folders |
-| 6 | Send your first chat in ask mode | 10 | Chat |
-| 7 | Know what stays on your computer | 10 | Settings → Data & privacy |
+| 5 | Choose the folders the app may touch | 10 | Settings → Folders |
+| 6 | Send your first chat with Ask me on | 10 | Chat |
+| 7 | Know what stays on your computer | 10 | Settings → Workspace |
 | **Week 2** | **Make it your daily driver** | | |
 | 8 | Create a notes vault and capture a line | 10 | Inbox → Set up, then Home |
 | 9 | Read the Command Centre in one minute | 5 | Work → Command Centre |
@@ -67,10 +63,10 @@ can share.
 | 21 | Review your first candidates | 10 | Work → CI Engine |
 | **Week 4** | **Build and share** | | |
 | 22 | Create a build project | 10 | Work → Command Centre |
-| 23 | Run a build and review the diff | 15 | Command Centre, then Builds |
+| 23 | Run a build and review the diff | 15 | Command Centre, then Projects |
 | 24 | Fill the backlog | 10 | Command Centre, then Pipeline |
 | 25 | Write a spec | 15 | Work → Specs |
-| 26 | Connect one MCP server | 15 | Settings → MCP servers |
+| 26 | Connect one app | 15 | Settings → Apps |
 | 27 | Read mail and calendar, read-only | 10 | Inbox → Messages, then Calendar |
 | 28 | Share your setup safely | 10 | Userscripts, Lessons, Settings |
 | 29 | Review your month | 10 | Activity → Usage, then CI Engine |
@@ -92,42 +88,28 @@ Words used in this guide:
 
 **Goal:** the app is running on your computer and open in your browser.
 
-You need Node.js 22 or newer (22.5 or newer for the Memory view).
-<!-- README.md:213-215 -->
+You need Node.js 22 or newer (22.5 or newer for the Memory page).
 
-**On Windows, the short way**
+1. Download the code from GitHub and unzip it, or clone it:
+   `git clone https://github.com/wilsoopro/vault-studio.git`
+2. In the Vault Studio folder, run the one start command:
+   - Windows: double-click `START.cmd`. If Node.js is not installed,
+     double-click `INSTALL.cmd` once first; it offers to install it.
+   - Mac or Linux: `sh start.sh`
+   - Any system: `npm start`
+3. Wait. The first run installs what is missing and builds the app, which
+   takes a few minutes. Then the app opens in your browser.
+   <!-- docs/INSTALL.md, "What it does" -->
+4. A setup opens. Press **Finish later** for now; you will come back to it
+   on Day 3.
 
-1. Download or clone the repository.
-2. Double-click `INSTALL.cmd`. It is safe to run again.
-   <!-- README.md:221-225; INSTALL.cmd:2 -->
-3. Double-click `START-DESKTOP.cmd`. The app opens in its own window.
-   <!-- START-HERE.md:53-57 -->
+**You are done when** you can see the Home page with a greeting at the top.
 
-**By hand, on any system**
-
-```bash
-git clone https://github.com/wilsoopro/vault-studio.git vault-studio
-cd vault-studio
-npm ci
-npm run build
-mkdir -p ~/.vault-studio
-cp config.example.json ~/.vault-studio/config.json
-npm run doctor
-npm start
-```
-<!-- README.md:228-247 -->
-
-4. Read the last lines in the terminal. The app prints a one-time login link
-   for `127.0.0.1:5480`. Open that link in your browser.
-   <!-- README.md:248-251 -->
-
-**You are done when** you can see the Home view with a greeting at the top.
-
-**If it goes wrong:** if `npm ci` stops with error `E401`, run
-`npm ci --registry https://registry.npmjs.org/` instead.
-<!-- START-HERE.md:19-20 --> If you only want to look around first, use
-`START-PREVIEW.cmd`, which opens a read-only preview.
-<!-- START-HERE.md:23-42 -->
+**If it goes wrong:** if no browser opens, copy the link printed in the
+terminal into a browser within two minutes. More faults and fixes are in
+[INSTALL.md](INSTALL.md). If you only want to look around first, use
+`START.cmd --preview` on Windows or `npm run preview:local` anywhere, which
+opens a read-only preview.
 
 Two rules from Day 0:
 
@@ -144,26 +126,32 @@ Two rules from Day 0:
 This week you learn where things are and put the guard rails in place. You
 do not automate anything yet.
 
-## Day 1: Find the eight destinations (5 minutes)
+## Day 1: Find your way around the menu (5 minutes)
 
 **Where:** Home
 
 **Goal:** know where everything lives.
 
-1. Look at the rail on the left. It has eight destinations: **Home**,
-   **Chat**, **Work**, **Inbox**, **Knowledge**, **Activity**,
-   **Connections** and **Settings**. <!-- web/src/lib/views.ts:100-109 -->
-2. Click each one once. Each view shows a one-line intro at the top. Read it,
-   then dismiss it if you like. <!-- web/src/lib/section-intro.ts:10-38 -->
-3. Go back to **Home**. Find the **Get started** checklist. It ticks items
+1. Look at the menu on the left. It starts with six pages: **Home**,
+   **Chat**, **Projects**, **Vault Brain**, **Connections** and
+   **Settings**. <!-- web/src/lib/views.ts, SIMPLE_VIEWS -->
+2. At the bottom of the menu press **Show all tools**. The menu now has
+   eight destinations: **Home**, **Chat**, **Work**, **Inbox**,
+   **Knowledge**, **Activity**, **Connections** and **Settings**. Leave it
+   on for the rest of this guide. **Simple view** switches back.
+   <!-- web/src/lib/views.ts, the destinations list; web/src/components/NavRail.tsx -->
+3. Click each one once. Each page shows a one-line intro at the top. Read it,
+   then dismiss it if you like. <!-- web/src/lib/section-intro.ts -->
+4. Go back to **Home**. Find the **Get started** checklist. It ticks items
    off as you complete them over the next weeks.
    <!-- web/src/components/GetStarted.tsx:49-93 -->
 
 **You are done when** you can say which destination holds your mail (Inbox)
 and which holds your builds (Work).
 
-**If it goes wrong:** if a view is missing from the rail, that is normal. The
-simple view hides some advanced tools. You will turn them on on Day 14.
+**If it goes wrong:** if a page named in this guide is missing from the menu,
+check that **Show all tools** is on. Three pages stay hidden when this
+computer cannot use them: Panels, Site Decoder and Desktop apps.
 
 ## Day 2: Find the kill switch (5 minutes)
 
@@ -229,19 +217,20 @@ Day 6. **(unverified with a real account)**
 
 **You are done when** the Usage view shows your budget.
 
-**If it goes wrong:** if spend shows as unknown, load prices first (Day 3,
-step 4). A local model costs nothing, but set a budget anyway in case you add
+**If it goes wrong:** if spend shows as unknown, load prices first
+(**Settings**, **Tools & connections**, **Advanced**, **Model prices**). A
+local model costs nothing, but set a budget anyway in case you add
 a paid provider later.
 
 ## Day 5: Choose the folders the app may touch (10 minutes)
 
-**Where:** Settings → Allowed folders
+**Where:** Settings → Folders
 
 **Goal:** the app can only read and write where you say.
 
 1. Make one new, empty folder for this month. Call it something like
    `studio-work`.
-2. Open **Settings**, then **Allowed folders**.
+2. Open **Settings**, then **Workspace**, then **Folders**.
 3. Press **Add folder**, pick your new folder, then press
    **Use this folder**. <!-- web/src/pages/Settings.tsx:983-1031 -->
 
@@ -260,8 +249,8 @@ folders that hold credentials. That is on purpose. Pick a smaller folder.
 1. Open **Chat**.
 2. Under the message box, press the approval chip (the third chip, after the
    agent and the model). <!-- web/src/components/ApprovalPicker.tsx -->
-3. Choose **Ask first**. In this mode the app asks before every
-   action. <!-- README.md:48-49 -->
+3. Choose **Ask me**. At this safety level the app asks before every
+   action. <!-- web/src/lib/approval-modes.ts, SAFETY_WORDS -->
 4. Type: `List the files in my workspace folder and tell me what you see.`
 5. Press **Send**.
 6. An approval card appears before the app reads anything. Read it, then
@@ -270,19 +259,21 @@ folders that hold credentials. That is on purpose. Pick a smaller folder.
 **You are done when** you get an answer that names your empty folder.
 
 **If it goes wrong:** if nothing comes back, the model sign-in is the usual
-cause. Open **Settings**, then **Tools & connections**, and press
-**Check all**. <!-- docs/CONNECTIONS.md:24-33 --> A real chat may cost a
+cause. Open **Settings**, then **Tools & connections**, open **Advanced**
+and press **Check all**. <!-- docs/CONNECTIONS.md:24-33 --> A real chat may cost a
 little money. <!-- START-HERE.md:64 -->
 
 ## Day 7: Know what stays on your computer (10 minutes)
 
-**Where:** Settings → Data & privacy
+**Where:** Settings → Workspace
 
 **Goal:** you can explain where your data is and who can reach the app.
 
-1. Open **Settings**, then **Data & privacy**. Read the list of what the app
-   stores and what can be shared. <!-- README.md:301-323 -->
-2. Open **Paired devices**. It should be empty.
+1. Open **Settings**, then **Workspace**, and open **Advanced**. Find
+   **Data & privacy**. Read the list of what the app stores and what can be
+   shared. <!-- docs/SETUP.md, "Sharing" -->
+2. Open **Look & devices**, then **Phone**. Find **Paired devices**. It
+   should be empty.
 3. Optional: press **Log in my phone**. Scan the code with your phone. The
    code works once and lasts two minutes. <!-- README.md:309-323 -->
 4. If you paired a phone, find it under **Paired devices** so you know how to
@@ -303,7 +294,7 @@ not been checked on a physical phone. <!-- docs/DESKTOP.md:32 -->
 
 Answers: (1) Work → Command Centre, under Build loop controls. It does not
 stop a chat you start yourself. (2) Only that the app can list models. (3)
-Only the ones under Settings → Allowed folders.
+Only the ones under Settings → Workspace → Folders.
 
 ---
 
@@ -447,9 +438,9 @@ switch is on. Scheduled runs wait until you resume.
 1. Press **Ctrl+K** (or **Cmd+K**). The command palette opens.
    <!-- web/src/App.tsx:4 -->
 2. Type `calendar` and press Enter.
-3. Scroll to the bottom of the left rail. Press **Show all tools**. The
-   advanced views appear: Specs, Pipeline, Userscripts and others.
-   <!-- web/src/lib/views.ts:216; web/src/components/NavRail.tsx:357 -->
+3. Scroll to the bottom of the menu. Press **Simple view** to see the six
+   pages again, then **Show all tools** to bring the rest back. The app
+   remembers your choice. <!-- web/src/lib/views.ts; web/src/components/NavRail.tsx -->
 
 **You are done when** you can open the Command Centre without the mouse.
 
@@ -677,7 +668,7 @@ allowed folder (Day 5).
 
 ## Day 23: Run a build and review the diff (15 minutes)
 
-**Where:** Command Centre, then Builds
+**Where:** Command Centre, then Projects
 
 **Goal:** an agent makes one change, and you decide whether to keep it.
 
@@ -687,7 +678,7 @@ allowed folder (Day 5).
 3. Under **New build** choose your **Project** and an **Engine**.
 4. In **Task** type: `Add a heading that says Hello and a short paragraph.`
 5. Press **Queue and run**.
-6. Open **Work**, then **Builds**. Open the build. Read the timeline, the
+6. Open **Projects**. Open the build. Read the timeline, the
    diff and the checks.
 7. Press **Accept** to keep the change or **Reject** to throw it away.
    <!-- web/src/pages/Builds.tsx:165-170 -->
@@ -742,11 +733,11 @@ create the spec again with a clearer sentence. Approval is the gate.
 
 ## Day 26: Connect one MCP server (15 minutes)
 
-**Where:** Settings → MCP servers
+**Where:** Settings → Apps
 
 **Goal:** the app can read from one outside service, with your sign-in.
 
-1. Open **Settings**, then **MCP servers**.
+1. Open **Settings**, then **Tools & connections**, then **Apps**.
    <!-- docs/CONFIG.md "MCP servers", lines 2184-2270 -->
 2. Pick one preset. Start with a read-only one, such as the read-only mail
    and calendar preset.
@@ -754,7 +745,7 @@ create the spec again with a clearer sentence. Approval is the gate.
 4. Press **Test**.
 5. Switch the server on. Every server starts off.
 6. Tick **Make available to the default agent**.
-7. Open **Settings**, then **Home**. Choose the mail tool and the calendar
+7. Open **Settings**, then **Workspace**, then **Home and notes**. Choose the mail tool and the calendar
    tool from the lists.
 
 **You are done when** **Test** passes and the server shows as on.
@@ -796,7 +787,7 @@ schedule and no model can start a send.
 1. Open **Work**, then **Userscripts**. Press **Export pack**.
 2. Open **Knowledge**, then **Lessons**. Press **Export**.
    <!-- README.md:301-323 -->
-3. Open **Settings**, then **Data & privacy**. Read the list of what is safe
+3. Open **Data & privacy** again (Day 7, step 1). Read the list of what is safe
    to share.
 4. Put the two files in a new folder. Open each in a text editor and check
    for anything personal.
@@ -836,7 +827,7 @@ not have that much data yet. <!-- docs/CONFIG.md "Candidates", lines 748-751 -->
 1. Open **Work**, then **Automations**. Untick any job you do not want.
 2. Open **Work**, then **CI Engine**. Decide: leave capture on, or press
    **Turn capture off**.
-3. Open **Settings**, then **MCP servers**. Switch off any server you do
+3. Open **Settings**, then **Apps**. Switch off any app you do
    not use.
 4. Open **Work**, then **Command Centre**. Leave the kill switch off only
    if you want scheduled jobs to run. Otherwise press **Pause everything**.
