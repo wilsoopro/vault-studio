@@ -44,7 +44,7 @@ import path from "node:path";
 import { scrubEnv } from "../../builds/env.js";
 import { trackChild } from "../../builds/children.js";
 import { bwrapArgv, type SandboxInfo } from "../../builds/sandbox.js";
-import { shellArgv } from "../../platform-shell.js";
+import { shellArgv, shellSpawnOptions } from "../../platform-shell.js";
 import { sensitivePaths } from "../../providers/cli/kiro-agent.js";
 import type { Tool, ToolContext } from "../registry.js";
 
@@ -201,7 +201,8 @@ export const shellTool: Tool = {
       let truncated = false;
       const plan = shellPlan(command, cwd, ctx);
       // detached: its own process group, so cancel/timeout kill the whole tree.
-      const child = spawn(plan.file, plan.args, { cwd, env: plan.env, detached: true });
+      // shellArgv's contract: its argv is spawned with shellSpawnOptions() (a no-op off Windows).
+      const child = spawn(plan.file, plan.args, { cwd, env: plan.env, detached: true, ...(plan.mode === "none" ? shellSpawnOptions() : {}) });
       // Shutdown can stop it (children.ts); untracked once it settles.
       const untrack = trackChild(child.pid);
       let settled = false;

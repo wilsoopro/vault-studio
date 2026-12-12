@@ -21,7 +21,7 @@ import { npmShim } from "./providers/cli/testing.js";
 import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
 import { readAudit } from "./approval/audit.js";
 import { studioPaths } from "./config.js";
-import { slackerEnvRef } from "./slacker.js";
+import { detectSlackerInstall, slackerEnvRef } from "./slacker.js";
 import { checkSlacker } from "../scripts/doctor.mjs";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
 
@@ -83,6 +83,29 @@ async function run(body: Record<string, unknown>): Promise<{ status: number; eve
 
 const textOf = (events: SlackerRunEvent[], stream: "stdout" | "stderr") => events.map((e) => (e.stream === stream ? e.text : "")).join("");
 
+describe("detectSlackerInstall", () => {
+  let root: string | undefined;
+  afterEach(() => {
+    if (root) fs.rmSync(root, { recursive: true, force: true });
+    root = undefined;
+  });
+
+  it("finds the program on PATH", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "vs-slacker-detect-"));
+    const exe = installFake(root);
+
+    expect(detectSlackerInstall({ PATH: path.dirname(exe) })).toBe(exe);
+  });
+
+  it("does not guess an install folder under the home folder", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "vs-slacker-detect-"));
+    const guessed = path.join(root, ".local");
+    installFake(guessed);
+
+    expect(detectSlackerInstall({ PATH: "", HOME: root, USERPROFILE: root })).toBeNull();
+  });
+});
+
 describe("Slacker status and settings", () => {
   it("answers 503 with a plain reason and fix until it is configured, installed, on and its env is filled", async () => {
     await boot();
@@ -97,6 +120,7 @@ describe("Slacker status and settings", () => {
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
     expect(st).toMatchObject({ configured: true, installed: false });
     expect(st.reason).toContain("not installed");
+    expect(st.fix).toBe("Site Decoder needs a separate program. Set its command in Settings.");
 
     await configure({}, { enabled: false });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
@@ -390,7 +414,7 @@ describe("doctor line", () => {
       fs.mkdirSync(path.join(dir, "recipes"));
       fs.writeFileSync(path.join(dir, "recipes", "a.json"), "{}");
       const exe = installFake(dir);
-      expect(checkSlacker({ command: exe, model: "m", home: dir, enabled: true })).toEqual({ level: "PASS", label: "slacker", detail: "Site Decoder: installed, configured, on, 1 recipe(s)" });
+      expect(checkSlacker({ command: exe, model: "m", home: dir, enabled: true })).toEqual({ level: "PASS", label: "site-decoder", detail: "Site Decoder: installed, configured, on, 1 recipe(s)" });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

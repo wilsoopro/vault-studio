@@ -1,5 +1,7 @@
 # Inbox set up
 
+The Inbox page is under **Show all tools**.
+
 **Inbox → Set up** makes a small notes vault and schedules the Daily brief, one click per step.
 
 Studio never signs in for you and never installs anything.
@@ -66,7 +68,7 @@ A draft is a note on your machine. It leaves your machine only if you do all thr
 3. Press **Approve and send** on that card. Only then is the tool called, once.
 
 What never happens: no scheduled send, no send started by a model or an automation, and no send from an
-automatic approval (any approval mode, YOLO included). A card expires unanswered after 10 minutes. The
+automatic approval (any safety level, the timed "No limits" one included). A card expires unanswered after 10 minutes. The
 kill switch stops both new cards and approved sends. Turning Sending off, or changing the tool, cancels
 any card that is still waiting. A draft that was sent is marked sent and cannot be sent twice.
 

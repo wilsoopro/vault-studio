@@ -21,7 +21,7 @@ export const GROUP_PREVIEW = 3;
 export const MIN_FAMILY = 3;
 /** A list older than this is read again when the picker opens or the window regains focus. */
 export const MODEL_LIST_MAX_AGE_MS = 60_000;
-/** While the picker is open, a list that is not live is read again this often (Kiro Crew's interval). */
+/** While the picker is open, a list that is not live is read again this often. */
 export const MODEL_LIST_RETRY_MS = 8_000;
 
 /* ------------------------------------------------------------------ *
@@ -250,7 +250,7 @@ export function formatMultiplier(value: number): string {
   return `${rounded.toFixed(oneDecimal ? 1 : 2)}x`;
 }
 
-/** The badge's tint: cheaper than Auto, about the same (up to 1.5x), or dearer (the bands Kiro Crew uses). */
+/** The badge's tint: cheaper than Auto, about the same (up to 1.5x), or dearer. */
 export function costTier(value: number): "budget" | "standard" | "premium" {
   if (value < CREDIT_BASELINE) return "budget";
   return value > 1.5 ? "premium" : "standard";

@@ -2,15 +2,40 @@
  * server/platform-shell.ts — the one place that picks the command interpreter
  * for a command LINE (a string the user wrote, run through a shell on purpose).
  *
- *  - win32: cmd.exe /d /s /c <line>. /d skips AutoRun registry commands, /s
- *    keeps the line's own quoting as written. %ComSpec% is not read: an
- *    environment value must not choose the program that runs the line.
+ *  - win32: <SystemRoot>\System32\cmd.exe /d /s /c "<line>". /d skips AutoRun
+ *    registry commands. /s makes cmd.exe drop exactly the outer pair of quotes
+ *    added here, so the line's own quoting reaches it as written; that only
+ *    holds when the arguments are not re-quoted on the way, so the spawn must
+ *    use shellSpawnOptions(). The path is absolute because a bare "cmd.exe"
+ *    is looked up in the child's working folder first, where a workspace
+ *    could hold a file of that name. %ComSpec% is not read: an environment
+ *    value must not choose the program that runs the line. %SystemRoot% only
+ *    names the Windows folder, and is used only when it is a plain drive path.
  *  - everywhere else: /bin/sh -c <line>.
  *
  * Callers that start a program from an argv (no shell) do not use this.
  */
 
-/** The argv that runs `commandLine` through the platform's own shell. */
-export function shellArgv(commandLine: string, platform: NodeJS.Platform = process.platform): [string, ...string[]] {
-  return platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", commandLine] : ["/bin/sh", "-c", commandLine];
+const DEFAULT_WINDOWS_FOLDER = "C:\\Windows";
+
+/** The Windows folder from %SystemRoot%, or C:\Windows when that is missing or not a plain drive path. */
+function windowsFolder(env: NodeJS.ProcessEnv): string {
+  // Windows environment names are case-insensitive, but a copied env object is not.
+  const value = (env["SystemRoot"] ?? env["SYSTEMROOT"] ?? env["systemroot"] ?? "").trim().replace(/[\\/]+$/, "");
+  return /^[A-Za-z]:\\[^"<>|*?%\r\n]*$/.test(value) && !value.split("\\").includes("..") ? value : DEFAULT_WINDOWS_FOLDER;
+}
+
+/** The argv that runs `commandLine` through the platform's own shell. Spawn it with shellSpawnOptions(). */
+export function shellArgv(commandLine: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): [string, ...string[]] {
+  if (platform !== "win32") return ["/bin/sh", "-c", commandLine];
+  return [`${windowsFolder(env)}\\System32\\cmd.exe`, "/d", "/s", "/c", `"${commandLine}"`];
+}
+
+/**
+ * The spawn options that go with shellArgv(). On win32 the arguments are
+ * passed verbatim: Node would otherwise escape every quote in the line, and
+ * cmd.exe does not undo that escaping.
+ */
+export function shellSpawnOptions(platform: NodeJS.Platform = process.platform): { windowsVerbatimArguments: boolean } {
+  return { windowsVerbatimArguments: platform === "win32" };
 }

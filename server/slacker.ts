@@ -178,21 +178,11 @@ function onPath(name: string, env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
- * Where a Slacker install usually lives (the Kiro MCP install, a SlackerAI
- * checkout, a pipx/user install). The first that exists is offered as the
- * "Use detected install" preset, so a new user does not have to find the path.
+ * The Site Decoder program when it is on PATH, offered as the "Use detected
+ * install" preset. No install folder is guessed: the program is a separate
+ * download, so it is found on PATH or through the command saved in Settings.
  */
-export function detectSlackerInstall(home: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const win = process.platform === "win32";
-  const bin = win ? path.join(".venv", "Scripts", "slacker.exe") : path.join(".venv", "bin", "slacker");
-  const candidates = [
-    path.join(home, ".kiro", "mcp-servers", "slacker", bin),
-    path.join(home, "Documents", "SlackerAI", bin),
-    path.join(home, "SlackerAI", bin),
-    path.join(home, "tools", "slacker", bin),
-    win ? path.join(home, ".local", "bin", "slacker.exe") : path.join(home, ".local", "bin", "slacker"),
-  ];
-  for (const c of candidates) if (isExecutable(c)) return c;
+export function detectSlackerInstall(env: NodeJS.ProcessEnv = process.env): string | null {
   return onPath("slacker", env);
 }
 
@@ -320,7 +310,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     if (deny) throw new SlackerError(503, `The Site Decoder CLI cannot run: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, "Point the command at the Site Decoder program itself in Settings > Site Decoder.");
     const r = resolveCommand();
     if (r && "interpreter" in r) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${r.problem}.`, "Point the command at the Site Decoder program itself in Settings > Site Decoder.");
-    if (!r || "problem" in r) throw new SlackerError(503, `The Site Decoder CLI is not installed: ${r && "problem" in r ? r.problem : "no command"}.`, "Install the Site Decoder CLI, or correct the command path in Settings > Site Decoder.");
+    if (!r || "problem" in r) throw new SlackerError(503, `The Site Decoder CLI is not installed: ${r && "problem" in r ? r.problem : "no command"}.`, "Site Decoder needs a separate program. Set its command in Settings.");
     if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", "Turn it on in Settings > Site Decoder.");
     const missing = Object.entries(envValues()).filter(([, v]) => !v).map(([k]) => k);
     if (missing.length > 0) throw new SlackerError(503, `The Site Decoder CLI needs a value for ${missing.join(", ")}.`, "Fill it in under Settings > Site Decoder > Extra environment.");
@@ -348,7 +338,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
       configured: Boolean(c.command && c.model),
       hasCommand: Boolean(c.command),
       hasModel: Boolean(c.model),
-      detected: detectSlackerInstall(userHome, baseEnv) !== null,
+      detected: detectSlackerInstall(baseEnv) !== null,
       installed: Boolean(r && "exe" in r),
       enabled: c.enabled,
       ready: reason === undefined,
@@ -695,7 +685,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
       log(`[slacker] presets failed: ${redact((err as Error).message)}`);
     }
     const out = raw.filter((p) => p && typeof p.id === "string" && typeof p.label === "string").slice(0, 10);
-    const found = detectSlackerInstall(userHome, baseEnv);
+    const found = detectSlackerInstall(baseEnv);
     if (found && !slackerCommandProblem(found)) {
       out.unshift({ id: "detected", label: "Use detected install", description: `Found ${shown(found)}`, command: shown(found) });
     }

@@ -1,21 +1,24 @@
 # Connect real accounts and tools
 
-Researched 12 October 2026. **No real provider sign-in or inference was exercised.**
-The UI and offline checks do not grant access. See [release gates](AUDIT-2026-10-12.md)
-and [test results](TEST-RESULTS-2026-10-12.md) before enabling execution.
+How to sign in to each AI and connect your apps. The setup that opens on first
+start covers the common cases; this page has the detail.
 
-## Recommended setup
+Most of these steps were written from each provider's own documentation and from
+the code. Only the Antigravity CLI steps were run against a real account. If your
+screen differs, trust the screen and open an issue.
 
-Use an isolated Linux environment for evaluation, preferably with bubblewrap for
-shell/build filesystem isolation. Native Windows execution is not release-ready;
-a Windows browser displaying Studio does not prove its shell or CLI adapter works.
-WSL is a separate environment: install and sign in inside the same distribution,
-OS user and host that runs Studio. WSL and Linux have not been live-validated here.
+## Before you start
 
-Keep accounts you want apart in separate OS users or isolated environments. Separate
-Studio data directories alone do not isolate CLI credentials, tools or network
-access. Each provider sees what you send it, so read its terms first. Never put passwords,
-OAuth tokens, cookies or AWS keys in a prompt or source file.
+Vault Studio is tested on Linux. With bubblewrap installed, Linux can also box in
+shell commands and builds. Windows is a preview: the built-in shell tool is switched
+off there, and AI tools may behave differently. macOS has not been tested. If you
+use WSL, install and sign in to each AI tool inside the same WSL system and user
+that runs Vault Studio.
+
+To keep two accounts fully apart, use two user accounts on your computer. Separate
+Vault Studio data folders alone do not keep sign-ins, tools or network access apart.
+Each provider sees what you send it, so read its terms first. Never put passwords,
+tokens, cookies or AWS keys in a chat or a source file.
 
 Open **Connections**. The flow is **choose account > sign in locally > attach
 context > review and run**. Use the provider's own browser/terminal login.
@@ -45,24 +48,23 @@ to copy. Run it in your own terminal on the Studio host, then press Check all.
 short real prompt after you confirm it. It may cost a little, and it counts in
 Usage and the monthly budget.
 
-## Claude Code, external account
+## Claude Code
 
 1. Follow Anthropic's [platform-specific installation guide](https://code.claude.com/docs/en/setup).
-2. Run `claude`. First launch opens browser sign-in. Choose your own Pro/Max
-   subscription, assigned Team/Enterprise seat, or authorised Console account.
+2. Run `claude`. First launch opens browser sign-in. Choose your own Pro or Max
+   plan, a Team or Enterprise seat you have been given, or a Console account.
    Inside Claude Code, `/login` changes or renews login; `/status` shows the active
    identity and authentication method. `/logout` signs out.
 3. In Connections > Configure agent CLIs, enable **Use for chat** for Claude, then
    choose that CLI in Chat. Its official account owns billing and limits.
 4. A Claude subscription does not configure Studio's **Anthropic API provider**.
-   That provider needs a separately authorised API key. Never paste a subscription
-   token into its API-key field.
-5. For AWS billing, prefer Studio's native Bedrock provider below. Claude also has
-   its own `/setup-bedrock` wizard, but Studio strips inherited AWS environment
-   variables from child CLI runs. Any CLI-owned settings and credential retrieval
-   must work in that child environment; this path has not been live-verified.
+   That provider needs its own API key. Never paste a subscription token into its
+   API-key field.
+5. To pay through AWS, use the AWS Bedrock sign-in below. Claude Code also has its
+   own `/setup-bedrock` wizard, but Vault Studio removes AWS environment variables
+   from the tools it starts, so that route may not work here. It has not been tried.
 
-### A work Claude and a personal Claude side by side (2026-11-01)
+### Two Claude accounts side by side
 
 Claude Code keeps its sign-in and settings in one config folder (`~/.claude`,
 or wherever `CLAUDE_CONFIG_DIR` points). A second folder is a second sign-in.
@@ -79,16 +81,14 @@ cannot open a window (Linux, WSL), step 1 shows the exact line to run instead.
 The same block appears on the Codex CLI row; Kiro and Antigravity
 document no config-folder variable, so it does not.
 
-Decide the policy first. On a work computer, a personal account must never be
-given work content; this document's "Recommended setup" asks for separate OS
-users or environments. Studio keeps the two entries apart by config folder and
-workspace, but it cannot police what you type into the personal pane.
+Vault Studio keeps the two entries apart by config folder. It cannot check what
+you type into each chat, so look at which account a chat uses before you send.
 
-The manual route, which the self-serve steps automate:
+The same steps by hand:
 
-1. Install the Claude Code you want for the personal account (Anthropic's native
-   installer; it does not need npm). If your work Claude Code is a managed build,
-   leave it where it is and note the new program's full path.
+1. If the second account needs a different install of Claude Code, install it
+   (Anthropic's native installer; it does not need npm) and note the new
+   program's full path.
 2. In your own terminal, sign in once with the folder set, for example (PowerShell):
 
    ```powershell
@@ -103,8 +103,7 @@ The manual route, which the self-serve steps automate:
    program's full path as **Program path**. Save, then **Test connection**: for a
    `cli` entry the button runs the install and sign-in probe under that folder and
    says so, naming neither the path nor the account.
-4. In Chat, the model picker's provider list now offers both `claude` (work)
-   and `claude-personal`. Each pane keeps its own choice; the Usage ledger
+4. In Chat, the model picker now offers both `claude` and `claude-personal`. Each pane keeps its own choice; the Usage ledger
    records the provider name per call.
 
 What Studio does and does not do here: it creates an empty folder in your home,
@@ -123,11 +122,9 @@ Sources: [authentication](https://code.claude.com/docs/en/authentication),
 
 ## Antigravity CLI (Gemini subscription)
 
-Antigravity replaced the Gemini CLI, which Studio no longer supports as of
-2026-12-05. The program is `agy`, added 2026-11-01 and written from the official
-headless documentation. Verified on this machine
-against agy 1.4.12 on 2026-11-01: sign-in probe succeeded and a headless
-"OK" prompt returned text.
+Antigravity replaced the Gemini CLI, which Vault Studio no longer supports. The
+program is `agy`. These steps were checked against agy 1.4.12 on 1 November 2026:
+the sign-in check passed and a short prompt returned text.
 
 1. Install from [antigravity.google/docs/cli](https://antigravity.google/docs/cli)
    (a single native binary; no Node). Make sure `agy` is on the PATH Studio sees,
@@ -152,72 +149,63 @@ Source: [Antigravity CLI headless mode](https://antigravity.google/docs/cli/head
 ## Kiro CLI
 
 1. Use the official [Kiro CLI documentation](https://kiro.dev/docs/cli/) for the
-   current installer and supported OS. That page returned only a page shell to
-   this audit, so no installer command or native-Windows support is asserted here.
+   current installer and the systems it supports. This page does not repeat them.
 2. Run `kiro-cli login`. AWS documents Builder ID, Google, GitHub and IAM Identity
-   Center routes. For organisational access, get the assigned start URL, Identity
-   Center region and entitlement from the administrator. Do not invent them.
+   Center sign-ins. For IAM Identity Center you need the start URL and region from
+   whoever manages that account.
 3. Run `kiro-cli whoami` to check the active identity. `kiro-cli logout` signs out.
    For a remote/browser-limited host, AWS documents `kiro-cli login --use-device-flow`,
    with restrictions on external identity-provider authentication.
-4. Enable Kiro CLI for chat. Kiro login does **not** supply AWS credentials for
-   Bedrock, and this adapter does **not** connect any agent gateway or its sessions.
+4. Enable Kiro CLI for chat. A Kiro sign-in does **not** sign you in to AWS
+   Bedrock; that is a separate sign-in.
 
 Source: [AWS Kiro authentication guidance](https://repost.aws/knowledge-center/kiro-iam-identity-center-auth).
 
-## AWS account outside an organisation
+## AWS Bedrock
 
-1. If you need a new account, follow [AWS account creation](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct/create-aws-account.html).
-   Use a controlled email address, contact and payment details, complete verification
-   and choose support. Account creation may establish billing obligations. Studio
-   neither creates the account nor supplies payment or account details.
-2. Secure the root user with MFA and do not create root access keys. Set up an
-   authorised role or IAM Identity Center assignment for daily access. A personal
-   account does not automatically have Identity Center configured.
-3. Install AWS CLI v2 from the official guide, then follow the
-   [SSO setup process](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html).
-   With the administrator-provided start URL/issuer URL and SSO region, run
-   `aws configure sso`, select the actual account and role, and name the profile.
-   The Identity Center region can differ from the Bedrock region.
-4. Enter that **actual profile name** in Connections > AWS & API access. The page
-   formats `aws sso login` and `aws sts get-caller-identity` commands for you without
-   saving or executing them. Check the resulting account and role before continuing.
-   If using another supported temporary-credential route, follow its official
-   instructions instead of assuming an SSO login applies.
+The **AWS Bedrock sign-in** card offers three ways to sign in. Pick one.
 
-## AWS account managed by an organisation
+| Way | What you need |
+|---|---|
+| **Sign in with AWS** | The AWS CLI on this computer. It opens your browser; Vault Studio never sees your password. |
+| **Paste access keys** | An access key ID and secret access key, and a session token if the keys are temporary. |
+| **Paste a Bedrock API key** | A key from AWS Console > Bedrock > API keys. |
 
-1. Request an approved development account and least-privilege role through the
-   organisation's account owner. Confirm approved providers, data classification,
-   billing ownership and regions before sending data.
-2. Obtain temporary credentials through its approved credential tool. A corporate
-   browser login alone does not grant AWS IAM permissions. Standard `aws configure sso` is appropriate only if this account actually uses IAM Identity Center.
-3. Verify the identity for the exact profile on the Studio host. Enter that profile
-   and approved region in the Bedrock provider. Never copy internal browser cookies
-   or credentials into Studio, the repository, or a personal cloud account.
-4. Internal tool names and account-specific instructions intentionally stay outside
-   this shareable repository. No internal account grant was verified by this audit.
+Pasted keys are kept in a private file on this computer and are never shown again.
+Choose the **Region** where your Bedrock models run, press **Test connection** to
+list your models, then tick the model new chats start with.
 
-## Bedrock permissions and verification
+### If you need an AWS account
 
-The native adapter calls `ListFoundationModels`, `ListInferenceProfiles` and
-`ConverseStream`. Ask your account administrator to allow the listing operations
-and `bedrock:InvokeModelWithResponseStream` for the chosen models/inference profiles.
-ConverseStream uses that IAM action. Resource scoping differs between listing and
-inference; cross-region profiles can require destination-model permissions. Do not
-solve an access error by granting AdministratorAccess.
+1. Follow [AWS account creation](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct/create-aws-account.html).
+   An AWS account can cost money. Vault Studio does not create the account or
+   supply payment details.
+2. Turn on MFA for the root user and do not create root access keys. Use a role
+   or an IAM Identity Center user for daily work.
+3. For **Sign in with AWS**, install AWS CLI v2 from the official guide. If your
+   account uses IAM Identity Center, follow the
+   [SSO setup process](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html):
+   run `aws configure sso`, choose the account and role, and name the profile.
+4. Run `aws sts get-caller-identity` to check which account and role you are
+   signed in to before you continue.
 
-For cross-account use, the source identity needs `sts:AssumeRole` and the destination
-role needs a matching trust policy. Set Studio's optional `roleArn` only for that
-approved role. A base-profile STS result alone does not validate the assumed role.
+If someone else manages the AWS account, ask them for a role with only the
+permissions below, and for the region to use.
 
-Check model availability in the chosen region, any provider use-case requirements,
-Marketplace agreement/permissions, account quotas and organisational restrictions.
-Anthropic's use-case process may be required. The account administrator should
-handle subscription prerequisites; they are not ordinary runtime permissions.
+### Bedrock permissions
 
-In **Connections > AWS & API access > Configure API providers and Bedrock**, set the
-region and optional profile/role. Load models, select a real model and save.
+Vault Studio calls `ListFoundationModels`, `ListInferenceProfiles` and
+`ConverseStream`. Your role needs the listing actions and
+`bedrock:InvokeModelWithResponseStream` for the models you choose. Cross-region
+inference profiles can need permission on the destination models too. Do not fix
+an access error by granting AdministratorAccess.
+
+To use a role in another account, your sign-in needs `sts:AssumeRole` and that
+role needs a matching trust policy. Set the optional `roleArn` only for that role.
+
+Also check that the model is offered in your region and that your account has
+access to it. Some Anthropic models ask for a short use-case form first; the card
+links to it when AWS reports that.
 
 | Check | What success proves |
 |---|---|
@@ -227,10 +215,8 @@ region and optional profile/role. Load models, select a real model and save.
 | Studio Test connection | `listModels()` succeeded, not inference |
 | Non-sensitive real chat | That model call worked at that time; may incur charges |
 
-Set a budget before the last step. Budget enforcement is only as complete as the
-configured prices and usage reported by each provider. No real chat was run here.
-The pinned AWS SDK uses SigV4; **Bedrock bearer API keys are not supported in this
-build**, despite their availability in newer AWS tooling.
+Set a budget before the last step. The budget is only as complete as the prices
+you loaded and the usage each provider reports.
 
 Sources: [Bedrock model access](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html),
 [ConverseStream permissions](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html).
@@ -242,20 +228,21 @@ Implementation: `server/providers/bedrock.ts`, `server/index.ts` (`/providers/te
   not a universal document-to-chat attachment feature.
 - **MCP:** import/preview configurations, review transport, commands and secrets,
   test selected servers, then grant the agent an explicit server allowlist.
-- **ECC:** reviewed `SKILL.md` folders can use Studio's import flow. This does not
-  install ECC hooks, rules, plugins, AgentShield or its orchestration services.
-  ECC-in-CLI behaviour depends on the supported CLI's own configuration and
-  permissions. Compatibility of individual ECC skills remains untested.
-- **Agent gateways:** an orchestration system with its own gateway and agent
-  runtime is not attached. No gateway/session/approval bridge is implemented, and
-  a CLI adapter does not connect one.
+- **Skills:** a folder with a `SKILL.md` file can be imported as a skill. Only
+  the skill text is imported: hooks, rules and plugins that came with it are not
+  installed.
+- **Apps:** Gmail, Google Drive and Calendar share one Google connection. It
+  starts read-only and needs your own Google Cloud OAuth client id and secret.
+  Outlook and Slack have their own cards. Browser is shown as **Coming soon**.
 - **Panels:** browser frames are sandboxed, but server plugins run as trusted code
   with the server user's privileges. Review them before loading.
 
-Child CLI tool calls do not pass through Studio's per-tool approval cards.
-Keep **Use my own agents & plugins** off until you have reviewed its wider access.
-Use separate OS users/environments for different trust levels. The app cannot
-safely promise to attach everything automatically.
+An AI tool such as Claude Code runs its own tools under its own permission
+settings; those calls do not show Vault Studio's approval cards. For the same
+reason, an AI tool cannot be the chat AI for an agent that has a tool list or an
+app list: Vault Studio refuses it, because it could not enforce the list. Use an
+agent with no such list, or an API provider.
+Keep **Use my own agents & plugins** off until you have read what it adds.
 
 ## Import from Kiro
 

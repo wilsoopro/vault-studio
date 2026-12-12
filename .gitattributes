@@ -5,3 +5,5 @@
 # Windows command scripts must stay CRLF to run reliably under cmd.exe.
 *.cmd text eol=crlf
 *.bat text eol=crlf
+# People quote VERSION.txt in bug reports and a test reads it: always LF, on every OS.
+VERSION.txt text eol=lf

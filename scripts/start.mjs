@@ -4,7 +4,8 @@
  *
  *   1. checks Node.js is new enough (plain message and a link if not);
  *   2. installs the pinned dependencies when they are missing or out of date;
- *   3. builds the web UI when there is no build or the source is newer;
+ *   3. builds the web UI when there is no build, or the build was made from
+ *      another version or commit (its stamp says which);
  *   4. starts the app on loopback through the existing launcher and opens it.
  *
  * It decides and delegates only: the app itself is started by
@@ -12,7 +13,7 @@
  * own the port, the sign-in link and every safety default. The decisions are
  * pure functions in start-lib.mjs.
  */
-import { needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, parseStartArgs, START_HELP } from './start-lib.mjs';
+import { needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, npmCliCandidates, parseStartArgs, START_HELP } from './start-lib.mjs';
 
 // First, before anything that needs a modern runtime is loaded.
 if (nodeTooOld(process.versions.node)) {
@@ -37,30 +38,18 @@ const mtimeMs = (rel) => {
   try { return fs.statSync(path.join(root, rel)).mtimeMs; } catch { return undefined; }
 };
 
-/** Time of the newest commit, or undefined for a copy without git (a zip download). */
-function sourceCommitMs() {
-  const r = spawnSync('git', ['log', '-1', '--format=%ct'], { cwd: root, encoding: 'utf8', shell: false, windowsHide: true });
-  const seconds = r.status === 0 ? Number(String(r.stdout).trim()) : NaN;
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
-}
-
 /**
  * npm's own entry script, so it can run under this same Node with no shell
  * (on Windows `npm` is npm.cmd, which cannot be started without one).
  */
 function npmCli() {
-  const nodeDir = path.dirname(process.execPath);
-  const candidates = [
-    process.env.npm_execpath,
-    path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-  ];
-  return candidates.find((c) => typeof c === 'string' && /npm-cli\.js$/.test(c) && fs.existsSync(c));
+  return npmCliCandidates(path.dirname(process.execPath), process.env.npm_execpath, path.join, path.sep).find((c) => fs.existsSync(c));
 }
 
-/** Run one step with its output shown; false when it did not finish cleanly. */
+/** Run one step with its output shown; `ok` is false when it did not finish cleanly, `notStarted` when the program could not be run at all. */
 function runStep(file, args) {
-  return spawnSync(file, args, { cwd: root, stdio: 'inherit', shell: false, windowsHide: true }).status === 0;
+  const r = spawnSync(file, args, { cwd: root, stdio: 'inherit', shell: false, windowsHide: true });
+  return { ok: r.status === 0, notStarted: r.error !== undefined };
 }
 
 if (needsInstall({
@@ -72,14 +61,19 @@ if (needsInstall({
   const cli = npmCli();
   const npmArgs = ['ci', '--no-audit', '--no-fund'];
   // No npm-cli.js found (an unusual Node install): fall back to `npm` on PATH.
-  const ok = cli ? runStep(process.execPath, [cli, ...npmArgs]) : runStep('npm', npmArgs);
-  if (!ok) fail('Dependencies did not install. Check your internet connection, then run this again.\nIf npm names a registry or E401, your npm is set to a private mirror.');
+  const step = cli ? runStep(process.execPath, [cli, ...npmArgs]) : runStep('npm', npmArgs);
+  // The fallback could not even start npm: that is not a network problem, so say what is.
+  if (!cli && step.notStarted) fail('npm was not found next to Node.js or on your PATH. Reinstall Node.js from https://nodejs.org/ (npm comes with it), then run this again.');
+  if (!step.ok) fail('Dependencies did not install. Check your internet connection, then run this again.\nIf npm names a registry or E401, your npm is set to a private mirror.');
 }
 
-if (needsBuild({ distMtimeMs: mtimeMs(path.join('dist', 'index.html')), sourceCommitMs: sourceCommitMs() })) {
+// Loaded here, not at the top: it needs a modern Node, which is known by now.
+const { readBuiltStamp, readCurrentStamp } = await import('./build-stamp.mjs');
+if (needsBuild({ hasBuild: fs.existsSync(path.join(root, 'dist', 'index.html')), builtStamp: readBuiltStamp(root), currentStamp: readCurrentStamp(root) })) {
   console.log('Building the app...');
-  // The same build as `npm run build:web`, without needing npm on PATH.
-  if (!runStep(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'])) {
+  // The same build as `npm run build:web`, without needing npm on PATH. The
+  // build writes its own stamp (vite.config.ts), so the next start skips this.
+  if (!runStep(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build']).ok) {
     fail('The build failed. The text above says why.');
   }
 }

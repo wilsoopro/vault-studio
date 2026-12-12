@@ -253,7 +253,8 @@ async function checkPort(host, port) {
  */
 export function checkSlacker(slacker, env = process.env, userHome = os.homedir()) {
   const s = slacker ?? {};
-  const label = "slacker";
+  // The name people see for this tool; the config key stays `slacker`.
+  const label = "site-decoder";
   if (!s.command && !s.enabled) return { level: "PASS", label, detail: "Site Decoder: not set up (optional; Settings > Site Decoder)" };
   const expand = (p) => (p === "~" ? userHome : p.startsWith("~/") ? path.join(userHome, p.slice(2)) : p);
   const isExe = (f) => {

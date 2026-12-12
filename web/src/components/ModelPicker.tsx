@@ -94,7 +94,7 @@ export function ModelPicker({
   const label = provider ? providerDisplayName(provider, pc) : "No AI";
   const model = list?.models.find((m) => m.id === pane.model);
   const missing = pickIsMissing(list, pane.model);
-  // The agent's own model, when that is what this chat runs on (Kiro Crew decision 2026-11-30).
+  // The agent's own model, when that is what this chat runs on.
   const byAgent = Boolean(agentSpec?.model && agentSpec.model === pane.model && (!agentSpec.provider || agentSpec.provider === provider));
   const state: ChipState =
     !list || (list.status === undefined && list.loading) ? "loading"

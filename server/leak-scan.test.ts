@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const scanner = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "leak-scan.mjs");
 
-function runScan(root: string, env: Record<string, string> = {}) {
-  return spawnSync(process.execPath, [scanner, root], { encoding: "utf8", env: { ...process.env, ...env } });
+function runScan(root: string, env: Record<string, string> = {}, flags: string[] = []) {
+  return spawnSync(process.execPath, [scanner, root, ...flags], { encoding: "utf8", env: { ...process.env, ...env } });
 }
 
 // Probe strings are assembled from parts at runtime so THIS source file never
@@ -29,13 +29,41 @@ afterEach(() => {
 });
 
 describe("leak-scan.mjs", () => {
-  it("refuses a source package containing desktop user state without printing its content", () => {
+  it("with --distribution, refuses a source package containing desktop user state without printing its content", () => {
     fs.mkdirSync(path.join(dir, ".desktop-data"));
     fs.writeFileSync(path.join(dir, ".desktop-data", "private.txt"), "private content must not be printed");
-    const r = runScan(dir);
+    const r = runScan(dir, {}, ["--distribution"]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("source-only staging copy");
     expect(r.stderr).not.toContain("private content must not be printed");
+  });
+
+  it("takes --distribution before the folder too", () => {
+    fs.mkdirSync(path.join(dir, ".desktop-data"));
+
+    const r = spawnSync(process.execPath, [scanner, "--distribution", dir], { encoding: "utf8" });
+
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("source-only staging copy");
+  });
+
+  it("without --distribution, passes over desktop user state: it is not read, reported or printed", () => {
+    fs.mkdirSync(path.join(dir, ".desktop-data"));
+    // A site code would fail the scan if this file were read.
+    fs.writeFileSync(path.join(dir, ".desktop-data", "private.txt"), `private content must not be printed ${SITE_CODE}`);
+
+    const r = runScan(dir);
+
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).not.toContain("private content must not be printed");
+  });
+
+  it("with --distribution and no desktop user state, exits 0 on a clean tree", () => {
+    fs.writeFileSync(path.join(dir, "ok.ts"), "export const x = 1; // all clear\n");
+
+    const r = runScan(dir, {}, ["--distribution"]);
+
+    expect(r.status).toBe(0);
   });
   it("exits 0 on a clean tree", () => {
     fs.writeFileSync(path.join(dir, "ok.ts"), "export const x = 1; // all clear\n");
