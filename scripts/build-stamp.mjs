@@ -9,10 +9,33 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BUILD_STAMP_FILE, buildStamp, parseBuildStamp } from './start-lib.mjs';
 
+function git(root, args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', shell: false, windowsHide: true });
+  return r.status === 0 ? String(r.stdout).trim() : undefined;
+}
+
+/** The folder with links resolved; the text itself when it cannot be read. */
+function realFolder(folder) {
+  try {
+    return fs.realpathSync(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+}
+
+/** True when two folder paths name the same folder (Windows paths compare without case). */
+export function sameFolder(a, b, platform = process.platform) {
+  const [x, y] = [path.resolve(a), path.resolve(b)];
+  return platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+
 /** The commit this copy is at, or undefined for a copy without git (a zip download). */
 function currentCommit(root) {
-  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', shell: false, windowsHide: true });
-  return r.status === 0 ? String(r.stdout).trim() : undefined;
+  // A zip copy unpacked inside some other git repository is not that
+  // repository: its commit says nothing about this copy, so it is ignored.
+  const top = git(root, ['rev-parse', '--show-toplevel']);
+  if (!top || !sameFolder(realFolder(top), realFolder(root))) return undefined;
+  return git(root, ['rev-parse', 'HEAD']);
 }
 
 /** The stamp a build of this copy would carry right now. */

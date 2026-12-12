@@ -7,9 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { BUILD_STAMP_FILE, buildStamp, MIN_NODE_MAJOR, needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, npmCliCandidates, parseBuildStamp, parseStartArgs, START_HELP } from "../scripts/start-lib.mjs";
 import { defaultOpenerArgv } from "./desktop-browser.js";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
+import { readCurrentStamp, sameFolder } from "../scripts/build-stamp.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -88,6 +91,49 @@ describe("buildStamp and parseBuildStamp", () => {
 
   it("the stamp is a dotfile, which the static file handler does not serve", () => {
     expect(BUILD_STAMP_FILE.startsWith(".")).toBe(true);
+  });
+});
+
+describe("readCurrentStamp and the git top level", () => {
+  let tmp = "";
+  const git = (cwd: string, ...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
+  /** A git repository with one commit and a package.json; returns its folder. */
+  function makeRepo(): string {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vs-stamp-"));
+    fs.writeFileSync(path.join(tmp, "package.json"), JSON.stringify({ version: "9.9.9" }));
+    git(tmp, "init", "-q");
+    git(tmp, "add", "package.json");
+    git(tmp, "commit", "-q", "-m", "one");
+    return tmp;
+  }
+  afterEach(() => {
+    if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+    tmp = "";
+  });
+
+  it("a git copy carries its own commit", () => {
+    const repo = makeRepo();
+
+    const stamp = readCurrentStamp(repo);
+
+    expect(stamp).toEqual({ version: "9.9.9", commit: git(repo, "rev-parse", "HEAD").stdout.trim() });
+    expect(stamp.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it("a zip copy unpacked inside another git repository does not take that repository's commit", () => {
+    const inner = path.join(makeRepo(), "unpacked");
+    fs.mkdirSync(inner);
+    fs.writeFileSync(path.join(inner, "package.json"), JSON.stringify({ version: "0.2.0" }));
+
+    expect(readCurrentStamp(inner)).toEqual({ version: "0.2.0", commit: null });
+  });
+
+  it.each([
+    ["the same path", "/a/b", "/a/b", "linux", true],
+    ["a parent folder", "/a", "/a/b", "linux", false],
+    ["case differs on Linux", "/a/B", "/a/b", "linux", false],
+  ] as const)("sameFolder: %s", (_name, a, b, platform, expected) => {
+    expect(sameFolder(a, b, platform)).toBe(expected);
   });
 });
 
