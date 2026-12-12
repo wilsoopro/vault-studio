@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { test, expect, appUrl, openOverlay, type ServerHandle } from "./fixtures";
+import { test, expect, appUrl, openOverlay, voiceCommandsOn, type ServerHandle } from "./fixtures";
 import { DESTINATIONS, destinationOf, type AppView } from "../web/src/lib/views";
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -189,6 +189,8 @@ for (const vp of [
     test.use({ viewport: vp });
 
     test("every destination and the active group are on screen; the top bar is one row; nothing is clipped", async ({ page, server }) => {
+      // Voice commands turned on: the menu then holds every page (its entry is left out while it is off).
+      await voiceCommandsOn(page);
       for (const view of ["chat", "home", "pipeline"] as const) {
         await page.goto(appUrl(server, `intro=skip&view=${view}`));
         await expect(page.getByTestId(`view-${view}`)).toHaveAttribute("aria-current", "page");
@@ -264,6 +266,8 @@ test.describe("grouped navigation at 390 px", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("one-row top bar; the drawer holds every destination (and an expanded group) in bounds; the two drawers never stack", async ({ page, server }) => {
+    // Voice commands turned on: the drawer then holds every page (its entry is left out while it is off).
+    await voiceCommandsOn(page);
     await page.goto(appUrl(server, "intro=skip&view=chat"));
     await expect(page.getByTestId("sidebar-toggle")).toBeVisible();
     const topbarH = await page.evaluate(() => document.querySelector(".vs-topbar")!.getBoundingClientRect().height);
