@@ -144,8 +144,8 @@ export const test = base.extend<{ server: ServerHandle }>({
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(root, { recursive: true, force: true });
   },
-  // The rail hides the expert tools (ADVANCED_VIEWS) until "Show all tools" is
-  // pressed. These specs drive every tool, so each page starts with that
+  // The rail is the six-page Simple view (lib/views.ts SIMPLE_VIEWS) until
+  // "Show all tools" is pressed. These specs drive every tool, so each page starts with that
   // choice already made; a spec that clears storage gets the simple rail back.
   page: async ({ page }, use) => {
     await page.addInitScript((key) => {

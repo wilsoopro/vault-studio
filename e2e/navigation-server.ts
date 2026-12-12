@@ -51,6 +51,20 @@ export { expect };
 export function appUrl(s: Srv, params = "intro=skip&view=chat"): string {
   return `${s.baseURL}/?token=${s.token}&e2e=1${params ? `&${params}` : ""}`;
 }
+/**
+ * Start the page with "Show all tools" already chosen (the menu's eight
+ * destinations), unless the browser holds a choice. Without this a page gets
+ * the six-page Simple view, as a new user does.
+ */
+export async function showAllTools(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem("vault-studio.show-all-tools") === null) window.localStorage.setItem("vault-studio.show-all-tools", "1");
+    } catch {
+      /* storage unavailable: the app falls back to the Simple view */
+    }
+  });
+}
 export async function gotoApp(page: import("@playwright/test").Page, s: Srv): Promise<void> {
   await page.goto(appUrl(s));
   await page.getByTestId("chat-view").waitFor({ state: "visible" });

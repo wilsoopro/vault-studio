@@ -27,6 +27,7 @@ import { ArrowRight, PlugsConnected } from "@phosphor-icons/react";
 import { HomeAppCard, useApps } from "../components/Apps";
 import { GetStarted } from "../components/GetStarted";
 import { SetupProgressBar } from "../components/SetupProgressBar";
+import { useShowAllTools } from "../lib/rail-mode";
 
 const SPARK_DAYS = 14;
 /** Builds that are finished one way or another (not "open"). */
@@ -116,6 +117,7 @@ function NoteCard({ note, onSettings }: { note: DailyNote | undefined; onSetting
 
 export function Home() {
   const config = useStore((s) => s.config);
+  const showAll = useShowAllTools();
   const sessions = useStore((s) => s.sessions);
   const setView = useStore((s) => s.setView);
   const openPanel = useStore((s) => s.openPanel);
@@ -249,6 +251,12 @@ export function Home() {
       <nav className="vs-home-flow" aria-label="Workspace workflow">
         {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}
       </nav>
+      {/* Simple view: Home also links to pages the six-entry menu leaves out (Memory, Inbox, Daily brief, Command Centre). */}
+      {!showAll && (
+        <p className="vs-home-simple-note" data-testid="home-simple-note">
+          Some links here open tools that are not in the Simple menu.
+        </p>
+      )}
       {pluginsError && <p role="alert">Panels could not be loaded. Open Panels to retry; this is not an empty result.</p>}
 
       {/* Package F (§7 fix 1): the at-a-glance stats sit under the hero band,
