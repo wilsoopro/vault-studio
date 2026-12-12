@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { SlackerPreset, SlackerSettingsView } from "@shared/types";
 import { api } from "../api/client";
 import { useSettingsFocus } from "./useSettingsFocus";
+import { refreshToolFacts } from "../lib/tool-facts";
 
 /** The value the server treats as "keep the stored secret" (server/secrets.ts SECRET_MASK). */
 const MASK = "__VAULT_SECRET_SET__";
@@ -93,6 +94,10 @@ export function SlackerSettingsSection() {
         env: Object.fromEntries(env.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])),
       });
       fill(saved);
+      // The saved command may now resolve: read the facts again so the page and
+      // its menu entry appear without a reload. Forced: a read still running
+      // started before this save.
+      void refreshToolFacts({ force: true });
       const empty = saved.env.filter((e) => !e.set).map((e) => e.key);
       setMsg({ ok: true, text: empty.length ? `Saved. The Site Decoder CLI will not run until ${empty.join(", ")} has a value.` : "Saved." });
     } catch (e) {

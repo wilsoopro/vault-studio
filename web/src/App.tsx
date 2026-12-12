@@ -85,7 +85,7 @@ import { Files } from "./pages/Files";
 import { Artifacts } from "./pages/Artifacts";
 import { Slacker } from "./pages/Slacker";
 import { ToolMissing } from "./components/ToolMissing";
-import { useToolFacts } from "./lib/tool-facts";
+import { refreshToolFacts, useToolFacts } from "./lib/tool-facts";
 import { Pipeline } from "./pages/Pipeline";
 import { Specs } from "./pages/Specs";
 import { Home } from "./pages/Home";
@@ -109,9 +109,30 @@ const Connections = lazy(() => import("./pages/Connections").then((m) => ({ defa
  * after sign-in (a read before it would fail and count as "not installed").
  */
 function SiteDecoderGate() {
-  const { siteDecoder } = useToolFacts();
-  if (siteDecoder === undefined) return <p role="status">Loading…</p>;
-  return siteDecoder ? <Slacker /> : <ToolMissing name="Site Decoder" />;
+  const { siteDecoder, failed } = useToolFacts();
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
+  // Ask again each time the page opens: the program may have been installed,
+  // or its location saved, since the first read (joins a read still running).
+  useEffect(() => {
+    void refreshToolFacts();
+  }, []);
+  if (siteDecoder === undefined) {
+    // The check itself failed (twice): say so and offer a retry, not "not installed".
+    if (failed.siteDecoder) {
+      return (
+        <section aria-label="Site Decoder" data-testid="tool-check-failed" className="vs-tool-missing">
+          <h2>Site Decoder</h2>
+          <p>Vault Studio could not check for this tool.</p>
+          <button type="button" className="vs-btn" data-testid="tool-check-retry" onClick={() => void refreshToolFacts({ force: true })}>
+            Try again
+          </button>
+        </section>
+      );
+    }
+    return <p role="status">Loading…</p>;
+  }
+  // "Set its location" opens the Site Decoder settings, which the menu and the board hide while the program is missing.
+  return siteDecoder ? <Slacker /> : <ToolMissing name="Site Decoder" onSetLocation={() => openSettingsAt("slacker")} />;
 }
 
 export function App() {
