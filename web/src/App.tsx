@@ -84,6 +84,8 @@ import { Cli } from "./pages/Cli";
 import { Files } from "./pages/Files";
 import { Artifacts } from "./pages/Artifacts";
 import { Slacker } from "./pages/Slacker";
+import { ToolMissing } from "./components/ToolMissing";
+import { useToolFacts } from "./lib/tool-facts";
 import { Pipeline } from "./pages/Pipeline";
 import { Specs } from "./pages/Specs";
 import { Home } from "./pages/Home";
@@ -99,6 +101,17 @@ import { SectionIntro } from "./components/SectionIntro";
 
 const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
 const Connections = lazy(() => import("./pages/Connections").then((m) => ({ default: m.Connections })));
+
+/**
+ * Site Decoder needs an outside program: without it a direct link shows one
+ * line and Back, not the page. Mounted inside <main>, so the facts are read
+ * after sign-in (a read before it would fail and count as "not installed").
+ */
+function SiteDecoderGate() {
+  const { siteDecoder } = useToolFacts();
+  if (siteDecoder === undefined) return <p role="status">Loading…</p>;
+  return siteDecoder ? <Slacker /> : <ToolMissing name="Site Decoder" />;
+}
 
 export function App() {
   const ready = useStore((s) => s.ready);
@@ -362,7 +375,8 @@ export function App() {
           {view === "files" && <Files />}
           {view === "artifacts" && <Artifacts />}
           {view === "jarvis" && <JarvisPage />}
-          {view === "slacker" && <Slacker />}
+          {/* Site Decoder needs an outside program: without it a direct link shows one line, not the page. */}
+          {view === "slacker" && <SiteDecoderGate />}
         </main>
       </div>
       {/* Edition 3 (B): the JARVIS orb + overlay, over every view. */}

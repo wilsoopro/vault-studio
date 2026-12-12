@@ -38,7 +38,10 @@ const DEST_LABELS = ["Home", "Chat", "Work", "Inbox", "Knowledge", "Activity", "
 function expandedNestedIds(view: AppView): string[] {
   const dest = destinationOf(view);
   if (dest.views.length <= 1 && dest.overlays.length === 0) return [];
-  const views = dest.views.filter((v) => v !== "panels" || view === "panels");
+  // Site Decoder and Desktop apps are offered only where they can run (their
+  // program is installed; Windows), so they are checked only as the open view.
+  const optional: AppView[] = ["panels", "slacker", "desktop-apps"];
+  const views = dest.views.filter((v) => !optional.includes(v) || view === v);
   return [...views.map((v) => `view-${v}`), ...dest.overlays.map((o) => `${o}-button`)];
 }
 

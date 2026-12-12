@@ -17,7 +17,8 @@ import { AWS_CLI_INSTALL, CLI_INSTALL, CLI_LOGIN_STEPS, NPM_REGISTRY_NOTE } from
 import { api, type AwsStatus } from "../api/client";
 import { useStore } from "../store";
 import { checkClis, onCliStatus } from "../lib/cli-status";
-import { CLI_TILES, EXTRA_TILES, apiProviderTile, bedrockTile, cliTile, mcpTile, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
+import { useToolFacts } from "../lib/tool-facts";
+import { CLI_TILES, extraTiles, apiProviderTile, bedrockTile, cliTile, mcpTile, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
 import { CommandLine, StatusLabel } from "./CommandLine";
 
 export interface ToolsBoardProps {
@@ -88,6 +89,7 @@ function Group({ title, tiles, onOpen }: { title: string; tiles: ToolTile[]; onO
 
 export function ToolsBoard({ autoCheck, onOpen }: ToolsBoardProps) {
   const config = useStore((s) => s.config);
+  const { siteDecoder } = useToolFacts();
   const [clis, setClis] = useState<CliStatus[]>();
   const [aws, setAws] = useState<AwsStatus>();
   const [mcp, setMcp] = useState<McpServerPublic[]>();
@@ -151,6 +153,6 @@ export function ToolsBoard({ autoCheck, onOpen }: ToolsBoardProps) {
     </div>
     <Group title="Agent CLIs" tiles={cliTiles} onOpen={onOpen} />
     <Group title="Model access" tiles={modelTiles} onOpen={onOpen} />
-    <Group title="Tools and extras" tiles={[mcpTile(mcp, Boolean(failed.mcp)), ...EXTRA_TILES]} onOpen={onOpen} />
+    <Group title="Tools and extras" tiles={[mcpTile(mcp, Boolean(failed.mcp)), ...extraTiles(siteDecoder === true)]} onOpen={onOpen} />
   </section>;
 }

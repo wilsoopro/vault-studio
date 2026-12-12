@@ -4,7 +4,8 @@
  * "Show all tools", and the choice remembered per browser.
  */
 import { describe, expect, it } from "vitest";
-import { ADVANCED_KEY, APP_VIEWS, DESTINATIONS, SIMPLE_VIEWS, persistShowAllTools, railEntries, readShowAllTools, type AppView } from "./views";
+import { ADVANCED_KEY, APP_VIEWS, DESTINATIONS, SIMPLE_VIEWS, persistShowAllTools, railEntries, readShowAllTools, unavailableViews, type AppView } from "./views";
+import { siteDecoderAvailable } from "./tool-facts";
 
 const SIX: AppView[] = ["home", "chat", "builds", "brain", "connections", "settings"];
 const labels = (ids: readonly AppView[]) => ids.map((id) => APP_VIEWS.find((v) => v.id === id)!.label);
@@ -47,6 +48,39 @@ describe("railEntries: Show all tools", () => {
   it("leaves out a page that cannot be used, unless it is the one open", () => {
     expect(railEntries(true, "home", ["panels"]).map((e) => e.view)).not.toContain("panels");
     expect(railEntries(true, "panels", ["panels"]).map((e) => e.view)).toContain("panels");
+  });
+});
+
+describe("unavailableViews: tools this computer cannot run", () => {
+  const all = { pluginCount: 2, siteDecoder: true, desktopApps: true };
+
+  it("offers everything when every tool can run", () => {
+    expect(unavailableViews(all)).toEqual([]);
+  });
+
+  it.each([
+    ["Panels with no plugin", { ...all, pluginCount: 0 }, ["panels"]],
+    ["Site Decoder without its program", { ...all, siteDecoder: false }, ["slacker"]],
+    ["Desktop apps off Windows", { ...all, desktopApps: false }, ["desktop-apps"]],
+    ["nothing known yet", { pluginCount: undefined, siteDecoder: undefined, desktopApps: undefined }, ["panels", "slacker", "desktop-apps"]],
+  ] as const)("leaves out %s", (_name, facts, expected) => {
+    expect(unavailableViews(facts)).toEqual(expected);
+  });
+
+  it("feeds the menu rule: the entry goes from All tools, and a direct link still shows it", () => {
+    const off = unavailableViews({ ...all, siteDecoder: false, desktopApps: false });
+    const menu = railEntries(true, "home", off).map((e) => e.view);
+    expect(menu).not.toContain("slacker");
+    expect(menu).not.toContain("desktop-apps");
+    expect(menu).toContain("userscripts");
+    expect(railEntries(true, "slacker", off).map((e) => e.view)).toContain("slacker");
+  });
+
+  it("the Site Decoder program counts as found when detected or when the saved command runs", () => {
+    expect(siteDecoderAvailable({ detected: true, installed: false })).toBe(true);
+    expect(siteDecoderAvailable({ detected: false, installed: true })).toBe(true);
+    expect(siteDecoderAvailable({ detected: false, installed: false })).toBe(false);
+    expect(siteDecoderAvailable({ installed: false })).toBe(false);
   });
 });
 

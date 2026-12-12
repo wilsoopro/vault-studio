@@ -10,6 +10,10 @@
 .vs-nav-dest[data-extra="true"] { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .vs-nav-tag { flex: none; font-size: 10px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 .vs-nav-shell[data-collapsed="true"] .vs-nav-tag { display: none; }
+/* A tool whose outside program is missing: one line and Back. */
+.vs-tool-missing { padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.vs-tool-missing h2 { margin: 0; font-size: 18px; }
+.vs-tool-missing p { margin: 0; color: var(--text-dim); }
 .vs-home-simple-note { margin: 4px 0 0; font-size: 12px; color: var(--text-dim); }
 
 /* The active project, at the top of the rail. Collapsed: one letter, the select hidden from sight only. */

@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, appUrl, type ServerHandle } from "./fixtures";
+import { test, expect, appUrl, openSettings, openSettingsTab, type ServerHandle } from "./fixtures";
 
 const FAKE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "server", "__fixtures__", "fake-slacker.mjs");
 
@@ -30,7 +30,39 @@ async function configure(server: ServerHandle, env: Record<string, string> = {})
   expect(res.status).toBe(200);
 }
 
-test("unconfigured, the Site Decoder tab says so and points at Settings", async ({ page, server }) => {
+/**
+ * Answer GET /api/slacker/status as a machine with (or without) the Site
+ * Decoder program would, whatever this machine has installed. Only `detected`
+ * and `installed` are changed; the rest is the server's own answer.
+ */
+async function pretendProgram(page: import("@playwright/test").Page, found: boolean): Promise<void> {
+  await page.route("**/api/slacker/status", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as Record<string, unknown>;
+    await route.fulfill({ response: res, json: { ...body, detected: found, installed: found } });
+  });
+}
+
+test("without the program: no menu entry, no Settings section, and a direct link shows one line and Back", async ({ page, server }) => {
+  await pretendProgram(page, false);
+  await page.goto(appUrl(server, "intro=skip&view=slacker"));
+  await expect(page.getByTestId("tool-missing")).toContainText("This tool needs a program that is not installed.");
+  await expect(page.getByTestId("slacker-build")).toHaveCount(0);
+  await page.getByTestId("tool-missing-back").click();
+  await expect(page.getByTestId("home-view")).toBeVisible();
+  // All tools: Work lists its pages, and Site Decoder is not one of them.
+  await page.getByTestId("nav-dest-work").click();
+  await expect(page.getByTestId("view-builds")).toBeVisible();
+  await expect(page.getByTestId("view-slacker")).toHaveCount(0);
+  await openSettings(page);
+  await openSettingsTab(page, "tools", true);
+  await expect(page.getByTestId("tool-tile-skills")).toBeVisible();
+  await expect(page.getByTestId("tool-tile-slacker")).toHaveCount(0);
+  await expect(page.getByTestId("slacker-settings")).toHaveCount(0);
+});
+
+test("with the program found but not set up, the Site Decoder tab says so and points at Settings", async ({ page, server }) => {
+  await pretendProgram(page, true);
   await page.goto(appUrl(server, "intro=skip&view=slacker"));
   await expect(page.getByRole("heading", { level: 2, name: "Site Decoder" })).toBeVisible();
   await expect(page.getByTestId("slacker-status")).toHaveText("Not configured");

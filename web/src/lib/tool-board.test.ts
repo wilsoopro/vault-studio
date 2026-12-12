@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { CliStatus, McpServerPublic } from "@shared/types";
 import type { AwsStatus, PublicConfig } from "../api/client";
-import { apiProviderTile, bedrockTile, cliTile, mcpTile, CLI_TILES, EXTRA_TILES } from "./tool-board";
+import { apiProviderTile, bedrockTile, cliTile, extraTiles, mcpTile, CLI_TILES, EXTRA_TILES } from "./tool-board";
 import { checkClis, onCliStatus, publishCliRow } from "./cli-status";
 
 const meta = CLI_TILES[0]!;
@@ -78,6 +78,10 @@ describe("mcpTile", () => {
   });
   it("extras open their existing pages", () => {
     expect(EXTRA_TILES.map((t) => t.target.kind)).toEqual(["skills", "slacker", "userscripts"]);
+  });
+  it("the Site Decoder tile shows only when its program is on this computer", () => {
+    expect(extraTiles(true).map((t) => t.id)).toEqual(["skills", "slacker", "userscripts"]);
+    expect(extraTiles(false).map((t) => t.id)).toEqual(["skills", "userscripts"]);
   });
 });
 

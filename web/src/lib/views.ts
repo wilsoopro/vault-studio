@@ -225,6 +225,33 @@ export interface RailEntry {
 }
 
 /**
+ * What this computer can run, as the server reports it. `undefined` = not
+ * known yet (still loading).
+ */
+export interface ToolFacts {
+  /** Installed plugin panels. */
+  pluginCount: number | undefined;
+  /** The Site Decoder program was found (auto-detected, or the saved command runs). */
+  siteDecoder: boolean | undefined;
+  /** Desktop apps can be opened from here (the server runs on Windows). */
+  desktopApps: boolean | undefined;
+}
+
+/**
+ * Pages the menu does not offer because they cannot be used on this computer:
+ * Panels with no plugin, Site Decoder without its program, Desktop apps off
+ * Windows. A fact that is not known yet counts as "cannot", so an entry never
+ * appears and then goes. Visibility only: every route still opens.
+ */
+export function unavailableViews(facts: ToolFacts): AppView[] {
+  return [
+    ...(facts.pluginCount ? [] : (["panels"] as const)),
+    ...(facts.siteDecoder ? [] : (["slacker"] as const)),
+    ...(facts.desktopApps ? [] : (["desktop-apps"] as const)),
+  ];
+}
+
+/**
  * The one rule for which pages the rail shows, and in what order.
  * Simple view: the six, plus the current page as a seventh, marked entry when
  * it is not one of them (a link, shortcut or the palette opened it), so the

@@ -15,10 +15,12 @@ const noop = () => {};
 describe("ToolsBoard", () => {
   it("shows every tool, unchecked, with Check all and no secret field", () => {
     const html = renderToStaticMarkup(<ToolsBoard autoCheck={false} onOpen={noop} />);
-    for (const id of ["claude", "antigravity", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp", "skills", "slacker", "userscripts"]) {
+    for (const id of ["claude", "antigravity", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp", "skills", "userscripts"]) {
       expect(html).toContain(`data-testid="tool-tile-${id}"`);
       expect(html).toContain(`data-testid="tool-open-${id}"`);
     }
+    // Site Decoder needs an outside program: no tile until the server says it was found.
+    expect(html).not.toContain('data-testid="tool-tile-slacker"');
     expect(html).toContain('data-testid="tools-check-all"');
     expect(html).toContain("Not checked yet. Click Check all to start.");
     expect(html).not.toMatch(/<input|type="password"/);

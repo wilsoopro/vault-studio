@@ -77,10 +77,11 @@ import {
   Waveform,
   X,
 } from "@phosphor-icons/react";
-import { APP_VIEWS, DESTINATIONS, NAV_OVERLAYS, destinationOf, navShortcut, destinationTarget, railEntries, readDestLast, shortcutLabel, viewHref, type AppView, type Destination, type NavOverlay } from "../lib/views";
+import { APP_VIEWS, DESTINATIONS, NAV_OVERLAYS, destinationOf, navShortcut, destinationTarget, railEntries, readDestLast, shortcutLabel, unavailableViews, viewHref, type AppView, type Destination, type NavOverlay } from "../lib/views";
 import { api, logOut } from "../api/client";
 import { appHref } from "../lib/apps";
 import { setShowAllTools, useShowAllTools } from "../lib/rail-mode";
+import { useToolFacts } from "../lib/tool-facts";
 import { useStore } from "../store";
 import { AppIcon, useApps } from "./Apps";
 import { ProjectSwitcher } from "./ProjectSwitcher";
@@ -148,8 +149,9 @@ export function NavRail() {
   const apps = useApps();
   const pluginCount = usePluginCount();
   const showAll = useShowAllTools();
-  // Pages that cannot be used here (Panels with no plugin) are not offered.
-  const unavailable: AppView[] = pluginCount ? [] : ["panels"];
+  const toolFacts = useToolFacts();
+  // Pages that cannot be used on this computer are not offered (lib/views.ts unavailableViews).
+  const unavailable = unavailableViews({ pluginCount, ...toolFacts });
   const entries = railEntries(showAll, view, unavailable);
   // All tools: what a destination leaves out. Simple view draws `entries` flat instead.
   const hidden: AppView[] = unavailable.filter((v) => !entries.some((e) => e.view === v));

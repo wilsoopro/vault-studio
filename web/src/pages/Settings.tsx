@@ -72,6 +72,7 @@ import {
 } from "../lib/settings-layout";
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
+import { useToolFacts } from "../lib/tool-facts";
 
 function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
@@ -1172,6 +1173,7 @@ function SettingsBody({ page }: { page: boolean }) {
 
   // Ticks in the left list, from real state.
   const { facts, refresh: refreshFacts } = useSetupFacts();
+  const { siteDecoder } = useToolFacts();
   const done = sectionsDone(facts);
 
   // The main form (ProvidersEditor) draws three of its blocks in these slots.
@@ -1311,7 +1313,8 @@ function SettingsBody({ page }: { page: boolean }) {
             <div ref={setAdvancedSlot} />
             <CliToolsSection />
             {/* Edition 3 (package A): the Slacker tab's CLI (env values go to secrets.json). */}
-            <SlackerSettingsSection />
+            {/* Shown only when the Site Decoder program is on this computer (lib/tool-facts.ts). */}
+            {siteDecoder === true && <SlackerSettingsSection />}
             {/* Import my skills: accepted skills (list, enable, delete) and the import review. */}
             <SkillsSection />
           </>

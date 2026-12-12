@@ -125,6 +125,11 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
   };
 }
 
+/** The extras to show: the Site Decoder tile only when its program is on this computer. */
+export function extraTiles(siteDecoder: boolean): ToolTile[] {
+  return EXTRA_TILES.filter((t) => siteDecoder || t.id !== "slacker");
+}
+
 export const EXTRA_TILES: ToolTile[] = [
   { id: "skills", name: "Skills", blurb: "Reviewed SKILL.md folders", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "skills" } },
   { id: "slacker", name: "Site Decoder CLI", blurb: "The Site Decoder tab's CLI", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "slacker" } },
