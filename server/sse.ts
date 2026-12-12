@@ -208,8 +208,10 @@ export async function* runChat(params: RunChatParams): AsyncIterable<SseEvent> {
 
   // An aborted run (user cancel OR deadline) ends with an ERROR then done, so
   // a consumer/ledger never records a cancelled run as a success.
+  // Decided by WHICH signal fired, not by the clock: the deadline timer can
+  // fire a moment before Date.now() reaches deadlineAt.
   const stopMessage = () =>
-    params.deadlineAt !== undefined && Date.now() >= params.deadlineAt && !params.signal?.aborted
+    deadlineSignal?.aborted && !params.signal?.aborted
       ? "run deadline exceeded"
       : "run cancelled";
 
