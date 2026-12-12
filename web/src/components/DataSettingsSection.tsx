@@ -122,7 +122,7 @@ export function DataPrivacySection() {
         <DataRow testId="data-row-userscripts" label="Userscripts" where="Export pack / Import pack" go={open("userscripts")} />
         <DataRow testId="data-row-lessons" label="Lessons" where="Export / Import" go={() => { setSettings(false); setLessons(true); }} />
         <DataRow testId="data-row-capture" label="CI Engine capture" where="Export / Import events" go={open("ci-engine")} />
-        <DataRow testId="data-row-prices" label="Model prices" where={`${SP.providersAndPrices} > Import prices (JSON), above`} />
+        <DataRow testId="data-row-prices" label="Model prices" where={`${SP.providersAndPrices} > Import prices (JSON)`} />
       </ul>
     </section>
   );
