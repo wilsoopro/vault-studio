@@ -252,6 +252,15 @@ export function unavailableViews(facts: ToolFacts): AppView[] {
 }
 
 /**
+ * The pages the command palette offers as "Go to …". Site Decoder is left out
+ * unless its program is known to be here (unknown counts as missing, as in
+ * the menu). Its direct link still opens the one-line page.
+ */
+export function paletteViews<T extends { id: AppView }>(views: readonly T[], siteDecoder: boolean | undefined): T[] {
+  return views.filter((v) => v.id !== "slacker" || siteDecoder === true);
+}
+
+/**
  * The one rule for which pages the rail shows, and in what order.
  * Simple view: the six, plus the current page as a seventh, marked entry when
  * it is not one of them (a link, shortcut or the palette opened it), so the

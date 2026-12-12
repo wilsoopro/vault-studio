@@ -6,6 +6,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APP_VIEWS, useStore } from "../store";
 import { nextTheme, themeInfo } from "../lib/theme";
+import { getToolFacts } from "../lib/tool-facts";
+import { paletteViews } from "../lib/views";
 
 interface Command {
   id: string;
@@ -37,12 +39,15 @@ export function CommandPalette() {
       { id: "phone-pair", label: "Log in my phone", run: () => store.openPhonePair() },
       { id: "automations", label: "Open automations", run: () => store.setAutomations(true) },
       { id: "usage", label: "Open usage report", run: () => store.setUsage(true) },
+      // Lessons is a dialog with no page link: in Simple view this is its way in.
+      { id: "lessons", label: "Open lessons", run: () => store.setLessons(true) },
       // Phase 3: one "Go to" entry per top-level view (ids view-chat, view-command-centre, view-ci-engine).
-      ...APP_VIEWS.map((v) => ({ id: `view-${v.id}`, label: `Go to ${v.label}`, run: () => store.setView(v.id) })),
+      ...paletteViews(APP_VIEWS, getToolFacts().siteDecoder).map((v) => ({ id: `view-${v.id}`, label: `Go to ${v.label}`, run: () => store.setView(v.id) })),
     ];
     // store identity changes each render; that is fine for a transient palette.
+    // `open`: the tool facts are read afresh each time the palette opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.activePaneId, store.theme, store.panes, store.config]);
+  }, [open, store.activePaneId, store.theme, store.panes, store.config]);
 
   const filtered = commands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()));
 

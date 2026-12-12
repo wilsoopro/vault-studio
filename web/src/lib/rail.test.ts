@@ -4,7 +4,7 @@
  * "Show all tools", and the choice remembered per browser.
  */
 import { describe, expect, it } from "vitest";
-import { ADVANCED_KEY, APP_VIEWS, DESTINATIONS, SIMPLE_VIEWS, persistShowAllTools, railEntries, readShowAllTools, unavailableViews, type AppView } from "./views";
+import { ADVANCED_KEY, APP_VIEWS, DESTINATIONS, SIMPLE_VIEWS, paletteViews, persistShowAllTools, railEntries, readShowAllTools, unavailableViews, type AppView } from "./views";
 import { siteDecoderAvailable } from "./tool-facts";
 
 const SIX: AppView[] = ["home", "chat", "builds", "brain", "connections", "settings"];
@@ -74,6 +74,19 @@ describe("unavailableViews: tools this computer cannot run", () => {
     expect(menu).not.toContain("desktop-apps");
     expect(menu).toContain("userscripts");
     expect(railEntries(true, "slacker", off).map((e) => e.view)).toContain("slacker");
+  });
+
+  it.each([
+    ["missing", false],
+    ["not known yet", undefined],
+  ] as const)("the command palette does not offer Go to Site Decoder when the program is %s", (_name, fact) => {
+    const ids = paletteViews(APP_VIEWS, fact).map((v) => v.id);
+    expect(ids).not.toContain("slacker");
+    expect(ids).toHaveLength(APP_VIEWS.length - 1);
+  });
+
+  it("the command palette offers every page when the Site Decoder program is here", () => {
+    expect(paletteViews(APP_VIEWS, true)).toEqual([...APP_VIEWS]);
   });
 
   it("the Site Decoder program counts as found when detected or when the saved command runs", () => {
