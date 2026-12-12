@@ -43,7 +43,22 @@ import { api, type McpServerInput } from "../api/client";
 import { useStore } from "../store";
 import { ConfirmDialog, Field } from "../components/ops";
 import { ImportList, canImport, filterCandidates, serverStateWord, toneColor, transportLabel } from "../components/McpImportList";
-import { AppCardView, CONNECT_APPS, ImportLineView, SOURCE_LABEL, cardState, connectFix, filterPresets, presetHelp, type CardOp, type ConnectApp, type ImportFound, type ImportScan } from "../components/McpConnect";
+import {
+  AppCardView,
+  CONNECT_APPS,
+  ImportLineView,
+  SOURCE_LABEL,
+  cardState,
+  connectFix,
+  filterPresets,
+  importDoneText,
+  presetHelp,
+  shortError,
+  type CardOp,
+  type ConnectApp,
+  type ImportFound,
+  type ImportScan,
+} from "../components/McpConnect";
 
 const muted = { color: "var(--text-dim)", fontSize: 13 } as const;
 const errText = { color: "var(--danger)", fontSize: 13 } as const;
@@ -293,23 +308,32 @@ function ConnectForm({ preset, fields, testId, onSubmit, onCancel }: { preset: M
 }
 
 /**
- * The server a preset already has: one created from it, or (a preset that
- * launches a bare program) one that already launches the same program, e.g.
- * one imported from Kiro under its Kiro name.
+ * The server a preset's card acts on: ONLY one created from that preset. Its
+ * launch line is the preset's own (vetted, pinned), so Connect may write the
+ * typed key into it and start it.
  */
 export function presetServer(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): McpServerPublic | undefined {
-  if (!servers) return undefined;
-  const made = servers.find((s) => s.preset === preset.id);
-  if (made) return made;
+  return servers?.find((s) => s.preset === preset.id);
+}
+
+/**
+ * A server that was NOT made from the preset but launches the same bare
+ * program, e.g. one imported from Kiro under its Kiro name, or added by hand.
+ * Its command line is whatever that tool had, not the one Details shows, so
+ * a card never connects it or writes a key into it: the card says "Already
+ * added, see Your apps" and the row there is the place to act.
+ */
+export function presetLookalike(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): McpServerPublic | undefined {
+  if (!servers || presetServer(preset, servers)) return undefined;
   const program = preset.transport === "stdio" ? programOf(preset.command) : undefined;
   if (program === undefined) return undefined;
   // By program, or by the Kiro name (an import keeps it as its id) when a wrapper launches the program.
-  return servers.find((s) => s.id === program || (s.transport === "stdio" && programOf(s.command) === program));
+  return servers.find((s) => s.preset === undefined && (s.id === program || (s.transport === "stdio" && programOf(s.command) === program)));
 }
 
-/** A preset counts as added when it has a server (see presetServer). Stops the same server being added twice. */
+/** A preset counts as added when it has its own server or a look-alike. Stops the same server being added twice. */
 export function presetAdded(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): boolean {
-  return presetServer(preset, servers) !== undefined;
+  return presetServer(preset, servers) !== undefined || presetLookalike(preset, servers) !== undefined;
 }
 
 /** The server behind a "Connect an app" card: its own preset's, or one from a preset that also covers the app. */
@@ -320,6 +344,15 @@ export function appServer(app: ConnectApp, presets: readonly McpPreset[], server
     if (server) return server;
   }
   return undefined;
+}
+
+/** Whether a server that only launches the same program stands in for an app card (see presetLookalike). */
+export function appLookalike(app: ConnectApp, presets: readonly McpPreset[], servers: readonly McpServerPublic[] | undefined): boolean {
+  if (appServer(app, presets, servers)) return false;
+  return [app.presetId, ...(app.also ?? [])].some((id) => {
+    const preset = presets.find((p) => p.id === id);
+    return preset !== undefined && presetLookalike(preset, servers) !== undefined;
+  });
 }
 
 /** S6: what a preset runs: its launch line, or the hosted URL an http preset dials. */
@@ -382,6 +415,9 @@ export function PresetCard({
   onChanged,
   app,
   initialOp,
+  lookalike = false,
+  op: sharedOp,
+  onOp,
 }: {
   preset: McpPreset;
   /** The server this preset already has, if any. */
@@ -391,13 +427,25 @@ export function PresetCard({
   app?: ConnectApp;
   /** For view tests: start in this state. */
   initialOp?: CardOp;
+  /** A server that only launches the same program exists: the card points to Your apps and offers no Connect. */
+  lookalike?: boolean;
+  /**
+   * The page's ONE Connect state for this preset, shared by every card that
+   * uses it (the three Google cards). Left out, the card keeps its own.
+   */
+  op?: CardOp | undefined;
+  onOp?: (op: CardOp | undefined) => void;
 }) {
-  const [op, setOp] = useState<CardOp | undefined>(initialOp);
+  const [ownOp, setOwnOp] = useState<CardOp | undefined>(initialOp);
+  const op = onOp ? sharedOp : ownOp;
+  const setOp = onOp ?? setOwnOp;
   const testId = app ? `mcp-app-${app.id}` : `mcp-preset-${preset.id}`;
   const fields = fieldsToAsk(preset, server);
-  const state = cardState(server, op);
+  const state = cardState(server, op, true, { card: testId, lookalike });
 
   async function connect(values: Record<string, string> = {}) {
+    // One Connect per preset at a time, and never onto a server the preset did not make.
+    if (op?.kind === "testing" || (server && server.preset !== preset.id) || (!server && lookalike)) return;
     setOp({ kind: "testing" });
     try {
       let target = server;
@@ -405,9 +453,9 @@ export function PresetCard({
       else if (Object.keys(values).length > 0) target = await api.updateMcpServer(target.id, presetValues(preset, values, true));
       // Tested by the server; switched on (and offered to the default agent) only when the test passes.
       const result = await api.connectMcpServer(target.id, true);
-      setOp(result.enabled ? undefined : { kind: "failed", error: result.test.error ?? "the test did not pass" });
+      setOp(result.enabled ? undefined : { kind: "failed", error: result.test.error ?? "the test did not pass", card: testId });
     } catch (e) {
-      setOp({ kind: "failed", error: errMessage(e) });
+      setOp({ kind: "failed", error: errMessage(e), card: testId });
     } finally {
       onChanged();
     }
@@ -420,7 +468,7 @@ export function PresetCard({
       help={app?.help ?? presetHelp(preset)}
       state={state}
       fix={state.kind === "failed" ? connectFix(preset, state.error) : undefined}
-      onConnect={() => (fields.length > 0 ? setOp({ kind: "form" }) : void connect())}
+      onConnect={() => (fields.length > 0 ? setOp({ kind: "form", card: testId }) : void connect())}
       form={<ConnectForm preset={preset} fields={fields} testId={testId} onSubmit={(v) => void connect(v)} onCancel={() => setOp(undefined)} />}
       details={<PresetDetails preset={preset} lead={app?.detail} />}
     />
@@ -446,7 +494,12 @@ export function usageText(s: McpServerPublic): { text: string; warn: boolean } |
     : { text: "Used by: no agent yet", warn: false };
 }
 
-export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChanged: () => void; onEdit: () => void }) {
+/** The one fix under a failed switch to On, picked from the error text (a row has no Connect button to press again). */
+export function switchOnFix(s: Pick<McpServerPublic, "transport" | "command">, error: string): string {
+  return connectFix({ transport: s.transport, ...(s.command ? { command: s.command } : {}) }, error).replace(/then press Connect again\.$/, "then switch it on again.");
+}
+
+export function ServerRow({ s, onChanged, onEdit, initialOnFail }: { s: McpServerPublic; onChanged: () => void; onEdit: () => void; /** For view tests: start with this failure shown. */ initialOnFail?: string }) {
   const enableId = useId();
   const defaultAgentId = useId();
   const [test, setTest] = useState<McpTestResult | "testing" | undefined>();
@@ -454,6 +507,8 @@ export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChan
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wanted, setWanted] = useState<boolean | undefined>();
+  // Why the last switch to On did not happen (the test failed): one red line with one fix.
+  const [onFail, setOnFail] = useState<string | undefined>(initialOnFail);
   // S6: enabling a server no agent uses also offers it to the default agent (on by default).
   const onDefault = Boolean(s.usedBy?.includes(DEFAULT_AGENT_NAME));
   const offerDefault = s.usedBy !== undefined && !s.enabled && !onDefault;
@@ -472,10 +527,21 @@ export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChan
     setErr(undefined);
     // Show the user's choice at once; the row re-reads the server's state after.
     setWanted(enabled);
+    setOnFail(undefined);
     try {
-      await api.enableMcpServer(s.id, enabled, enabled && offerDefault ? toDefault : undefined);
+      if (enabled) {
+        // On goes through Connect: the server tests it first and switches it
+        // on only if the test passes, so an imported tool never goes live
+        // untested. A failure leaves it off and shows one red line and one fix.
+        const result = await api.connectMcpServer(s.id, offerDefault ? toDefault : undefined);
+        if (!result.enabled) setOnFail(result.test.error ?? "the test did not pass");
+      } else {
+        // Off stays direct: nothing to test.
+        await api.enableMcpServer(s.id, false);
+      }
     } catch (e) {
-      setErr(errMessage(e));
+      if (enabled) setOnFail(errMessage(e));
+      else setErr(errMessage(e));
     } finally {
       setBusy(false);
       setWanted(undefined);
@@ -530,6 +596,12 @@ export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChan
       )}
       {s.deprecated && <div data-testid={`mcp-deprecated-${s.id}`} style={{ ...errText, fontSize: 12, marginTop: 4 }}>Deprecated: {s.deprecated}</div>}
       {err && <div role="alert" style={errText}>{err}</div>}
+      {onFail && (
+        <>
+          <div role="alert" data-testid={`mcp-on-error-${s.id}`} style={{ ...errText, marginTop: 4, overflowWrap: "anywhere" }}>Could not switch on: {shortError(onFail)}</div>
+          <div data-testid={`mcp-on-fix-${s.id}`} style={muted}>{switchOnFix(s, onFail)}</div>
+        </>
+      )}
       <details data-testid={`mcp-details-${s.id}`} style={{ ...muted, marginTop: 4 }}>
         <summary>Details</summary>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
@@ -752,7 +824,53 @@ export function importFound(result: McpImportResult): ImportFound {
   return { source: result.source, fresh: rows.filter(canImport).length, total: rows.length };
 }
 
-export function McpSection() {
+/**
+ * What "Yes" will add, per tool: every id that can be imported, with an id
+ * found in two tools (the same server set up in Kiro and in Claude Code)
+ * kept only for the first tool that has it. The second copy could never be
+ * added (the id is taken by then), so it is neither counted nor sent.
+ */
+export function importPlan(results: readonly McpImportResult[]): { source: McpImportSource; ids: string[]; total: number }[] {
+  const taken = new Set<string>();
+  return results.map((result) => {
+    const rows = importCandidates(result);
+    const ids = rows.filter(canImport).map((c) => c.id).filter((id) => !taken.has(id));
+    for (const id of ids) taken.add(id);
+    return { source: result.source, ids, total: rows.length };
+  });
+}
+
+/** The import line's counts for several tools' dry runs, with no id counted twice (see importPlan). */
+export function importFoundAll(results: readonly McpImportResult[]): ImportFound[] {
+  return importPlan(results).map((p) => ({ source: p.source, fresh: p.ids.length, total: p.total }));
+}
+
+/**
+ * Run the plan one tool after the other. A tool whose import fails stops the
+ * run, but what earlier tools added is still reported, with the reason.
+ */
+export async function runImportPlan(
+  plan: readonly { source: McpImportSource; ids: string[] }[],
+  importIds: (source: McpImportSource, ids: string[]) => Promise<number>,
+): Promise<{ added: number; failure?: string }> {
+  let added = 0;
+  for (const step of plan) {
+    if (step.ids.length === 0) continue;
+    try {
+      added += await importIds(step.source, step.ids);
+    } catch (e) {
+      return { added, failure: errMessage(e) };
+    }
+  }
+  return { added };
+}
+
+/**
+ * `active`: the section is on screen (Settings shows one section at a time
+ * and keeps the others mounted). Nothing is read until it is first shown:
+ * the two import scans, the preset list and the server list all wait.
+ */
+export function McpSection({ active = true }: { active?: boolean } = {}) {
   const [servers, setServers] = useState<McpServerPublic[] | undefined>();
   // Undefined until the list arrives, so the cards never flash "Coming soon" while loading.
   const [presets, setPresets] = useState<McpPreset[] | undefined>();
@@ -776,34 +894,34 @@ export function McpSection() {
     Promise.all(IMPORT_SOURCES.map((s) => api.importMcp(s, { dryRun: true })))
       .then((results) => {
         scanned.current = results;
-        setScan({ kind: "done", found: results.map(importFound) });
+        setScan({ kind: "done", found: importFoundAll(results) });
       })
       .catch((e) => setScan({ kind: "error", message: errMessage(e) }));
   }, []);
+  // Read once, when the section is first shown (never while it is only mounted behind another section).
+  const [started, setStarted] = useState(active);
   useEffect(() => {
+    if (active) setStarted(true);
+  }, [active]);
+  useEffect(() => {
+    if (!started) return;
     load();
     rescan();
     api.listMcpPresets().then(setPresets).catch(() => setPresets([]));
-  }, [load, rescan]);
+  }, [started, load, rescan]);
+  // One Connect state per preset id, shared by the cards that use the same preset.
+  const [ops, setOps] = useState<Record<string, CardOp | undefined>>({});
+  const opProps = (presetId: string) => ({ op: ops[presetId], onOp: (op: CardOp | undefined) => setOps((cur) => ({ ...cur, [presetId]: op })) });
 
   /** "Yes": add every server the scan found. Like every import they are added switched off. */
   async function addAllFound() {
     setImportBusy(true);
-    try {
-      let added = 0;
-      for (const result of scanned.current) {
-        const ids = importCandidates(result).filter(canImport).map((c) => c.id);
-        if (ids.length === 0) continue;
-        added += (await api.importMcp(result.source, { dryRun: false, ids })).created?.length ?? 0;
-      }
-      setImportDone(added > 0 ? `Added ${added}, switched off. Switch on the ones you want below.` : "Nothing was added.");
-      rescan();
-    } catch (e) {
-      setScan({ kind: "error", message: errMessage(e) });
-    } finally {
-      setImportBusy(false);
-      load();
-    }
+    const r = await runImportPlan(importPlan(scanned.current), async (source, ids) => (await api.importMcp(source, { dryRun: false, ids })).created?.length ?? 0);
+    // A failure part-way still says what was added before it.
+    setImportDone(importDoneText(r.added, r.failure));
+    rescan();
+    setImportBusy(false);
+    load();
   }
   /** "Pick": the checklist, opened on the first tool that has something new. */
   function openChecklist() {
@@ -840,13 +958,13 @@ export function McpSection() {
             const server = appServer(app, presets, servers);
             // A server made from another preset that covers this app (Drive) keeps that preset's fields.
             const preset = presets.find((p) => p.id === server?.preset) ?? own;
-            return <PresetCard key={app.id} app={app} preset={preset} server={server} onChanged={load} />;
+            return <PresetCard key={app.id} app={app} preset={preset} server={server} lookalike={appLookalike(app, presets, servers)} onChanged={load} {...opProps(preset.id)} />;
           })}
         </ul>
       )}
       <h4 style={{ fontSize: 14, marginBottom: 6 }}>Your apps</h4>
       {editing && <ServerForm key={editing.id} editing={editing} onCancel={() => setMode(undefined)} onDone={() => { setMode(undefined); load(); }} />}
-      <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0 }} aria-label="Configured MCP servers">
+      <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0 }} aria-label="Your apps">
         {servers?.map((s) => <ServerRow key={s.id} s={s} onChanged={load} onEdit={() => setMode({ kind: "edit", id: s.id })} />)}
       </ul>
       {!servers && !err && <p role="status" style={muted}>Loading your apps…</p>}
@@ -855,8 +973,8 @@ export function McpSection() {
       <Field label="Search apps" htmlFor={searchId}>
         <input id={searchId} type="search" className="vs-input" data-testid="mcp-preset-search" placeholder="Name or what it does" value={query} onChange={(e) => setQuery(e.target.value)} />
       </Field>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Public presets">
-        {shown.map((p) => <PresetCard key={p.id} preset={p} server={presetServer(p, servers)} onChanged={load} />)}
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="More apps">
+        {shown.map((p) => <PresetCard key={p.id} preset={p} server={presetServer(p, servers)} lookalike={presetLookalike(p, servers) !== undefined} onChanged={load} {...opProps(p.id)} />)}
       </ul>
       {presets && shown.length === 0 && (
         <p role="status" style={muted} data-testid="mcp-preset-none">{query.trim() ? "No apps match." : "No more apps to show."}</p>

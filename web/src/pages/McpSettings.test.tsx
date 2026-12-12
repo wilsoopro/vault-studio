@@ -10,8 +10,26 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpImportResult, McpPreset, McpServerPublic } from "@shared/types";
-import { CONNECT_APPS } from "../components/McpConnect";
-import { ComingSoonCard, PresetCard, ServerRow, appServer, fieldsToAsk, importCandidates, importFound, presetAdded, presetLaunchLine, presetServer, usageText } from "./McpSettings";
+import { CONNECT_APPS, importDoneText, importLineText } from "../components/McpConnect";
+import {
+  ComingSoonCard,
+  PresetCard,
+  ServerRow,
+  appLookalike,
+  appServer,
+  fieldsToAsk,
+  importCandidates,
+  importFound,
+  importFoundAll,
+  importPlan,
+  presetAdded,
+  presetLaunchLine,
+  presetLookalike,
+  presetServer,
+  runImportPlan,
+  switchOnFix,
+  usageText,
+} from "./McpSettings";
 
 const preset = (over: Partial<McpPreset> = {}): McpPreset => ({
   id: "p",
@@ -155,6 +173,16 @@ describe("connect cards (setup brief item 2)", () => {
     expect(appServer(gmail, presets, [server({ id: "gw", preset: "google-workspace" })])).toBeUndefined();
     expect(presetServer(google, [server({ id: "g", preset: "google" })])?.id).toBe("g");
   });
+
+  it("appLookalike: an app card points to Your apps when only a same-program server exists", () => {
+    const slack = CONNECT_APPS.find((a) => a.id === "slack")!;
+    const presets = [preset({ id: "slack", command: "slack-mcp", args: [] })];
+    const imported = server({ id: "slack-mcp", command: "slack-mcp", source: "claude" });
+    expect(appServer(slack, presets, [imported])).toBeUndefined();
+    expect(appLookalike(slack, presets, [imported])).toBe(true);
+    expect(appLookalike(slack, presets, [imported, server({ id: "own", preset: "slack" })])).toBe(false);
+    expect(appLookalike(slack, presets, [])).toBe(false);
+  });
 });
 
 describe("server rows: one On/Off switch", () => {
@@ -166,6 +194,109 @@ describe("server rows: one On/Off switch", () => {
     expect(off).not.toContain("mcp-test-s1");
     expect(firstView(row(server({ enabled: true, status: { connected: true, tools: [] } })))).toContain(">On</label>");
     for (const id of ["mcp-test-s1", "mcp-edit-s1", "mcp-remove-s1"]) expect(row(server())).toContain(id);
+  });
+});
+
+describe("server rows: On runs the test first", () => {
+  const failed = (s: McpServerPublic, error: string) => renderToStaticMarkup(<ServerRow s={s} onChanged={() => {}} onEdit={() => {}} initialOnFail={error} />);
+
+  it("a failed switch to On is one red line with one fix, and the row stays Off", () => {
+    const html = failed(server({ source: "kiro", command: "uvx" }), "spawn uvx ENOENT\n    at ChildProcess");
+    expect(html).toContain('data-testid="mcp-on-error-s1"');
+    expect(html).toContain("Could not switch on: spawn uvx ENOENT");
+    expect(html).not.toContain("at ChildProcess");
+    expect(html).toContain("Install uv, then switch it on again.");
+    expect(firstView(html)).toContain(">Off</label>");
+  });
+
+  it("the fix follows the error, and never says to press a Connect button the row does not have", () => {
+    expect(switchOnFix(server(), "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit, then retype the key.");
+    expect(switchOnFix(server(), "request timed out")).toBe("Check your internet connection, then switch it on again.");
+    expect(switchOnFix(server(), "something else")).toBe("Open Details to check the setup, then switch it on again.");
+    for (const e of ["ENOENT", "401", "timed out", "x", "fill in KEY"]) expect(switchOnFix(server(), e)).not.toContain("Connect");
+  });
+
+  it("no failure: no red line", () => {
+    expect(row(server())).not.toContain("mcp-on-error-s1");
+  });
+});
+
+describe("cards that share one preset share one Connect state", () => {
+  const google = preset({ id: "google", env: [{ key: "GOOGLE_OAUTH_CLIENT_ID", label: "Client id", required: true }] });
+  const apps = CONNECT_APPS.filter((a) => a.presetId === "google");
+  const three = (op: Parameters<typeof PresetCard>[0]["op"]) =>
+    apps.map((app) => renderToStaticMarkup(<PresetCard preset={google} app={app} server={undefined} onChanged={() => {}} op={op} onOp={() => {}} />));
+
+  it("there are three such cards", () => {
+    expect(apps.map((a) => a.id)).toEqual(["gmail", "google-drive", "calendar"]);
+  });
+
+  it("while one connects, all three wait: none can start a second server", () => {
+    for (const html of three({ kind: "testing" })) expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Testing…<\/button>/);
+  });
+
+  it("the form and a failure show only on the card that asked", () => {
+    const forms = three({ kind: "form", card: "mcp-app-google-drive" });
+    expect(forms.map((h) => h.includes("mcp-preset-field-GOOGLE_OAUTH_CLIENT_ID"))).toEqual([false, true, false]);
+    const fails = three({ kind: "failed", error: "no", card: "mcp-app-calendar" });
+    expect(fails.map((h) => h.includes('role="alert"'))).toEqual([false, false, true]);
+    // The other two offer Connect again, with no false red line.
+    expect(fails[0]).toContain('data-testid="mcp-app-gmail-connect"');
+  });
+});
+
+describe("Yes on the import line: one id is added once", () => {
+  const base = { referencedBy: 0, inSettings: true, variants: 1, alreadyAdded: false, disabledInSource: false, warnings: [] as string[], transport: "stdio" as const, command: "x", args: [], envKeys: [], headerKeys: [] };
+  const scan = (source: "kiro" | "claude", ids: string[]): McpImportResult => ({
+    source,
+    dryRun: true,
+    files: ["f"],
+    found: ids.map((id) => ({ ...base, id, name: id, from: source === "kiro" ? "~/.kiro/settings/mcp.json" : "~/.claude.json" })),
+    conflicts: [],
+  });
+  const both = [scan("kiro", ["mail", "files"]), scan("claude", ["files", "notes"])];
+
+  it("the same id in Kiro and Claude Code is counted and sent for the first tool only", () => {
+    expect(importPlan(both)).toEqual([
+      { source: "kiro", ids: ["mail", "files"], total: 2 },
+      { source: "claude", ids: ["notes"], total: 2 },
+    ]);
+    expect(importFoundAll(both)).toEqual([
+      { source: "kiro", fresh: 2, total: 2 },
+      { source: "claude", fresh: 1, total: 2 },
+    ]);
+    // So the line says 3, which is what Yes can add.
+    expect(importLineText({ kind: "done", found: importFoundAll(both) })).toBe("Found 3 tools already set up in Kiro and Claude Code. Use them?");
+  });
+
+  it("adds each tool's ids and reports the total", async () => {
+    const sent: string[] = [];
+    const r = await runImportPlan(importPlan(both), async (source, ids) => {
+      sent.push(`${source}:${ids.join(",")}`);
+      return ids.length;
+    });
+    expect(sent).toEqual(["kiro:mail,files", "claude:notes"]);
+    expect(r).toEqual({ added: 3 });
+    expect(importDoneText(r.added, r.failure)).toBe("Added 3, switched off. Switch on the ones you want below.");
+  });
+
+  it("a failure on the second tool still reports what the first one added", async () => {
+    const r = await runImportPlan(importPlan(both), async (source, ids) => {
+      if (source === "claude") throw new Error("could not read the file");
+      return ids.length;
+    });
+    expect(r).toEqual({ added: 2, failure: "could not read the file" });
+    expect(importDoneText(r.added, r.failure)).toBe("Added 2, switched off. Switch on the ones you want below. Could not add the rest: could not read the file. Press Scan again.");
+    expect(importDoneText(0, "no")).toBe("Nothing was added. Could not add the rest: no. Press Scan again.");
+  });
+
+  it("a tool with nothing new is not called", async () => {
+    const sent: string[] = [];
+    await runImportPlan(importPlan([scan("kiro", ["a"]), scan("claude", ["a"])]), async (source, ids) => {
+      sent.push(source);
+      return ids.length;
+    });
+    expect(sent).toEqual(["kiro"]);
   });
 });
 
@@ -256,6 +387,34 @@ describe("presets that launch a program by name", () => {
     expect(found).not.toContain("pinned");
     expect(card(bare({ installed: false }))).toContain("Not found on this machine");
     expect(card(bare())).not.toContain("on this machine");
+  });
+
+  it("a server that only launches the same program is never the card's own server", () => {
+    const p = bare();
+    const imported = server({ id: "my-tool-mcp", command: "my-tool-mcp", source: "kiro" });
+    expect(presetServer(p, [imported])).toBeUndefined();
+    expect(presetLookalike(p, [imported])?.id).toBe("my-tool-mcp");
+    // The preset's own server wins, and then nothing is a look-alike.
+    const own = server({ id: "own", preset: "my-tool" });
+    expect(presetServer(p, [imported, own])?.id).toBe("own");
+    expect(presetLookalike(p, [imported, own])).toBeUndefined();
+    // A server made from ANOTHER preset is not a look-alike either.
+    expect(presetLookalike(p, [server({ id: "x", command: "my-tool-mcp", preset: "other" })])).toBeUndefined();
+  });
+
+  it("the card for a look-alike says Already added, see Your apps: no Connect, no form, no tick", () => {
+    const imported = server({ id: "my-tool-mcp", command: "my-tool-mcp", source: "kiro", enabled: true, status: { connected: true, tools: [] } });
+    const p = bare({ env: [{ key: "API_KEY", label: "Key", required: true }] });
+    const html = renderToStaticMarkup(<PresetCard preset={p} server={presetServer(p, [imported])} lookalike={presetLookalike(p, [imported]) !== undefined} onChanged={() => {}} />);
+    expect(html).toContain('data-state="already"');
+    expect(html).toContain("Already added, see Your apps");
+    expect(firstView(html)).not.toContain("<button");
+    expect(html).not.toContain("mcp-preset-field-");
+    expect(html).not.toContain("✓ Connected");
+    // Even an op left over from before cannot bring the form back.
+    const forced = renderToStaticMarkup(<PresetCard preset={p} server={undefined} lookalike initialOp={{ kind: "form" }} onChanged={() => {}} />);
+    expect(forced).toContain('data-state="already"');
+    expect(forced).not.toContain("mcp-preset-field-");
   });
 
   it("presetAdded: created from the preset, or a Kiro import that launches the same program", () => {

@@ -1222,7 +1222,8 @@ function SettingsBody({ page }: { page: boolean }) {
               <ProvidersEditor host={mainFormHost} />
             </SettingsSectionPanel>
             <SettingsSectionPanel id="apps" current={sections.tools}>
-              <McpSection />
+              {/* Its scans and lists are read when Apps is first shown, not on every Settings open. */}
+              <McpSection active={tab === "tools" && sections.tools === "apps"} />
             </SettingsSectionPanel>
           </>
         }

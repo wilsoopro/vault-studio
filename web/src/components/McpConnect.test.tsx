@@ -148,10 +148,40 @@ describe("card state and the one fix", () => {
     expect(connectFix(uvx, "spawn uvx ENOENT")).toBe("Install uv, then press Connect again.");
     expect(connectFix({ transport: "stdio", command: "npx" }, "spawn npx ENOENT")).toBe("Install Node.js, then press Connect again.");
     expect(connectFix({ transport: "stdio", command: "my-tool" }, "my-tool: not found")).toBe("Install my-tool, then press Connect again.");
-    expect(connectFix({ transport: "http" }, "HTTP 401 Unauthorized")).toMatch(/type the key again/);
+    expect(connectFix({ transport: "http" }, "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit, then retype the key.");
     expect(connectFix(uvx, "timed out after 15 s")).toBe("Check your internet connection, then press Connect again.");
     expect(connectFix({ ...uvx, setupNote: "Sign in once." }, "Connection closed")).toBe("Open Details and do the one-time sign-in, then press Connect again.");
     expect(connectFix(uvx, "Connection closed")).toBe("Open Details to check the setup, then press Connect again.");
+  });
+
+  it("every fix line is 12 words or fewer", () => {
+    const uvx = { transport: "stdio" as const, command: "uvx" };
+    const lines = [
+      connectFix(uvx, "fill in KEY"),
+      connectFix(uvx, "spawn uvx ENOENT"),
+      connectFix({ transport: "http" }, "HTTP 401 Unauthorized"),
+      connectFix(uvx, "timed out"),
+      connectFix({ ...uvx, setupNote: "Sign in once." }, "closed"),
+      connectFix(uvx, "closed"),
+    ];
+    expect(lines.map((l) => l.split(/\s+/).length <= HELP_MAX_WORDS)).toEqual([true, true, true, true, true, true]);
+  });
+
+  it("a server that only launches the same program makes the card point to Your apps, whatever else is going on", () => {
+    expect(cardState(undefined, undefined, true, { lookalike: true })).toEqual({ kind: "already" });
+    expect(cardState(undefined, { kind: "form" }, true, { lookalike: true })).toEqual({ kind: "already" });
+    expect(cardState(undefined, { kind: "testing" }, true, { lookalike: true })).toEqual({ kind: "already" });
+    // The card's own server always wins over a look-alike.
+    expect(cardState(server({ enabled: true, status: { connected: true, tools: [] } }), undefined, true, { lookalike: true })).toEqual({ kind: "connected" });
+  });
+
+  it("a form or a failure belongs to the card that asked; testing shows on every card of the preset", () => {
+    const form = { kind: "form" as const, card: "mcp-app-gmail" };
+    expect(cardState(undefined, form, true, { card: "mcp-app-gmail" })).toEqual(form);
+    expect(cardState(undefined, form, true, { card: "mcp-app-calendar" })).toEqual({ kind: "idle" });
+    const failed = { kind: "failed" as const, error: "no", card: "mcp-app-gmail" };
+    expect(cardState(undefined, failed, true, { card: "mcp-app-calendar" })).toEqual({ kind: "idle" });
+    expect(cardState(undefined, { kind: "testing" }, true, { card: "mcp-app-calendar" })).toEqual({ kind: "testing" });
   });
 
   it("keeps the red line to one short line", () => {

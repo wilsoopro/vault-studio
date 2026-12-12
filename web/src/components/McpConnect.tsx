@@ -83,18 +83,33 @@ export function filterPresets<T extends Pick<McpPreset, "id" | "name" | "descrip
 
 /* ------------------------------- card state -------------------------------- */
 
-/** What a card is doing right now (set by the page while Connect runs). */
-export type CardOp = { kind: "form" } | { kind: "testing" } | { kind: "failed"; error: string };
-export type CardState = { kind: "idle" } | { kind: "soon" } | { kind: "connected" } | CardOp;
+/**
+ * What a preset's Connect is doing right now. The page keeps ONE of these per
+ * preset id, so cards that share a preset (Gmail, Google Drive and Calendar)
+ * cannot run two Connects at once. `card` is the card that asked: its form
+ * and its failure show on that card only; "testing" shows on all of them.
+ */
+export type CardOp = { kind: "form"; card?: string } | { kind: "testing" } | { kind: "failed"; error: string; card?: string };
+export type CardState = { kind: "idle" } | { kind: "soon" } | { kind: "connected" } | { kind: "already" } | CardOp;
 
 /**
  * A card's state: a running Connect (or its failure) first, then the server
  * itself. Switched on with no connection error counts as connected; switched
- * off (even if added) offers Connect again.
+ * off (even if added) offers Connect again. `lookalike`: no server was made
+ * from this card's preset, but one that launches the same program exists
+ * (an import, or one added by hand). The card then only points to "Your
+ * apps": it never connects, tests or writes a key into a server whose launch
+ * line is not the preset's own.
  */
-export function cardState(server: McpServerPublic | undefined, op: CardOp | undefined, offered = true): CardState {
+export function cardState(
+  server: McpServerPublic | undefined,
+  op: CardOp | undefined,
+  offered = true,
+  ctx: { card?: string; lookalike?: boolean } = {},
+): CardState {
   if (!offered) return { kind: "soon" };
-  if (op) return op;
+  if (!server && ctx.lookalike) return { kind: "already" };
+  if (op && (op.kind === "testing" || op.card === undefined || op.card === ctx.card)) return op;
   if (!server?.enabled) return { kind: "idle" };
   return server.status.error && !server.status.connected ? { kind: "failed", error: server.status.error } : { kind: "connected" };
 }
@@ -115,7 +130,7 @@ export function connectFix(preset: Pick<McpPreset, "transport" | "command" | "se
     const program = programOf(preset.command) ?? preset.command ?? "the program";
     return `Install ${INSTALL_NAME[program] ?? program}, ${again}`;
   }
-  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,12}(token|key)/i.test(error)) return "Open its Details under Your apps, press Edit and type the key again.";
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,12}(token|key)/i.test(error)) return "Under Your apps, open Details, press Edit, then retype the key.";
   if (/timed out|ETIMEDOUT|ENOTFOUND|ECONNREFUSED|network/i.test(error)) return `Check your internet connection, ${again}`;
   if (preset.setupNote) return `Open Details and do the one-time sign-in, ${again}`;
   return `Open Details to check the setup, ${again}`;
@@ -125,11 +140,21 @@ export function connectFix(preset: Pick<McpPreset, "transport" | "command" | "se
 
 export const SOURCE_LABEL: Record<McpImportSource, string> = { kiro: "Kiro", claude: "Claude Code" };
 
-/** What the scan on open found in one tool: `fresh` can still be added, `total` includes ones already added. */
+/**
+ * What the scan on open found in one tool: `fresh` can still be added, `total`
+ * includes ones already added. A tool id found in two tools is counted once,
+ * for the first tool that has it, so "Found N" is what Yes can add.
+ */
 export interface ImportFound {
   source: McpImportSource;
   fresh: number;
   total: number;
+}
+
+/** The line after Yes: how many were added, and what stopped the rest when a tool's import failed. */
+export function importDoneText(added: number, failure?: string): string {
+  const base = added > 0 ? `Added ${added}, switched off. Switch on the ones you want below.` : "Nothing was added.";
+  return failure ? `${base} Could not add the rest: ${shortError(failure)}. Press Scan again.` : base;
 }
 export type ImportScan = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; found: readonly ImportFound[] };
 
@@ -232,6 +257,8 @@ export function AppCardView({
         {state.kind === "connected" && (
           <span role="status" data-testid={`${testId}-ok`} style={{ color: okColor, fontSize: 13 }}>✓ Connected</span>
         )}
+        {/* A server that only launches the same program: point to it, offer no Connect. */}
+        {state.kind === "already" && <span role="status" data-testid={`${testId}-already`} style={dim}>Already added, see Your apps</span>}
         {state.kind === "soon" && <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-connect`} disabled>Coming soon</button>}
         {state.kind === "testing" && <button type="button" className="vs-btn" data-testid={`${testId}-connect`} disabled aria-busy="true">Testing…</button>}
         {(state.kind === "idle" || state.kind === "failed") && (

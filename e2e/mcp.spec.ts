@@ -237,8 +237,15 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-preset-broken-app-error")).toContainText("Could not connect:");
     await expect(page.getByTestId("mcp-preset-broken-app-fix")).toContainText("then press Connect again.");
     await expect(page.getByTestId("mcp-preset-broken-app-ok")).toHaveCount(0);
-    await expect(page.getByTestId("mcp-status-broken-app")).toContainText(/Off|Test failed/);
+    await expect(page.getByTestId("mcp-status-broken-app")).toHaveText("Off");
     await expect(page.getByTestId("mcp-enable-broken-app")).not.toBeChecked();
+
+    // The row's own On switch runs the same test first: a broken server stays off, with one red line and one fix.
+    await page.getByTestId("mcp-enable-broken-app").click();
+    await expect(page.getByTestId("mcp-on-error-broken-app")).toContainText("Could not switch on:");
+    await expect(page.getByTestId("mcp-on-fix-broken-app")).toContainText("then switch it on again.");
+    await expect(page.getByTestId("mcp-enable-broken-app")).not.toBeChecked();
+    await expect(page.getByTestId("mcp-status-broken-app")).toHaveText("Off");
     const saved = JSON.parse(fs.readFileSync(path.join(server.home, "mcp-servers.json"), "utf8")) as { servers?: { id: string; enabled: boolean }[] } | { id: string; enabled: boolean }[];
     const list = Array.isArray(saved) ? saved : (saved.servers ?? []);
     expect(list.find((s) => s.id === "broken-app")?.enabled).toBe(false);
@@ -250,10 +257,17 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-preset-echo-app-connect")).toBeVisible();
   });
 
-  test("import line: Yes adds everything found, switched off", async ({ page, server }) => {
+  test("import line: Yes adds everything found, switched off; On tests first; a same-program card only points to Your apps", async ({ page, server }) => {
+    // A preset that launches the same bare program as the tool Kiro has set up.
+    const pack = {
+      presets: [{ id: "browser-tool", name: "Browser tool", description: "A fixture preset for this test.", transport: "stdio", command: "playwright-mcp", args: [], env: [{ key: "BROWSER_KEY", label: "Browser key", required: true }] }],
+    };
+    fs.writeFileSync(path.join(server.home, "mcp-presets.local.json"), JSON.stringify(pack));
     await gotoApp(page, server);
     await openSettings(page);
     await openSettingsSection(page, "apps");
+    // Before the import the card offers Connect like any other.
+    await expect(page.getByTestId("mcp-preset-browser-tool-connect")).toBeVisible();
     await expect(page.getByTestId("mcp-import-line-text")).toContainText("Use them?");
     await page.getByTestId("mcp-import-yes").click();
     await expect(page.getByTestId("mcp-import-line-done")).toContainText(/Added \d+, switched off/);
@@ -262,6 +276,22 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-import-rescan")).toBeVisible();
     await expect(page.getByTestId("mcp-status-playwright-mcp")).toHaveText("Off");
     await expect(page.getByTestId("mcp-enable-playwright-mcp")).not.toBeChecked();
+
+    // The imported server launches the same program, with Kiro's own command line. The card
+    // never connects it or asks for a key to write into it: it points to Your apps.
+    await expect(page.getByTestId("mcp-preset-browser-tool-already")).toHaveText("Already added, see Your apps");
+    await expect(page.getByTestId("mcp-preset-browser-tool-connect")).toHaveCount(0);
+    await expect(page.getByTestId("mcp-preset-browser-tool").getByTestId("mcp-preset-field-BROWSER_KEY")).toHaveCount(0);
+
+    // Switching an imported tool On runs the test first. Its program is not on this machine:
+    // it stays off, with one red line and one fix.
+    await page.getByTestId("mcp-enable-playwright-mcp").click();
+    await expect(page.getByTestId("mcp-on-error-playwright-mcp")).toContainText("Could not switch on:");
+    await expect(page.getByTestId("mcp-on-fix-playwright-mcp")).toContainText("then switch it on again.");
+    await expect(page.getByTestId("mcp-enable-playwright-mcp")).not.toBeChecked();
+    const saved = JSON.parse(fs.readFileSync(path.join(server.home, "mcp-servers.json"), "utf8")) as { servers?: { id: string; enabled: boolean }[] } | { id: string; enabled: boolean }[];
+    const list = Array.isArray(saved) ? saved : (saved.servers ?? []);
+    expect(list.find((s) => s.id === "playwright-mcp")?.enabled).toBe(false);
   });
 
   test("search filters the app list, and the section fits a phone", async ({ page, server }) => {

@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createApp, type AppContext } from "../index.js";
 import { studioPaths } from "../config.js";
 import { ConfigSchema } from "../../shared/types.js";
+import { DEFAULT_AGENT_NAME } from "../agents/loader.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.join(here, "__fixtures__", "echo-server.mjs");
@@ -159,6 +160,35 @@ describe("mcp api: connect (test first, switch on only if it passes)", () => {
     expect(out.server.enabled).toBe(false);
     expect(await isEnabled("broken")).toBe(false);
     expect(fs.readFileSync(studioPaths(home).mcpServersJson, "utf8")).not.toMatch(/"enabled":\s*true/);
+  });
+
+  const usedBy = async (serverId: string): Promise<string[] | undefined> => {
+    const list = await call("GET", "/mcp/servers");
+    return (list.body.servers as { id: string; usedBy?: string[] }[]).find((s) => s.id === serverId)!.usedBy;
+  };
+
+  it("defaultAgent on a passing connect adds the server to the default agent's allow list", async () => {
+    await call("POST", "/mcp/servers", echo);
+    expect(await usedBy("echo")).toEqual([]);
+    const res = await call("POST", "/mcp/servers/echo/connect", { defaultAgent: true });
+    expect((res.body as unknown as ConnectBody).enabled).toBe(true);
+    expect((res.body.server as { usedBy?: string[] }).usedBy).toEqual([DEFAULT_AGENT_NAME]);
+    expect(await usedBy("echo")).toEqual([DEFAULT_AGENT_NAME]);
+  });
+
+  it("a passing connect without defaultAgent leaves the allow list alone", async () => {
+    await call("POST", "/mcp/servers", echo);
+    const res = await call("POST", "/mcp/servers/echo/connect", {});
+    expect((res.body as unknown as ConnectBody).enabled).toBe(true);
+    expect(await usedBy("echo")).toEqual([]);
+  });
+
+  it("defaultAgent on a failing connect leaves the allow list untouched", async () => {
+    await call("POST", "/mcp/servers", broken);
+    const res = await call("POST", "/mcp/servers/broken/connect", { defaultAgent: true });
+    expect((res.body as unknown as ConnectBody).enabled).toBe(false);
+    expect((res.body.server as { usedBy?: string[] }).usedBy).toEqual([]);
+    expect(await usedBy("broken")).toEqual([]);
   });
 
   it("a failed test switches off a server that was on", async () => {
