@@ -1,5 +1,5 @@
 {
-  "name": "vault-studio",
+  "name": "@amzn/vault-studio",
   "version": "0.1.0",
   "description": "Open-source, self-hosted, provider-pluggable agent workbench.",
   "license": "Apache-2.0",
