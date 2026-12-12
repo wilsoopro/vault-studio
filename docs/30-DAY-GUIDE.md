@@ -733,7 +733,7 @@ items by hand instead.
 4. Read the requirements file. If it is right, press **Approve**. Do the
    same for the design file and the tasks file.
 5. Press **Start building** only if you want to. Then press
-   **Open the build in Builds** and review it as on Day 23.
+   **Open the build in Projects** and review it as on Day 23.
 
 **You are done when** all three files are approved.
 

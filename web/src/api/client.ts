@@ -125,6 +125,7 @@ import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, H
 import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
 import { SseEnvelopeSchema } from "@shared/types";
 import type { BedrockAuthMode, BedrockErrorCode } from "@shared/bedrock";
+import type { StudioProject } from "@shared/projects";
 import { splitCaptureImport, sumImportResults } from "../lib/capture";
 import { readNdjson } from "../lib/wave6";
 
@@ -1072,6 +1073,8 @@ export const api = {
   rerunBuild: (id: string) =>
     req<{ build: Build; started: boolean; error?: string; remedy?: string }>(`/api/builds/${encodeURIComponent(id)}/rerun`, { method: "POST" }),
   listBuildProjects: () => req<{ projects: BuildProject[] }>("/api/builds/projects").then((r) => r.projects),
+  /** The one project list: Vault Brain projects and Builds projects, one row per folder. */
+  listProjects: () => req<{ projects: StudioProject[] }>("/api/projects").then((r) => r.projects),
   /** S3: register a repository (id, default branch and verify command are worked out by the server when omitted). */
   /** Creates a starter git repo in the workspace and registers it as a build project. */
   newBuildProject: (p: { name: string; engine?: string; template?: string }) =>

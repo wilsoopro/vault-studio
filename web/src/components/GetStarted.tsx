@@ -103,7 +103,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
       actions: [{ label: "Set budget", onClick: openBudgetSetup }],
     },
     { id: "chat", label: "Send your first chat", done: sessions.length > 0, actions: [{ label: "Open Chat", onClick: () => setView("chat") }] },
-    { id: "build", label: "Create a project and run your first build", done: buildsCount > 0, actions: [{ label: "Open Builds", onClick: () => setView("builds") }] },
+    { id: "build", label: "Create a project and run your first build", done: buildsCount > 0, actions: [{ label: "Open Projects", onClick: () => setView("builds") }] },
   ];
   const remaining = steps.filter((s) => !s.done).length;
   if (remaining === 0) return null;

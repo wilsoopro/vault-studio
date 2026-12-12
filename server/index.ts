@@ -88,6 +88,7 @@ import { createMcp, type Mcp } from "./mcp/api.js";
 import { briefConfigProblem, createBrief, type ReadHintLookup, type ServerState } from "./brief/api.js";
 import { DismissalStore, registerInboxRoutes } from "./inbox.js";
 import { brainRootsProblem, registerBrainRoutes } from "./brain.js";
+import { registerProjectRoutes } from "./projects.js";
 import { createCapture } from "./capture/api.js";
 import { createUserscripts } from "./userscripts.js";
 import { createInsights } from "./insights/api.js";
@@ -2764,6 +2765,13 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // Wave 2 (#5): Vault Brain over brain.roots (inside workspaceRoots, capped).
   // A note that changes under a Brain folder rebuilds the map by itself (closed in close()).
   const brainRoutes = registerBrainRoutes(api, { config, inventoryFile: paths.brainInventoryJson, watch: true, log, ...(opts.clock ? { now: opts.clock } : {}) });
+
+  // One project list: Vault Brain projects and Builds projects joined on the folder's real path (read-only).
+  registerProjectRoutes(api, {
+    brain: brainRoutes.snapshot,
+    buildProjects: () => builds.store.listProjects(),
+    brainRoots: () => ({ roots: config.brain.roots, vaultRoot: config.vault?.root }),
+  });
 
   // Wave 1 (#1): the intro video: the user's own from <home>/intro, else the
   // built-in one from <repo>/assets/intro (allow-listed names only).

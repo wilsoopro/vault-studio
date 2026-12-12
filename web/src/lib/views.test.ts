@@ -27,7 +27,8 @@ describe("views", () => {
   it("Home is first, then the existing views (the build viewer is now Builds), then the wave 3 views, then Pipeline (wave 4), then Sessions, Calendar and Memory (wave 5), then Health, Services and CLI (wave 6), then Files (overhaul W2-D), then Artifacts (S4), then JARVIS and Slacker (edition 3)", () => {
     expect(APP_VIEWS.map((v) => v.id)).toEqual(["home", "chat", "command-centre", "builds", "panels", "brief", "brain", "ci-engine", "userscripts", "insights", "pipeline", "sessions", "calendar", "memory", "health", "services", "cli", "files", "artifacts", "jarvis", "slacker", "specs", "connections", "inbox", "settings", "desktop-apps", "calendar-hub"]);
     // Wave 3 (#10b): "CI Engine" names capture + mining again; the build list/diff viewer is "Builds".
-    expect(APP_VIEWS.find((v) => v.id === "builds")!.label).toBe("Builds");
+    // One word everywhere: the page is "Projects" (a build is a task in a project); the id stays `builds`.
+    expect(APP_VIEWS.find((v) => v.id === "builds")!.label).toBe("Projects");
     expect(APP_VIEWS.find((v) => v.id === "ci-engine")!.label).toBe("CI Engine");
     // Wave 4 (#8): the learning loop on one screen.
     expect(APP_VIEWS.find((v) => v.id === "pipeline")!.label).toBe("Pipeline");

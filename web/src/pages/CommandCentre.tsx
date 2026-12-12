@@ -200,7 +200,7 @@ function NewBuildCard({ projects, engines, onQueued }: { projects: BuildProject[
             )}
             {result?.buildId && (
               <button type="button" className="vs-link vs-cc-linkbtn" data-testid="cc-new-build-open" onClick={() => openBuild(result.buildId)}>
-                Open in Builds
+                Open in Projects
               </button>
             )}
           </div>
@@ -221,7 +221,7 @@ function BuildRow({ b, projects }: { b: Build; projects: BuildProject[] }) {
       <button
         type="button"
         className="vs-link vs-cc-linkbtn vs-cc-build-link"
-        aria-label={`Open build ${b.title} (${b.status}) in Builds`}
+        aria-label={`Open build ${b.title} (${b.status}) in Projects`}
         onClick={() => openBuild(b.id)}
       >
         {b.title}

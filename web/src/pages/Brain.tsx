@@ -16,7 +16,9 @@ import { SectionIntro } from "../components/SectionIntro";
 import { BrainAddResultView, BrainEmptyView, BrainPathRow, type BrainStarterState } from "../components/BrainFolders";
 import { FolderPicker } from "../components/FolderPicker";
 import { ageLabel, highlightParts } from "../lib/brain";
-import { addBrainFolder, starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
+import { starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
+import { addBrainFolderLive } from "../lib/brain-folders-live";
+import { activeProjectOf } from "../lib/projects";
 
 function Highlighted({ text, q }: { text: string; q: string }) {
   return (
@@ -35,11 +37,12 @@ function Stat({ label, value, accent = false }: { label: string; value: number |
   );
 }
 
-function ProjectCard({ p }: { p: BrainProject }) {
+function ProjectCard({ p, current = false }: { p: BrainProject; current?: boolean }) {
   return (
-    <li className="vs-card vs-brain-project" data-testid={`brain-project-${p.id}`}>
+    <li className="vs-card vs-brain-project" data-testid={`brain-project-${p.id}`} data-current={current ? "true" : undefined} aria-current={current ? "true" : undefined}>
       <div className="vs-brain-project-head">
         <strong>{p.name}</strong>
+        {current && <span className="vs-chip vs-chip-kind" data-testid="brain-project-current">Active project</span>}
         <span className="vs-topbar-spacer" />
         {p.active ? <span className="vs-chip vs-chip-ok">● active</span> : <span className="vs-chip">{ageLabel(p.ageDays)}</span>}
       </div>
@@ -86,6 +89,18 @@ export function Brain() {
   const [q, setQ] = useState("");
   const [result, setResult] = useState<{ q: string; hits: BrainSearchHit[]; total: number } | undefined>();
   const [track, setTrack] = useState<string>("all");
+  // The active project (left menu): its card is marked and scrolled into view.
+  const activeBrainId = useStore((s) => activeProjectOf(s.projects ?? [], s.activeProjectKey)?.brain?.id);
+  const activeShown = Boolean(activeBrainId && snap?.projects.some((p) => p.id === activeBrainId));
+  useEffect(() => {
+    if (!activeBrainId || !activeShown) return;
+    // A track filter must not hide the project the user just switched to.
+    setTrack("all");
+    const t = window.setTimeout(() => {
+      document.querySelector(`[data-testid="brain-project-${CSS.escape(activeBrainId)}"]`)?.scrollIntoView({ block: "center" });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [activeBrainId, activeShown]);
 
   useEffect(() => {
     api.getBrain().then(setSnap).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
@@ -120,16 +135,10 @@ export function Brain() {
     setAdding(true);
     setAdded(undefined);
     setErr(undefined);
-    const r = await addBrainFolder(
-      { folder, insideRoot, brainRoots: useStore.getState().config?.brain?.roots ?? [], projectsBefore: snap?.stats.projectCount ?? 0 },
-      {
-        allowedRoots: async () => (await api.folderRoots()).roots.map((x) => x.path),
-        saveAllowedRoots: async (roots) => useStore.setState({ config: (await api.saveFolderRoots(roots)).config }),
-        saveBrainRoots: async (roots) => useStore.setState({ config: (await api.saveHomeSettings({ brain: { roots } })).config }),
-        rebuild: () => api.rebuildBrain(),
-      },
-    );
+    const r = await addBrainFolderLive(folder, insideRoot, snap?.stats.projectCount ?? 0);
     setAdded(r);
+    // The one project list (left menu, Projects page) includes this folder's projects.
+    void useStore.getState().refreshProjects();
     setStarter({ busy: false });
     if (r.ok) setTypedPath("");
     // Whatever happened, show what the server has now.
@@ -153,6 +162,7 @@ export function Brain() {
       const r = await api.makeBrainStarter(folder);
       setStarter({ busy: false, done: starterLine(r) });
       setSnap(await api.getBrain());
+      void useStore.getState().refreshProjects();
     } catch (e) {
       setStarter({ busy: false, done: starterLine({ error: e }) });
     }
@@ -293,7 +303,7 @@ export function Brain() {
               <h3 className="vs-brief-col-head">{g.track} <span className="vs-home-dim mono">{g.projects.length}</span></h3>
               <ul className="vs-brain-projects">
                 {g.projects.map((p) => (
-                  <ProjectCard key={p.id} p={p} />
+                  <ProjectCard key={p.id} p={p} current={p.id === activeBrainId} />
                 ))}
               </ul>
             </section>

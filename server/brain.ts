@@ -509,7 +509,7 @@ export interface BrainRouteDeps {
 export function registerBrainRoutes(
   api: Router,
   deps: BrainRouteDeps,
-): { refresh: () => Promise<{ projects: number; truncated: boolean }>; close: () => void } {
+): { refresh: () => Promise<{ projects: number; truncated: boolean }>; snapshot: () => Promise<BrainSnapshot>; close: () => void } {
   const log = deps.log ?? (() => undefined);
   let closed = false;
   let cache: { key: string; snapshot: BrainSnapshot; index: BrainIndex } | undefined;
@@ -602,6 +602,8 @@ export function registerBrainRoutes(
 
   return {
     refresh,
+    // The one project list (server/projects.ts) reads the same cached snapshot.
+    snapshot: () => current().then((r) => r.snapshot),
     close: () => {
       closed = true;
       watcher?.close();

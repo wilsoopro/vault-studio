@@ -16,6 +16,8 @@ import { applyTheme, browserThemeEnv, persistTheme, resolveInitialTheme, type Th
 import { persistRainEnabled, readRainEnabled } from "./lib/matrix";
 import { initialView, persistNavCollapsed, readNavCollapsed, rememberView, viewHref, type AppView } from "./lib/views";
 import { appHref, initialApp } from "./lib/apps";
+import type { StudioProject } from "@shared/projects";
+import { activeProjectOf, persistActiveProject, readActiveProject } from "./lib/projects";
 import { dismissedIntros, restoreAllIntros, setIntroDismissed } from "./lib/section-intro";
 import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
 import { SETUP_LATER_KEY } from "./lib/setup-wizard";
@@ -204,6 +206,13 @@ export interface StoreState {
   introDismissed: AppView[];
   /** Item 7: the build the Builds view shows (set by "Open" in the Command Centre). */
   ciBuildId?: string | undefined;
+  /** The one project list (Vault Brain + Builds, one row per folder); undefined until first read. */
+  projects?: StudioProject[] | undefined;
+  /**
+   * The active project's key (persisted per browser); undefined = No project.
+   * New chats, the Projects page and Vault Brain follow it.
+   */
+  activeProjectKey?: string | undefined;
   /** S4: the file the Files view opens next ("Open in Files" from Artifacts); taken once. */
   filesFocus?: { root: string; path: string } | undefined;
   panes: Pane[];
@@ -307,6 +316,10 @@ export interface StoreState {
   restoreIntros: () => void;
   /** Item 7: show one build in the Builds view (switches to that view). Undefined clears the selection. */
   openBuild: (id: string | undefined) => void;
+  /** Read the one project list again (after a project is added, set up or removed). */
+  refreshProjects: () => Promise<void>;
+  /** Switch the active project (undefined = No project); remembered in this browser. */
+  setActiveProject: (key: string | undefined) => void;
   /** S4: switch to the Files view on one file of a workspace root (by root id). */
   openInFiles: (root: string, path: string) => void;
   /** S4: the Files view took the focus. */
@@ -1036,6 +1049,7 @@ export const useStore = create<StoreState>((set, get) => {
     sidebarOpen: false,
     navOpen: false,
     navCollapsed: readNavCollapsed(browserStorage("local")),
+    activeProjectKey: readActiveProject(browserStorage("local")),
     layout: 1,
     view: initialView(typeof window === "undefined" ? "" : window.location.search, browserStorage("session")),
     // Wave 9: `?view=panels&app=<id>` opens that App full-page.
@@ -1099,6 +1113,8 @@ export const useStore = create<StoreState>((set, get) => {
         });
         // S7: the setup wizard opens over the app when setup was never finished.
         void get().loadSetup();
+        // The left menu names the active project, so the list is read at start (in the background).
+        void get().refreshProjects();
         await get().refreshSessions();
         await get().loadModels(config.defaultProvider);
         // Model picker D9: every other provider's list is read in the
@@ -1343,6 +1359,18 @@ export const useStore = create<StoreState>((set, get) => {
       // Wave 3: the build viewer is the "Builds" view now.
       if (id) rememberView(browserStorage("session"), "builds");
       set(id ? { ciBuildId: id, view: "builds" } : { ciBuildId: undefined });
+    },
+    async refreshProjects() {
+      try {
+        set({ projects: await api.listProjects() });
+      } catch {
+        // The list could not be read: show none (the switcher then offers only No project).
+        set((state) => ({ projects: state.projects ?? [] }));
+      }
+    },
+    setActiveProject(key) {
+      persistActiveProject(browserStorage("local"), key);
+      set({ activeProjectKey: key });
     },
     openInFiles(root, path) {
       set({ filesFocus: { root, path } });
@@ -1593,6 +1621,9 @@ export const useStore = create<StoreState>((set, get) => {
       const { panes, providers, agents } = get();
       const pane = panes.find((p) => p.id === paneId);
       const provider = pane?.provider && providers.includes(pane.provider) ? pane.provider : undefined;
+      // A chat has no working folder of its own, so a new chat is filed under
+      // the active project's name (the sidebar groups chats by this field).
+      const project = activeProjectOf(get().projects ?? [], get().activeProjectKey);
       // Chat window UX: the box is the new chat's from now on (see beginNewChat).
       const finish = beginNewChat(paneId);
       let created = false;
@@ -1602,6 +1633,7 @@ export const useStore = create<StoreState>((set, get) => {
           ...(provider ? { provider } : {}),
           ...(provider && pane?.model ? { model: pane.model } : {}),
           ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
+          ...(project ? { folder: project.name } : {}),
         });
         created = true;
         await get().refreshSessions();

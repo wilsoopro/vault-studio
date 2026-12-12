@@ -33,7 +33,7 @@ describe("S3 ProjectEditor", () => {
   });
 
   it("an empty list says how to start", () => {
-    expect(renderToStaticMarkup(<ProjectManager projects={[]} engines={[]} prefix="ci" onChanged={() => {}} />)).toContain("Click New project to start one");
+    expect(renderToStaticMarkup(<ProjectManager projects={[]} engines={[]} prefix="ci" onChanged={() => {}} />)).toContain("Press New project to start one");
   });
 
   it("the Add form leaves branch and verify optional (detected) and the edit form shows the project's values", () => {
