@@ -264,6 +264,8 @@ export interface StoreState {
   optimizeModal?: OptimizeModalState;
 
   sessions: SessionMeta[];
+  /** True once the chat list was read at least once, so an empty list is a fact and not a list still loading. */
+  sessionsLoaded: boolean;
   chats: Record<string, ChatState>;
   /**
    * Chat window UX: unsent drafts of chats no pane shows, by session id (and
@@ -1097,6 +1099,7 @@ export const useStore = create<StoreState>((set, get) => {
     lessonsOpen: false,
     usageOpen: false,
     sessions: [],
+    sessionsLoaded: false,
     chats: {},
     drafts: draftTexts(storedDrafts),
     jobs: [],
@@ -1637,7 +1640,7 @@ export const useStore = create<StoreState>((set, get) => {
           changed = true;
           return { ...t, title };
         });
-        return changed ? { sessions, tabs } : { sessions };
+        return changed ? { sessions, sessionsLoaded: true, tabs } : { sessions, sessionsLoaded: true };
       });
     },
 

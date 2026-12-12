@@ -51,10 +51,12 @@ test.describe("Simple view (a new user)", () => {
     // Back on one of the six: the extra entry goes.
     await page.getByTestId("view-home").click();
     expect(await railNames(page)).toEqual(SIMPLE);
-    // Home links to pages outside the six, and says so.
-    await expect(page.getByTestId("home-simple-note")).toHaveText("Some links here open tools that are not in the Simple menu.");
+    // Home in Simple view links only to pages in the six: no stat tiles, and they come back with Show all tools.
+    await expect(page.getByTestId("home-pickup")).toBeVisible();
+    await expect(page.getByTestId("home-stat-builds")).toHaveCount(0);
     await page.getByTestId("nav-show-all").click();
-    await expect(page.getByTestId("home-simple-note")).toHaveCount(0);
+    await expect(page.getByTestId("home-pickup")).toHaveCount(0);
+    await expect(page.getByTestId("home-stat-builds")).toBeVisible();
   });
 
   test("phone width: the drawer holds the same six", async ({ page, server }) => {
