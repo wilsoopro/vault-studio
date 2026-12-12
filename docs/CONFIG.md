@@ -139,8 +139,7 @@ file — see below).
   shells, no command lines) and is only needed when the second account uses a
   different install of the CLI. Both fields win over the shared `cliTools`
   settings for this entry only; blank removes them. Studio never performs the
-  sign-in. Keep work and personal content apart: a personal account must not be
-  given work data.
+  sign-in. Each sign-in sees only what you send it.
 
   The self-serve route writes the same entry: Settings → Tools & connections → Advanced → Agent CLIs → the row's
   **Add a second account** (`POST /api/cli/<id>/accounts/sign-in` makes
