@@ -12,9 +12,10 @@ Three things to know when reading this page:
   Studio folder, not `~/.vault-studio`. See [DESKTOP.md](DESKTOP.md).
 - Most settings here can be changed in **Settings**, so few people need to
   edit the file. Settings has four groups: Tools & connections, Workspace,
-  Assistant, and Look & devices. Where this page says "Settings → MCP" read
-  Apps, for "Settings → Providers" read Your AI and its Advanced part, and for
-  "Settings → Home" read Home and notes.
+  Assistant, and Look & devices. Each group lists its sections on the left
+  and has an **Advanced** part that starts closed. A path on this page such
+  as "Settings → Workspace → Advanced → Retention" names the group, then
+  Advanced when the setting is under it, then the heading.
 - Config keys keep their older names. On screen, `jarvis` is Voice commands,
   `slacker` is Site Decoder, a `mock` provider is the Demo AI, builds live on
   the Projects page, and the approval modes are the safety levels. Section
@@ -31,7 +32,7 @@ Three things to know when reading this page:
 | `bindHost` | string | `"127.0.0.1"` | Interface to bind. |
 | `port` | number | `5480` | Port to bind. `VAULT_STUDIO_PORT` overrides it. |
 | `allowRemote` | boolean | `false` | Required to bind a non-loopback host. |
-| `workspaceRoots` | string[] | `["."]` | Directories the file tools + shell are confined to. Edit them in Settings → Folders; they apply without a restart (see [Folders](#folders)). Even inside a root, agent tools never open credential folders, the data home's guarded files or dot entries directly under your home (see [Signing in](#signing-in) → *What agent tools can read*). |
+| `workspaceRoots` | string[] | `["."]` | Directories the file tools + shell are confined to. Edit them in Settings → Workspace → Folders; they apply without a restart (see [Folders](#folders)). Even inside a root, agent tools never open credential folders, the data home's guarded files or dot entries directly under your home (see [Signing in](#signing-in) → *What agent tools can read*). |
 | `apps.money` | boolean | `false` | Install the optional built-in Money app (bank and budget dashboard, see [MONEY.md](MONEY.md)). `false` excludes it: no rail entry, Home card, panel or `/api/plugins/money` routes, and `<home>/money` is never touched. Read at start-up; restart after changing it. Turning it off later keeps your Money vault on disk. |
 | `auth.cookieDays` | number | `30` | How long the browser keeps the sign-in cookie, in days (0–400; **0 = a session cookie**, gone when the browser closes). Applies to sign-ins after the change (see [Signing in](#signing-in)). |
 | `yolo.durations` | number[] | `[15, 30, 60]` | YOLO duration options, in minutes. |
@@ -58,7 +59,7 @@ Three things to know when reading this page:
 | `capture.hourlyRate` | number | *(unset)* | Optional; when set, the before/after note puts a money figure on the time saved. |
 | `jarvis.desktopAgentPort` | number | `8765` | Loopback port of the optional desktop agent on the Studio host (launch and PowerShell intents). |
 | `jarvis.aiAssist` | boolean | `true` | Let Voice commands ask your default model what you meant when no phrase matches (see [Voice commands understanding](#voice-commands-understanding)). `false` = phrase matching only. |
-| `retention.sessionsDays` | number | `0` | Delete a chat session idle for more than this many days (0–3650; **0 = keep forever**). Pinned sessions are kept. Swept at start-up and once a day; set it in Settings → Retention (see [Retention and data](#retention-and-data)). |
+| `retention.sessionsDays` | number | `0` | Delete a chat session idle for more than this many days (0–3650; **0 = keep forever**). Pinned sessions are kept. Swept at start-up and once a day; set it in Settings → Workspace → Advanced → Retention (see [Retention and data](#retention-and-data)). |
 | `insights.sources` | string[] | all four | Which histories Insights reads: `kiro`, `claude`, `codex`, `gemini`. |
 | `sync.repos` | string[] | `[]` | Git checkouts the Command Centre's **Sync** card reads `git status` of (read-only). Each must be inside `workspaceRoots` (see [Command Centre](#command-centre-command-deck-and-pipeline-wave-4)). |
 | `schedule.workDays` | number[] | `[1,2,3,4,5]` | ISO weekdays you work (1 = Monday … 7 = Sunday). Sessions splits AI time by it; the Calendar marks free gaps on these days (see [wave 5](#sessions-calendar-memory-and-usage-budget-wave-5)). |
@@ -82,7 +83,7 @@ Three things to know when reading this page:
 ## Provider config
 
 Each entry in `providers` has a `type` and type-specific fields. **Everything is
-editable in the UI** (Settings → Providers) as well as in this file; the UI
+editable in the UI** (Settings → Tools & connections → Advanced → Providers and prices) as well as in this file; the UI
 writes the same config.json (and routes API keys to a separate 0600 secret
 file — see below).
 
@@ -141,7 +142,7 @@ file — see below).
   sign-in. Keep work and personal content apart: a personal account must not be
   given work data.
 
-  The self-serve route writes the same entry: Settings → Agent CLIs → the row's
+  The self-serve route writes the same entry: Settings → Tools & connections → Advanced → Agent CLIs → the row's
   **Add a second account** (`POST /api/cli/<id>/accounts/sign-in` makes
   `~/.<id>-<label>` and opens the CLI's sign-in with its variable set;
   `POST /api/cli/<id>/accounts` probes that folder and adds
@@ -151,7 +152,7 @@ file — see below).
 
 ### Agent CLIs: chat, builds and "use my own agents & plugins" (W1-B)
 
-Settings → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
+Settings → Tools & connections → Advanced → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
 Antigravity CLI, Codex CLI. Each shows its status (Not installed / Installed,
 sign-in not checked / Sign-in needed / Signed in, the same words as the Tools
 board), a one-line next step and a **Chat default** chip on the default tool.
@@ -295,7 +296,7 @@ provider/model changes take effect **without a restart**. `bindHost`, `port`
 and `allowRemote` are read at startup, so changes to those take effect on the
 next restart. `workspaceRoots` apply live (see [Folders](#folders)); a save
 that leaves `workspaceRoots` out keeps the current roots, and one that sends
-them is checked by the same rules as Settings → Folders.
+them is checked by the same rules as Settings → Workspace → Folders.
 
 Starting the server through a symlinked path (for example `/home/<user>/…`
 where `/home/<user>` links to another directory) is supported: the "run
@@ -303,7 +304,7 @@ directly?" check compares real paths.
 
 ## Folders
 
-Settings → **Folders** (above Home) lists the workspace roots: the only
+Settings → **Workspace → Folders** lists the workspace roots: the only
 folders the chat tools, the shell, Files, builds and the Command Centre may
 use. **Add folder** opens a folder picker; **Remove** drops a root. Every
 change is saved to config.json and applies **without a restart**.
@@ -354,13 +355,13 @@ folders; inside a root and the top folder of a git checkout for a sync repo
 A skill is a procedure Studio adds to every chat (and automation run) as
 **reference text**, after a human accepted it. There are three sources:
 **built** (Lessons → Evolve → Accept, one `<home>/skills/<name>.md` file),
-**imported** (Settings → **Skills** → Import, a `<home>/skills/<name>/`
+**imported** (Settings → **Tools & connections → Advanced → Skills** → Import, a `<home>/skills/<name>/`
 folder) and **catalog** (an import from the bundled `catalog/skills`).
 Only skills recorded in `<home>/skills-manifest.json` with a matching hash
 are used; a file or folder dropped into `skills/` by hand is listed as
 "not reviewed" and never injected.
 
-Settings → **Skills** lists every skill with its source, size and status,
+Settings → **Tools & connections → Advanced → Skills** lists every skill with its source, size and status,
 an **Enabled** tick (unticked = kept on disk and in the manifest, not added
 to chats) and **Delete** (removes Studio's copy and its manifest entry; the
 folder you imported from is never touched).
@@ -438,9 +439,9 @@ paths or skill text.
 ## Home, notes vault and intro (wave 1)
 
 All of these are **unset by default**; nothing personal ships in the repo.
-They are editable in **Settings → Home** (saved through `POST
+They are editable in **Settings → Workspace → Home and notes** (saved through `POST
 /api/config/home`, which changes only these keys) as well as in config.json.
-A Settings → Providers save that does not mention them leaves them as they
+A Settings → Tools & connections → Advanced → Providers and prices save that does not mention them leaves them as they
 are; sending a key as `null` clears it.
 
 ```jsonc
@@ -519,7 +520,7 @@ approval mode `trust-reads`, weekday 07:30 cron, **created disabled** like
 every job. One run:
 
 1. calls `brief.mail.tool` on `brief.mail.server` once, with `brief.mail.args`.
-   The server must be **enabled** in Settings → MCP (an `mcp.json` server
+   The server must be **enabled** in Settings → Tools & connections → Apps (an `mcp.json` server
    counts if it is connected). The call is decided by the automations'
    YOLO-free approval engine under the job's mode: `trust-reads` lets the read
    through (and audits it); `ask` cannot, so the run ends `denied-tools`. The
@@ -1123,7 +1124,7 @@ one of `ok`, `warn`, `error`, `idle`:
 |---|---|---|
 | `today` | today's daily note (`vault.root`) and the Morning brief | no note yet, or the brief has not run today / the vault is unreadable |
 | `build-loop` | builds and backlog | builds wait for review or failed today / the kill switch is on, or the review queue is full |
-| `connectors` | Settings › MCP servers | an enabled server is not connected / none connects |
+| `connectors` | Settings › Tools & connections › Apps | an enabled server is not connected / none connects |
 | `automations` | scheduled jobs | a job's last run failed, or the kill switch pauses them |
 | `sync` | `git status` of `sync.repos` | changes not committed, commits not pushed or not pulled / a repo cannot be read |
 
@@ -1343,7 +1344,7 @@ The user guide with every setup step is [CALENDAR-HUB.md](CALENDAR-HUB.md).
 `calendarHub` is edited only on the Calendar Hub page (the
 `/api/calendar-hub` routes, saved with the config patch writer). `POST
 /api/config` always keeps the value in force, and it is not part of the
-public config or the Settings → Home save, so a stale Settings tab cannot
+public config or the Settings → Workspace → Home and notes save, so a stale Settings tab cannot
 overwrite it. Defaults:
 
 ```json
@@ -1765,9 +1766,9 @@ could not be written; nothing ran).
   and the workspace roots, never the data home). It never replaces a file
   (409). The request cannot supply the text.
 
-### Settings → Home
+### Settings → Workspace → Home and notes
 
-Settings → Home now covers every wave 1–6 Home field: your name and timezone
+Settings → Workspace → Home and notes now covers every wave 1–6 Home field: your name and timezone
 (with a live greeting preview), work days and hours, the vault, the Morning
 brief block in full (mail server, tool, its JSON `args` and `maxMessages`;
 Slack server, tool, channel and the `channelArg` / `textArg` names; the brief
@@ -1924,7 +1925,7 @@ green only on buttons, links and highlights. A dim digital-rain canvas sits
 behind the whole app (`z-index: -1`, no pointer events, at most 32% opacity);
 text over its brightest pixel keeps 7:1 (unit-tested). Under
 `prefers-reduced-motion` (read live) or in a hidden tab it draws one still
-frame. Settings → Appearance → **Background animation** switches the rain off
+frame. Settings → Look & devices → Appearance → **Background animation** switches the rain off
 altogether in this browser (localStorage key `vault-studio.matrix-rain`, on
 by default); the theme's colours stay.
 
@@ -1972,7 +1973,7 @@ never points an open Files tab at another root. A root added in Settings →
 Folders is active at once (the tools' sandbox is swapped live, see
 [Folders](#folders)). A root written into config.json by hand while the
 server runs is listed with `needsRestart` and refused (409) until it is
-saved once in Settings → Folders or the server restarts. `path`
+saved once in Settings → Workspace → Folders or the server restarts. `path`
 must be relative with no `..` (400). Every path then goes through the
 shared fs-guard (`resolveInside` / `ensureDirInside`, realpath on both
 sides), so a symlink that leads out of the root is refused (403), and
@@ -2050,7 +2051,7 @@ session exports (they are in the vault; open them in Files).
 
 ## Retention and data
 
-**Settings → Retention** sets two numbers, saved through
+**Settings → Workspace → Advanced → Retention** sets two numbers, saved through
 `POST /api/config/home`:
 
 - `retention.sessionsDays` — chat sessions whose last activity (the later of
@@ -2068,11 +2069,11 @@ session exports (they are in the vault; open them in Files).
 Long-term memory, lessons and the usage ledger do not expire; delete memory
 and lessons in their own views.
 
-**Settings → Data & privacy** shows the data home (`GET /api/server-info`
+**Settings → Workspace → Advanced → Data & privacy** shows the data home (`GET /api/server-info`
 returns it with your home directory written as `~`) and where each export and
 import lives: Files (upload, Import knowledge), Userscripts (Export / Import
 pack), Lessons (Export / Import), CI Engine (Export / Import events) and
-Settings → Providers (Import prices).
+Settings → Tools & connections → Advanced → Providers and prices (Import prices).
 
 **Automation time zone.** Cron schedules fire in the **server's** local time
 zone. The job form's "next 3 runs" preview is drawn in your browser's zone,
@@ -2169,7 +2170,7 @@ export default {
 | `VAULT_STUDIO_HOME` | Data home directory (default `~/.vault-studio`). |
 | `VAULT_STUDIO_PORT` | Port to listen on; overrides config `port` (default `5480`). A whole number 1-65535, else the server refuses to start. The bind host is unchanged (`bindHost`, `127.0.0.1` by default). Read at startup, never written to config.json. |
 | `VAULT_STUDIO_EXTRA_ORIGINS` | Comma-separated **exact** browser origins (`http://host[:port]` or `https://host[:port]`, lower case, no path or trailing slash, no wildcard) that the API's Origin check accepts in addition to the server's own address. Default: none. Use it when the browser reaches the server through a forwarded port or a proxy, e.g. `ssh -L 13033:localhost:3033` gives the origin `http://localhost:13033`. An invalid entry makes the server refuse to start, naming the entry. The token is still required on every request. |
-| `VAULT_STUDIO_PUBLIC_URL` | The **one exact origin** your phone uses to reach the server (e.g. your HTTPS tunnel, `https://vault.example.com`), validated like an `EXTRA_ORIGINS` entry and required to be `https://` unless its host is `127.0.0.1`, `localhost` or `[::1]` (an invalid or non-loopback `http://` value refuses the start, because the paired phone's sign-in cookie would otherwise travel unencrypted). Phone-pairing links (Settings → **Log in my phone**) are built on it, and it is added to the Origin allowlist so the paired phone's page can call the API. Default: unset — links use the origin of the page that asked for the code, which is fine when the PC already uses the public address but not over `localhost` (the panel warns). Read at startup, never written to config.json. |
+| `VAULT_STUDIO_PUBLIC_URL` | The **one exact origin** your phone uses to reach the server (e.g. your HTTPS tunnel, `https://vault.example.com`), validated like an `EXTRA_ORIGINS` entry and required to be `https://` unless its host is `127.0.0.1`, `localhost` or `[::1]` (an invalid or non-loopback `http://` value refuses the start, because the paired phone's sign-in cookie would otherwise travel unencrypted). Phone-pairing links (Settings → **Look & devices → Phone**) are built on it, and it is added to the Origin allowlist so the paired phone's page can call the API. Default: unset — links use the origin of the page that asked for the code, which is fine when the PC already uses the public address but not over `localhost` (the panel warns). Read at startup, never written to config.json. |
 | `VAULT_STUDIO_DEV_ORIGINS` | `1` adds the Vite dev server's origins, `http://localhost:5173` and `http://127.0.0.1:5173`, to the Origin allowlist (same as starting the server with `--dev-origins`). Ignored when `NODE_ENV=production`. Default: off. `npm run dev` passes `--dev-origins` for you; see [Developing](#developing). |
 | `AWS_REGION` | Default Bedrock region when a provider has none (the JS SDK does not read `AWS_DEFAULT_REGION`). |
 | `AWS_PROFILE` | Default AWS profile for the credential chain. |
@@ -2226,7 +2227,7 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
     keyed digest of it (HMAC-SHA256 with the master token) in
     `$VAULT_STUDIO_HOME/devices.json` (0600), with a name taken from the
     phone's browser, the user agent, and when it was paired and last used.
-    Settings → **Log in my phone** → *Paired devices* lists them; **Revoke**
+    Settings → **Look & devices → Phone** → *Paired devices* lists them; **Revoke**
     ends one at once (its next request is a 401). `GET /api/auth/devices` and
     `DELETE /api/auth/devices/<id>` are the same thing over the API. Changing
     the master token (edit `token`, restart) revokes every paired phone.
@@ -2345,13 +2346,13 @@ Agent JSON specs live in `$VAULT_STUDIO_HOME/agents/*.json`. If present,
 }
 ```
 
-`tools` empty/omitted means all built-ins. Edit agents in Settings → Agent editor.
+`tools` empty/omitted means all built-ins. Edit agents in Settings → Assistant → Agents.
 
 ## MCP servers
 
 MCP servers give agents extra tools (mail, calendars, GitHub, your cloud
 account). Every tool a server offers is named `mcp__<server>__<tool>`. There
-are five steps, all in **Settings → MCP**; nothing runs until step 3.
+are five steps, all in **Settings → Tools & connections → Apps**; nothing runs until step 3.
 
 ### 1. Connect: a preset, a custom server, or an import
 
@@ -2444,5 +2445,5 @@ at start into the same tool registry:
 { "mcpServers": { "echo": { "command": "node", "args": ["./echo-server.mjs"] } } }
 ```
 
-Those servers are not shown in Settings → MCP and are not passed to CLIs;
-their values are plain text in that file. Prefer Settings → MCP (or import).
+Those servers are not shown in Settings → Tools & connections → Apps and are not passed to CLIs;
+their values are plain text in that file. Prefer Settings → Tools & connections → Apps (or import).

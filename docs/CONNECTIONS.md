@@ -20,9 +20,12 @@ Vault Studio data folders alone do not keep sign-ins, tools or network access ap
 Each provider sees what you send it, so read its terms first. Never put passwords,
 tokens, cookies or AWS keys in a chat or a source file.
 
-Open **Connections**. The flow is **choose account > sign in locally > attach
-context > review and run**. Use the provider's own browser/terminal login.
-In **Configure agent CLIs** or **Settings → Agent CLIs**, **Sign in** on an installed
+Open **Connections**. The top of the page lists your tools in three groups:
+**AI tools on this computer**, **AI services with a key** and **Other tools**.
+Each row has a status (**Ready**, **Needs sign-in**, **Not tested yet**, **Not
+installed** or **Not set up**) and one button for the next step: **Install**,
+**Sign in** or **Set up**. Use the provider's own browser/terminal login.
+In **Configure agent CLIs** or **Settings → Tools & connections → Advanced → Agent CLIs**, **Sign in** on an installed
 tool opens its own sign-in window on Windows, from loopback only. Studio never
 sees your password and checks again when its window gets focus. A saved toggle
 is configuration, not access.
@@ -70,7 +73,7 @@ Claude Code keeps its sign-in and settings in one config folder (`~/.claude`,
 or wherever `CLAUDE_CONFIG_DIR` points). A second folder is a second sign-in.
 Studio can run a second `cli` provider entry against it.
 
-**Self-serve (Settings → Agent CLIs → Claude Code → Advanced → Add a second
+**Self-serve (Settings → Tools & connections → Advanced → Agent CLIs → Claude Code → Advanced → Add a second
 account):** type a label such as `personal`, press **1. Open sign-in window**
 (Studio makes `~/.claude-personal` and opens Claude Code's own sign-in with
 `CLAUDE_CONFIG_DIR` pointing at it; sign in there and close the window), then
@@ -97,7 +100,7 @@ The same steps by hand:
    ```
 
    then `/login` with the personal account, `/status` to check it, and quit.
-3. In Settings → Providers, add a provider named e.g. `claude-personal` of type
+3. In Settings → Tools & connections → Advanced → Providers and prices, add a provider named e.g. `claude-personal` of type
    Agent CLI, CLI Claude Code, and open **Second account for this CLI**: enter the
    same folder as **Config folder** and, if it is a different install, the
    program's full path as **Program path**. Save, then **Test connection**: for a
@@ -247,7 +250,7 @@ Keep **Use my own agents & plugins** off until you have read what it adds.
 ## Import from Kiro
 
 If you already use Kiro, the quickest route is **Tools & connections > MCP tools >
-Import from Kiro** (also Settings > MCP > *Import from Kiro / Claude Code*). It
+Import from Kiro** (also Settings > Tools & connections > Apps > *Import from Kiro / Claude Code*). It
 reads `~/.kiro/settings/mcp.json` and your Kiro agent files and lists what it
 finds. Every import is created **switched off**: press *Test* on each row, then
 switch it on.
@@ -259,7 +262,7 @@ launches that program, so the same server is not added twice.
 
 ## Local preset pack
 
-Settings > MCP lists the built-in presets. You can add your own presets —
+Settings > Tools & connections > Apps lists the built-in presets. You can add your own presets —
 for servers whose details you would rather keep out of any shared config — by
 placing a file at `mcp-presets.local.json` in your data home
 (`$VAULT_STUDIO_HOME`, default `~/.vault-studio`; on Windows
@@ -295,7 +298,7 @@ Rules, applied when the file is read:
   log; the rest still load.
 - A built-in preset always wins an id clash — a local entry reusing a built-in
   id is skipped.
-- Local presets carry a **Local pack** badge in Settings > MCP.
+- Local presets carry a **Local pack** badge in Settings > Tools & connections > Apps.
 - `licence`, `docsUrl`, `docsText` and `version` are optional for a local
   preset.
 - Nothing in the file is launched. The values you fill in when you add the

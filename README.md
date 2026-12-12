@@ -26,7 +26,7 @@ More detail: [docs/INSTALL.md](docs/INSTALL.md). Your first day:
 
 ## What you can do
 
-- Chat with your AI in tabs, side by side.
+- Chat with your AI, in one chat or in several tabs.
 - Let the AI work in folders you choose, and nowhere else.
 - Start a project and review each change before you keep it.
 - Search your project notes in one place, Vault Brain.
@@ -53,7 +53,7 @@ choose one. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 
 - The app listens on your own computer only (`127.0.0.1`).
 - One private sign-in token opens it. Do not share the token or the sign-in link.
-- No usage data is sent anywhere. Your AI provider sees what you send to it.
+- No usage data is sent anywhere. The AI service you choose sees what you send to it.
 - Safety levels: **Ask me**, **Ask before changes**, **Don't ask**, and
   **No limits (timed)**.
 - On Linux, commands can be boxed in with bubblewrap. On Windows and Mac they are

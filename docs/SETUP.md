@@ -182,17 +182,17 @@ See [docs/CONFIG.md](CONFIG.md) for every field. The key choices:
   Edit them in Settings → Workspace → Folders (applied without a restart).
 - `bindHost` / `port` — default `127.0.0.1:5480`.
 - `displayName`, `timezone`, `vault.root` (+ `vault.dailyDir`) — optional, all
-  unset by default; set them in Settings → Home and notes. `vault.root` must be inside a
+  unset by default; set them in Settings → Workspace → Home and notes. `vault.root` must be inside a
   workspace root.
 - `brief.mail` / `brief.slack` / `brief.file` and `brain.roots` — optional,
-  set in Settings → Home and notes; see [docs/CONFIG.md](CONFIG.md).
+  set in Settings → Workspace → Home and notes; see [docs/CONFIG.md](CONFIG.md).
 - `capture` (off by default; turn it on in the CI Engine view) and
   `insights.sources`; see [docs/CONFIG.md](CONFIG.md).
 - `sync.repos` (empty by default; each inside a workspace root) and the two
   hand-edited data-home files `commands.json` and `presets.json`; see
   [docs/CONFIG.md](CONFIG.md).
 - `schedule` (work days and hours, Mon–Fri 09:00–17:00 by default) and
-  `calendar` (unset by default) in Settings → Home and notes, and `budget` (off by
+  `calendar` (unset by default) in Settings → Workspace → Home and notes, and `budget` (off by
   default) in Usage → Monthly budget; see [docs/CONFIG.md](CONFIG.md).
 - `calendarHub` (sources, hidden layers, rules, notification channels, sync
   interval, window and drafts folder; empty by default) — edited only on the
@@ -203,7 +203,7 @@ See [docs/CONFIG.md](CONFIG.md) for every field. The key choices:
   → Home and notes, and the hand-edited data-home file `services.json`; see
   [docs/CONFIG.md](CONFIG.md).
 - `digests` (folder `Digests` inside the vault, optional Slack read tool, task
-  look-back) in Settings → Home and notes; see [docs/CONFIG.md](CONFIG.md).
+  look-back) in Settings → Workspace → Home and notes; see [docs/CONFIG.md](CONFIG.md).
 - `retention.sessionsDays` (0 = keep chat sessions forever, the default) in
   Settings → Workspace → Advanced; see [docs/CONFIG.md](CONFIG.md#retention-and-data).
 
@@ -260,7 +260,7 @@ of the user running the server:
   sign-in under `~/.gemini`.
 
 To run Bedrock against your own account, open the **AWS Bedrock sign-in** card
-(setup step 2, or **Settings → Your AI**), pick a way to sign in, set your
+(setup step 2, or **Settings → Tools & connections → Your AI**), pick a way to sign in, set your
 region, press **Test connection** and tick a model. See
 [docs/CONFIG.md](CONFIG.md#bring-your-own-aws-account-bedrock) for the full
 walkthrough, the IAM actions required, and the environment-variable overrides
@@ -369,7 +369,7 @@ Open it once in your browser to sign in (the token is stored as a cookie). The
 token lives in `$VAULT_STUDIO_HOME/token` (mode 600). Opening `/login` without a
 token shows a sign-in page where you can paste it instead.
 
-To sign in a **phone**, open Settings → **Log in my phone** on a signed-in
+To sign in a **phone**, open Settings → **Look & devices → Phone** on a signed-in
 computer and scan the QR code (a one-time, two-minute code — never the token).
 Set `VAULT_STUDIO_PUBLIC_URL` to the address your phone uses (e.g. an HTTPS
 tunnel); see [docs/CONFIG.md](CONFIG.md#signing-in).

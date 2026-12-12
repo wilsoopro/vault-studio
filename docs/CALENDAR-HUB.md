@@ -27,7 +27,10 @@ page is also described in [CONFIG.md](CONFIG.md#calendar-hub).
 - **Sources:** one row per source with its type, layer, last sync, the
   `+added ~changed −removed` counts, any error or warning, and Remove. **Add a
   source** opens a chooser; each choice opens a setup card with the numbered
-  steps below and the form.
+  steps below and the form. The steps are copied from the cards, which use
+  short names: "Settings → MCP" is Settings → Tools & connections → Apps,
+  "Settings → Home" is Settings → Workspace → Home and notes, and
+  "Settings → Home → Calendar" is the **Work hours and calendar** box there.
 - **Rules**, **Notifications**, **Agenda** (grouped by day, with an importance
   badge, a kind tag, the reminder leads and a Draft link), **Reminders** (fired
   and next) and **Drafts** (the list and any send waiting for approval).
@@ -80,7 +83,7 @@ Notes:
 
 - The MCP setup card can also take its own server, list tool and start/end
   argument names, so a second calendar server can feed a different layer.
-  Leave them blank to use the calendar from Settings → Home → Calendar.
+  Leave them blank to use the calendar from Settings → Workspace → Home and notes → Work hours and calendar.
 - **Google through an MCP server.** The shipped `google-workspace` and
   `google` presets run the open-source Google Workspace MCP server
   ([taylorwilsdon/google_workspace_mcp](https://github.com/taylorwilsdon/google_workspace_mcp)).
@@ -219,7 +222,7 @@ Choose the channels on the **Notifications** card:
   even with two tabs.
 - **Slack** (off by default): a message to your own Slack DM, the same post
   the Daily brief uses for its digest. Set up the Daily brief's Slack server,
-  send tool and self-DM first (Settings → Home → Daily brief); the card tells
+  send tool and self-DM first (Settings → Workspace → Home and notes → Daily brief); the card tells
   you what is missing. It only ever posts to that DM.
 
 **Send a test notification** sends one through every channel that is on and
@@ -228,7 +231,7 @@ tells you what happened.
 ### Quiet hours
 
 Quiet hours are every time outside your work hours (`schedule.start` to
-`schedule.end`, Settings → Home), on every day of the week. Days off are
+`schedule.end`, Settings → Workspace → Home and notes), on every day of the week. Days off are
 ignored on purpose, because birthdays and personal events fall on them. A
 reminder that comes due in quiet hours waits and fires at the next start of
 your work hours, if the event has not ended by then. With the default 09:00 to

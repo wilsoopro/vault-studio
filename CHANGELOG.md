@@ -46,6 +46,25 @@ The first version meant for public use.
   word is now "studio"; the older words are still accepted.
 - Projects is one page and one list for Vault Brain projects and builds.
 - An empty chat shows one line of help and three starter requests.
+- Home in Simple view is short: a greeting, one line that says what to do
+  next, the setup bar until setup is done, and **Pick up where you left off**
+  with your five most recent chats and the active project. The counts, the
+  **Get started** checklist, today's note and today's inbox are on Home under
+  **Show all tools**.
+- Chat says "chat" everywhere it used to say "session", and the chat list is
+  headed **Chats**. In Simple view Chat is one plain pane; side-by-side panes
+  are under **Show all tools**.
+- Projects with no project shows one line and one **New project** button.
+- Connections is a plain list: one row per tool with a status (Ready, Needs
+  sign-in, Not tested yet, Not installed) and one button for the next step.
+- Voice commands is off until you turn it on in Settings → Assistant →
+  Advanced. Its button then sits in the top bar, where it cannot cover a page.
+- With no AI set up, the app says "No AI is set up yet." with one **Set up
+  your AI** button. Screens a new user meets say "AI" or "AI service" where
+  they used to say "provider".
+- The last setup screen follows what you did: "You are set up", "Setup saved"
+  with the steps left to do, or "Nothing is set up yet".
+- The menu is a little wider, so **Command Centre** is no longer cut short.
 
 ### Free to use
 
@@ -59,12 +78,19 @@ The first version meant for public use.
 - **Log out** appears once, in the menu.
 - Error text is plainer: a missing tool shows "Not installed" with one
   **Install** button.
+- Site Decoder is found only through the command saved in its settings or a
+  program on your PATH. Vault Studio no longer looks in guessed folders.
+- The start command rebuilds the app when the build on disk is from another
+  version or commit.
+- **Check for updates** refuses a redirect and an oversized reply.
 
 ### Testing and docs
 
 - Unit and browser tests run on GitHub for Linux. The Windows unit tests run
   there as a preview and are not yet proven. macOS has not been tested.
 - The docs were rewritten for a public reader, and working notes were removed.
+  Every Settings path in them names the group, then Advanced where it applies,
+  then the heading. The pictures were retaken from this version.
 
 ### Known limits
 

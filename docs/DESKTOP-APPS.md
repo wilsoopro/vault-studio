@@ -2,6 +2,9 @@
 
 This page is under **Show all tools**, and only when Vault Studio runs on Windows. On other systems it is hidden.
 
+The pictures on this page are from version 0.1. Taking them needs a Windows PC, so they were not retaken
+for 0.2.0: the menu and some labels in them are older than the app you have.
+
 **Work → Desktop apps** opens Claude desktop, the Antigravity IDE and Google Chrome from Studio: in their
 own window, inside the view (**Open inside**), or docked over it (**Dock over this area**). Either way
 you get the whole app (its sign-in, chats, projects, agents, editor and settings), because it is the app
@@ -104,7 +107,7 @@ product for that reason, and the helper falls back to it by itself when Windows 
 ## Limits
 
 - Studio's dialogs make the app step aside (see the tables). Smaller things that float over the pane,
-  such as the Voice commands orb in the corner or a native drop-down list, are still drawn behind it.
+  such as a native drop-down list, are still drawn behind it.
 - One window per app is held: the app's largest main window.
 - **Chrome** has many windows. The largest is used and the others stay where they are. A window whose
   title names Vault Studio (Studio's own window, which can itself be Chrome, or a Studio tab) is never

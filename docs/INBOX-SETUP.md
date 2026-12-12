@@ -25,8 +25,8 @@ changes. Sending is off unless you turn it on (see "Sending a draft" below). Fol
 
 ## Mail, calendar and Slack
 
-Set up does not connect mail, calendar or Slack. Add their MCP servers in **Settings → MCP**: from a
-preset, with **Import from Kiro / Claude Code**, or as your own server. Then, in **Settings → Home**,
+Set up does not connect mail, calendar or Slack. Add their MCP servers in **Settings → Tools & connections → Apps**: from a
+preset, with **Import from Kiro / Claude Code**, or as your own server. Then, in **Settings → Workspace → Home and notes**,
 pick the mail tool, the calendar tool, the Slack search tool and your own Slack DM id for the morning
 summary. See `brief.mail`, `calendar`, `digests.slack` and `brief.digest` in [CONFIG.md](CONFIG.md).
 
@@ -46,7 +46,7 @@ adding another.
   fails, nothing happens.
 - Set up works only from Studio on the computer that runs it. A paired phone, another device or a
   published address can see where each step stands but cannot change anything (`403`).
-- Settings are saved with the same checks as **Settings → Home**, including a vault inside your
+- Settings are saved with the same checks as **Settings → Workspace → Home and notes**, including a vault inside your
   workspace folders. Errors are redacted and shortened.
 
 ## Verification
@@ -60,8 +60,8 @@ adding another.
 A draft is a note on your machine. It leaves your machine only if you do all three of these:
 
 1. In Inbox → Messages → "Set up sources and rules" → **Sending**, name the one send tool of your own
-   mail server (the server you added in Settings → MCP) and the arguments it takes: recipient, subject
-   and message. Tools differ, so check the tool's description in Settings → MCP. The name must be a plain
+   mail server (the server you added in Settings → Tools & connections → Apps) and the arguments it takes: recipient, subject
+   and message. Tools differ, so check the tool's description in Settings → Tools & connections → Apps. The name must be a plain
    send tool; a tool that deletes, forwards, files or changes rules is refused.
 2. On a draft, type the recipient (up to 5 plain addresses) and press **Ask to send**. This sends
    nothing. It puts an approval card on the page that shows the tool and every value it will receive.
