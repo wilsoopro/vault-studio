@@ -4,7 +4,7 @@
  * every machine.
  */
 import { describe, expect, it } from "vitest";
-import { shellArgv, shellSpawnOptions } from "./platform-shell.js";
+import { cmdExePath, shellArgv, shellSpawnOptions } from "./platform-shell.js";
 
 describe("shellArgv", () => {
   it("win32: cmd.exe by absolute path, AutoRun off, the line inside one outer pair of quotes", () => {
@@ -21,6 +21,8 @@ describe("shellArgv", () => {
     ["SystemRoot is a network share", { SystemRoot: "\\\\host\\share" }, "C:\\Windows\\System32\\cmd.exe"],
     ["SystemRoot climbs out with ..", { SystemRoot: "C:\\Windows\\..\\Temp" }, "C:\\Windows\\System32\\cmd.exe"],
     ["SystemRoot holds a quote", { SystemRoot: 'C:\\Win"dows' }, "C:\\Windows\\System32\\cmd.exe"],
+    ["SystemRoot holds a space", { SystemRoot: "C:\\My Windows" }, "C:\\Windows\\System32\\cmd.exe"],
+    ["SystemRoot holds a tab", { SystemRoot: "C:\\My\tWindows" }, "C:\\Windows\\System32\\cmd.exe"],
   ])("win32 cmd.exe path when %s", (_name, env, expected) => {
     expect(shellArgv("dir", "win32", env)[0]).toBe(expected);
   });
@@ -35,6 +37,14 @@ describe("shellArgv", () => {
 
   it("defaults to the platform it runs on", () => {
     expect(shellArgv("x")).toEqual(shellArgv("x", process.platform));
+  });
+});
+
+describe("cmdExePath", () => {
+  it("is the same absolute cmd.exe that shellArgv starts, and ignores ComSpec", () => {
+    const env = { SystemRoot: "D:\\WINNT", ComSpec: "C:\\evil\\cmd.exe" };
+    expect(cmdExePath(env)).toBe("D:\\WINNT\\System32\\cmd.exe");
+    expect(cmdExePath(env)).toBe(shellArgv("dir", "win32", env)[0]);
   });
 });
 

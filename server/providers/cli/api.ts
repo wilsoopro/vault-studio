@@ -50,6 +50,7 @@ import type { ResolvedMcpServer } from "./mcp.js";
 import { resolvePassthrough } from "./passthrough.js";
 import { listKiroAgentNames } from "./kiro-agent.js";
 import { CLI_LOGIN_ARGS } from "./login-args.js";
+import { cmdExePath } from "../../platform-shell.js";
 
 export interface CreateCliDeps {
   /** The live in-memory config (cliTools is read on every call and updated in place). */
@@ -159,7 +160,8 @@ export function openSignInWindow(binary: string, args: readonly string[], env: R
   // Two accounts for one CLI: the CLI's config-folder variable travels in the
   // ENVIRONMENT of the new window (inherited through `start`), never on the
   // command line, so the folder path is not interpreted by cmd.exe.
-  const child = spawn(process.env["ComSpec"] ?? "cmd.exe", argv, {
+  // cmd.exe by absolute path: %ComSpec% must not choose the program (see platform-shell.ts).
+  const child = spawn(cmdExePath(), argv, {
     cwd: os.homedir(),
     env: { ...process.env, ...env },
     detached: true,

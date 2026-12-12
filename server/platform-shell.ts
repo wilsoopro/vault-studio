@@ -22,13 +22,20 @@ const DEFAULT_WINDOWS_FOLDER = "C:\\Windows";
 function windowsFolder(env: NodeJS.ProcessEnv): string {
   // Windows environment names are case-insensitive, but a copied env object is not.
   const value = (env["SystemRoot"] ?? env["SYSTEMROOT"] ?? env["systemroot"] ?? "").trim().replace(/[\\/]+$/, "");
-  return /^[A-Za-z]:\\[^"<>|*?%\r\n]*$/.test(value) && !value.split("\\").includes("..") ? value : DEFAULT_WINDOWS_FOLDER;
+  // No white space either: the arguments are passed verbatim, so the program
+  // path reaches the command line unquoted and a space would split it.
+  return /^[A-Za-z]:\\[^"<>|*?%\s]*$/.test(value) && !value.split("\\").includes("..") ? value : DEFAULT_WINDOWS_FOLDER;
+}
+
+/** cmd.exe by absolute path. For callers that build their own cmd.exe arguments. */
+export function cmdExePath(env: NodeJS.ProcessEnv = process.env): string {
+  return `${windowsFolder(env)}\\System32\\cmd.exe`;
 }
 
 /** The argv that runs `commandLine` through the platform's own shell. Spawn it with shellSpawnOptions(). */
 export function shellArgv(commandLine: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): [string, ...string[]] {
   if (platform !== "win32") return ["/bin/sh", "-c", commandLine];
-  return [`${windowsFolder(env)}\\System32\\cmd.exe`, "/d", "/s", "/c", `"${commandLine}"`];
+  return [cmdExePath(env), "/d", "/s", "/c", `"${commandLine}"`];
 }
 
 /**
