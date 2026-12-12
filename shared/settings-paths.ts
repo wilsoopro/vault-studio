@@ -6,8 +6,9 @@
  *
  * The tab and section names repeat the titles in
  * web/src/lib/settings-layout.ts (SETTINGS_TABS) and the headings the
- * sections draw. web/src/lib/settings-paths.test.ts fails when they drift,
- * and when a source file spells a Settings path by hand.
+ * sections draw. web/src/lib/settings-paths.test.ts fails when the titles
+ * drift; server/settings-paths.test.ts fails when a heading drifts or a
+ * source file spells a stale Settings path by hand.
  */
 
 const SEP = " > ";
@@ -44,3 +45,14 @@ export const SETTINGS_PATHS = {
 
 /** The four tab titles, for the test that compares them with SETTINGS_TABS. */
 export const SETTINGS_PATH_TABS: readonly string[] = [TOOLS, WORKSPACE, ASSISTANT, LOOK];
+
+/** Each tab's section titles, for the tests: one compares them with SETTINGS_TABS, one scans the source with them. */
+export const SETTINGS_PATH_SECTIONS: Readonly<Record<string, readonly string[]>> = {
+  [TOOLS]: ["Your AI", "Apps"],
+  [WORKSPACE]: ["Folders", NOTES],
+  [ASSISTANT]: ["Safety level", "Agents"],
+  [LOOK]: ["Appearance", "Phone"],
+};
+
+/** The fold every tab has under its sections. */
+export const SETTINGS_PATH_ADVANCED = ADVANCED;

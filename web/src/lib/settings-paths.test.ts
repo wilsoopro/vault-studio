@@ -5,12 +5,16 @@
  * source for hand-written paths.
  */
 import { describe, expect, it } from "vitest";
-import { SETTINGS_PATHS, SETTINGS_PATH_TABS } from "@shared/settings-paths";
+import { SETTINGS_PATHS, SETTINGS_PATH_SECTIONS, SETTINGS_PATH_TABS } from "@shared/settings-paths";
 import { SETTINGS_TABS, focusPlace } from "./settings-layout";
 
 describe("Settings paths", () => {
   it("use the four tab titles of the Settings layout", () => {
     expect(SETTINGS_PATH_TABS).toEqual(SETTINGS_TABS.map((t) => t.title));
+  });
+
+  it("list each tab's section titles as the Settings layout has them", () => {
+    expect(SETTINGS_PATH_SECTIONS).toEqual(Object.fromEntries(SETTINGS_TABS.map((t) => [t.title, t.sections.map((s) => s.title)])));
   });
 
   it.each([

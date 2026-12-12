@@ -19,6 +19,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunSummary, SlackerStage, SlackerStatus } from "@shared/types";
 import { SLACKER_STAGES } from "@shared/types";
 import { deriveRecipeName, RECIPE_NAME_RE } from "@shared/slacker-names";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 import { api } from "../api/client";
 import { SectionIntro } from "../components/SectionIntro";
 import { useStore } from "../store";
@@ -162,7 +163,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
             <li key={f.name}>
               <span className="mono">{f.name}</span>{" "}
               {f.added ? (
-                <span className="vs-chip" data-testid="slacker-added">Added to Settings &gt; MCP as {f.added} (off until you turn it on)</span>
+                <span className="vs-chip" data-testid="slacker-added">Added to {SP.apps} as {f.added} (off until you turn it on)</span>
               ) : (
                 <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-add-mcp" onClick={() => void add(f.name)}>Add to MCP</button>
               )}
