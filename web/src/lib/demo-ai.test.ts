@@ -3,7 +3,8 @@
  * its ids stay "mock" and "mock-small".
  */
 import { describe, expect, it } from "vitest";
-import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_MODEL_NAME, demoAiName, demoModelName, isDemoAi, providerTypeWord } from "./demo-ai";
+import { DEMO_AI_HELP as SHARED_HELP } from "@shared/demo-ai";
+import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_AI_NOTE, DEMO_MODEL_NAME, demoAiName, demoModelFieldLabel, demoModelName, isDemoAi, providerTypeWord } from "./demo-ai";
 import { modelText, providerDisplayName } from "./model-picker";
 import { chatAiLabel, WIZARD_HELP } from "./setup-wizard";
 
@@ -37,6 +38,21 @@ describe("demo AI names", () => {
     expect(DEMO_AI_HELP.split(/\s+/).length).toBeLessThanOrEqual(12);
     expect(DEMO_AI_NAME).toBe("Demo AI");
     expect(DEMO_MODEL_NAME).toBe("Demo model");
+  });
+
+  it("the Settings model field keeps the word Model for the demo AI", () => {
+    expect(demoModelFieldLabel("mock-small")).toBe("Model: demo.");
+    expect(demoModelFieldLabel("mock-large")).toBe("Model: demo (large).");
+    expect(demoModelFieldLabel(undefined)).toBe("Model: demo.");
+  });
+
+  it("the pages read the help line from shared/, where the server reads it too", () => {
+    expect(DEMO_AI_HELP).toBe(SHARED_HELP);
+  });
+
+  it("the Connections note points to Settings > Your AI and does not say to remove it from Providers", () => {
+    expect(DEMO_AI_NOTE).toBe("Demo AI is set up. It echoes your message and gives no real answers. To get answers, pick a real AI in Settings > Your AI.");
+    expect(DEMO_AI_NOTE).not.toMatch(/Providers|Remove/);
   });
 });
 
