@@ -381,17 +381,6 @@ export interface AwsStatus {
   regions?: Record<string, string>;
 }
 
-/** GET /api/licence (server/licence.ts). */
-export interface LicenceView {
-  trialDays: number;
-  licence:
-    | { state: "licensed"; holder: string; plan?: string; expires?: string }
-    | { state: "trial"; daysLeft: number }
-    | { state: "trial-ended" }
-    | { state: "expired"; holder: string; expires: string }
-    | { state: "invalid"; reason: string };
-}
-
 /** GET /api/update: never downloads; only says whether a newer version exists. */
 export interface UpdateView {
   current: string;
@@ -541,8 +530,6 @@ export const api = {
     req<ChatProbeResult>("/api/providers/test-chat", { method: "POST", body: JSON.stringify({ name, model }) }),
   /** AWS CLI on PATH + profile NAMES from the AWS config file (no values). */
   getAwsStatus: () => req<AwsStatus>("/api/tools/aws"),
-  getLicence: () => req<LicenceView>("/api/licence"),
-  saveLicence: (key: string) => req<LicenceView>("/api/licence", { method: "POST", body: JSON.stringify({ key }) }),
   checkUpdate: () => req<UpdateView>("/api/update"),
   /** Opens the AWS sign-in (aws sso login or aws configure) in a window on this computer. Sends no credentials. */
   awsLogin: (profile?: string, browser = false) =>

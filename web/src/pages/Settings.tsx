@@ -38,7 +38,7 @@ import { ShellIsolationNote } from "../components/cards";
 import { McpSection } from "./McpSettings";
 import { ThemePicker } from "../components/ThemePicker";
 import { PhonePairSection } from "../components/PhonePairSection";
-import { LicenceSection } from "../components/LicenceSection";
+import { UpdateSection } from "../components/UpdateSection";
 import { HomeSettingsSection } from "../components/HomeSettingsSection";
 import { FoldersSection } from "../components/FoldersSection";
 import { SkillsSection } from "../components/SkillsSection";
@@ -1382,7 +1382,7 @@ function SettingsBody({ page }: { page: boolean }) {
         active={tab === "look"}
         advancedOpen={advancedOpen.look}
         onAdvancedToggle={toggleAdvanced("look")}
-        advanced={<LicenceSection />}
+        advanced={<UpdateSection />}
         basics={
           <>
         <SettingsSectionPanel id="appearance" current={sections.look}>

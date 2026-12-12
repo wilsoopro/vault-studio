@@ -111,7 +111,7 @@ import { budgetBody, createBudget, type Budget, type MeteredCall } from "./usage
 import { UsageCheckpoint, UsageLedger, meterProvider } from "./usage/ledger.js";
 import { zoneOf } from "./zone.js";
 import { serverInfo } from "./server-info.js";
-import { registerLicenceRoutes } from "./licence.js";
+import { registerUpdateRoutes } from "./update-check.js";
 import { loginBanner } from "./login-banner.js";
 import { startSessionRetention } from "./session/retention.js";
 import { createHealth, healthConfigProblem } from "./health.js";
@@ -1819,7 +1819,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
 
   // Overhaul W3-H: the server's cron zone and the data-home path (user home
   // shown as ~) for the Automations form and Settings > Data & privacy.
-  // Licence key + trial state, and the update check (server/licence.ts).
+  // The update check (server/update-check.ts).
   {
     const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     let appVersion = "0.0.0";
@@ -1828,7 +1828,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     } catch {
       /* keep 0.0.0 */
     }
-    registerLicenceRoutes(api, { dataHome: paths.home, projectRoot, appVersion });
+    registerUpdateRoutes(api, { projectRoot, appVersion });
   }
   api.get("/server-info", (_req, res) => {
     res.json(serverInfo(paths.home));
