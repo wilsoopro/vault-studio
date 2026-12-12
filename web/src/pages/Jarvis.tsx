@@ -448,8 +448,8 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
     const started = Date.now();
     const name = displayName ? `, ${displayName}` : "";
     const welcome = () => {
-      addMsg(`J.A.R.V.I.S online. All systems nominal. What do you need${name}?`, "javas");
-      say(`Jarvis online. All systems nominal. What do you need${name}?`);
+      addMsg(`Voice commands online. All systems nominal. What do you need${name}?`, "javas");
+      say(`Voice commands online. All systems nominal. What do you need${name}?`);
       void releaseHeld();
     };
     void (async () => {
@@ -462,7 +462,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
       }
       bootedThisPage = true;
       const lines: { text: string; cls: string }[] = [
-        { text: "> initializing J.A.R.V.I.S core ...", cls: "ok" },
+        { text: "> initializing voice command core ...", cls: "ok" },
         { text: "> reactor visuals ................ ONLINE", cls: "ok" },
         s ? { text: "> command router ................. ONLINE", cls: "ok" } : { text: "> command router ................. NOT RESPONDING", cls: "warn" },
         s?.desktopAgent === "online"
@@ -590,7 +590,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
   };
 
   const online = status?.desktopAgent === "online";
-  const voiceNote = !prefs.voice ? "Voice is off (Settings > JARVIS)." : SR === null ? VOICE_MISSING : null;
+  const voiceNote = !prefs.voice ? "Voice is off (Settings > Voice commands)." : SR === null ? VOICE_MISSING : null;
 
   return (
     <div className="jarvis-hud" data-testid="jarvis-hud" data-overlay={overlay ? "true" : "false"} data-backdrop={backdrop ? "true" : "false"}>
@@ -605,7 +605,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
       {booting && (
         <div className={`jh-boot${bootFading ? " fading" : ""}`} data-testid="jarvis-boot" aria-hidden="true">
           <div className="jh-boot-inner">
-            <div className="jh-boot-title">J.A.R.V.I.S</div>
+            <div className="jh-boot-title">VOICE COMMANDS</div>
             <div className="jh-boot-sub">Just A Rather Very Intelligent System</div>
             <div className="jh-boot-ring">
               <div className="jh-boot-ring-spin" />
@@ -620,13 +620,13 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
       )}
 
       <header className="jh-topbar">
-        <span className="jh-brand">J.A.R.V.I.S</span>
+        <span className="jh-brand">VOICE COMMANDS</span>
         <span className="jh-clock">{clock}</span>
         <span className="jh-telemetry">
-          <span className={`jh-tele${online ? "" : " bad"}`} data-testid="jarvis-tele-desktop" title="The JARVIS desktop agent on your Windows laptop (launch and PowerShell intents)">
+          <span className={`jh-tele${online ? "" : " bad"}`} data-testid="jarvis-tele-desktop" title="The desktop agent on your Windows laptop (launch and PowerShell intents)">
             DESKTOP: <b>{status ? (online ? "ONLINE" : "OFFLINE") : "..."}</b>
           </span>
-          <span className="jh-tele" title={status?.source === "example" ? "The example command set (import yours in Settings > JARVIS)" : "Your actions.json"}>
+          <span className="jh-tele" title={status?.source === "example" ? "The example command set (import yours in Settings > Voice commands)" : "Your actions.json"}>
             {status?.source === "example" ? "TEMPLATE COMMANDS" : "COMMANDS"}: <b>{status ? status.actions : "..."}</b>
           </span>
           <span className={`jh-tele${voiceIn ? "" : " bad"}`} title="Browser speech recognition">
@@ -650,7 +650,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
             LINK: <b>{linkUp === null ? "..." : linkUp ? "ONLINE" : "OFFLINE"}</b>
           </span>
           {overlay && (
-            <button type="button" className="jh-close" data-testid="jarvis-close" aria-label="Close JARVIS" onClick={onClose}>
+            <button type="button" className="jh-close" data-testid="jarvis-close" aria-label="Close Voice commands" onClick={onClose}>
               CLOSE
             </button>
           )}
@@ -667,7 +667,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
       <div className="jh-main">
         <div className="jh-center">
           <section className="jh-stage">
-            <canvas ref={canvasRef} className="jh-orb" width={640} height={640} aria-label="J.A.R.V.I.S core" role="img" />
+            <canvas ref={canvasRef} className="jh-orb" width={640} height={640} aria-label="Voice command core" role="img" />
             <div className={`jh-status-line${orbState !== "idle" ? " active" : ""}`} data-testid="jarvis-status-line">{STATUS_TEXT[orbState]}</div>
           </section>
           <section className="jh-feed" ref={feedRef} aria-live="polite" data-testid="jarvis-feed">
@@ -732,7 +732,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
           </section>
         </div>
 
-        <aside className="jh-side" aria-label="JARVIS commands and recent log">
+        <aside className="jh-side" aria-label="Voice commands and recent log">
           <h3>COMMANDS</h3>
           <ul data-testid="jarvis-intents">
             {intents.map((i) => (
@@ -766,7 +766,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
             ))}
           </ul>
           <p className="jh-note">
-            Launch and PowerShell commands (marked WINDOWS) run only on your Windows laptop, through the JARVIS desktop agent. Voice uses this browser's speech service.
+            Launch and PowerShell commands (marked WINDOWS) run only on your Windows laptop, through the desktop agent. Voice uses this browser's speech service.
           </p>
         </aside>
       </div>
@@ -791,14 +791,14 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
           type="text"
           autoComplete="off"
           spellCheck={false}
-          aria-label="JARVIS command"
+          aria-label="Voice command"
           placeholder="Type a command — try 'help' or 'what time is it'"
           onKeyDown={onKey}
         />
         <label className="jh-toggle" title="Speak replies">
           <input type="checkbox" data-testid="jarvis-voice-out" checked={voiceOut && prefs.voice} disabled={!prefs.voice || !hasSynthesis()} onChange={(e) => setVoiceOut(e.target.checked)} /> voice
         </label>
-        <label className="jh-toggle" title="Always listening — say 'jarvis' then a command">
+        <label className="jh-toggle" title="Always listening — say 'studio' then a command">
           <input type="checkbox" data-testid="jarvis-wake" checked={wake} disabled={!voiceIn} onChange={(e) => setWake(e.target.checked)} /> wake
         </label>
         {voiceNote && (
@@ -812,7 +812,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
 /** The `jarvis` view: the section intro, then the HUD filling the page. */
 export function JarvisPage() {
   return (
-    <section aria-label="JARVIS" data-testid="jarvis-view" className="vs-page" style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
+    <section aria-label="Voice commands" data-testid="jarvis-view" className="vs-page" style={{ display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
       <SectionIntro view="jarvis" />
       <div style={{ flex: 1, minHeight: 420, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden" }}>
         <JarvisHud />

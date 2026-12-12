@@ -53,7 +53,7 @@ What happens while the app is inside:
 |---|---|
 | Move, resize, maximise or minimise the Studio window | goes with it, because it is part of that window |
 | Switch to another Studio view or browser tab | is moved out of view, and comes back when you return |
-| Open a Studio dialog over the pane (the command palette, JARVIS, Settings, Automations, a confirm step) | is moved out of view until the dialog closes, so the dialog is not hidden behind it |
+| Open a Studio dialog over the pane (the command palette, Voice commands, Settings, Automations, a confirm step) | is moved out of view until the dialog closes, so the dialog is not hidden behind it |
 | Reload the Studio page | is taken out for the reload and put back when the page is running again |
 | Drag the app by its title bar | goes back onto the pane when you let go |
 | Make the Studio window smaller than the app allows | keeps its smallest size and is cut to the pane; the status line says which edge is cut off |
@@ -102,7 +102,7 @@ product for that reason, and the helper falls back to it by itself when Windows 
 ## Limits
 
 - Studio's dialogs make the app step aside (see the tables). Smaller things that float over the pane,
-  such as the JARVIS orb in the corner or a native drop-down list, are still drawn behind it.
+  such as the Voice commands orb in the corner or a native drop-down list, are still drawn behind it.
 - One window per app is held: the app's largest main window.
 - **Chrome** has many windows. The largest is used and the others stay where they are. A window whose
   title names Vault Studio (Studio's own window, which can itself be Chrome, or a Studio tab) is never

@@ -37,7 +37,7 @@ The 28 skill-import failures and 27 file-browser failures are all S signatures; 
 
 - **Navigation regression:** `web/src/lib/wave7.test.ts:17` still expected the old grouped navigation membership. This is directly associated with the UI navigation changes. That expectation was subsequently corrected and its file passed; this historical snapshot still contains its failure.
 - **Truthful setup and plugin changes passed their targeted assertions in the full JSON:** schema/sample defaults, fresh unconfigured state, mock never ready even with a saved test, no automatically registered example panel, and isolated plugin CSP. The setup completion test instead failed on its 0600 assertion (`server/setup.test.ts:94`). Plugin API tests passed 12/12 and provider registry tests passed 6/6. This narrows suspicion but does not prove no wider regression.
-- **Security-related Windows root validation mismatch:** the Slacker settings test returned 200 instead of 400 for the root-directory setting (`server/slacker.test.ts:103`). Earlier shell-name checks passed; the test title alone is misleading. `server/slacker.ts:657-659` compares a resolved path with the root of the unresolved input, which differs for a drive-relative root spelling on Windows. This was a real validation defect, not merely a missing utility. It was subsequently fixed with fail-before/pass-after regressions; see final verification below.
+- **Security-related Windows root validation mismatch:** the Site Decoder settings test returned 200 instead of 400 for the root-directory setting (`server/slacker.test.ts:103`). Earlier shell-name checks passed; the test title alone is misleading. `server/slacker.ts:657-659` compares a resolved path with the root of the unresolved input, which differs for a drive-relative root spelling on Windows. This was a real validation defect, not merely a missing utility. It was subsequently fixed with fail-before/pass-after regressions; see final verification below.
 - **Brain search/rebuild:** two failures returned no search hit / zero projects (`server/brain.test.ts:149-156,182-186`). They use relative fixture roots; `server/brain.ts:252` resolves them against the process working directory. Absolute-fixture scanner tests passed. Check launch-directory behavior before blaming provider defaults.
 - **Service probe environmental coupling:** `server/services.test.ts:122-138` assumes every configured port is offline, including fixed port 8080; one was online. Host/URL rejection assertions preceding that assertion passed. Port occupancy is plausible but was not independently measured.
 - **Userscript accepted-build timeout:** `server/userscripts.test.ts` timed out after 10 seconds while testing automatic registration of an accepted build. No established root cause; do not increase the timeout without diagnosing the build/fixture path.
@@ -46,7 +46,7 @@ The 28 skill-import failures and 27 file-browser failures are all S signatures; 
 - **MCP imports:** four non-symlink failures in `server/mcp/import.test.ts` include display-path separators and object expectations containing source paths. Inspect actual fields before treating a whole-object failure as a merge-order regression.
 - **Plugin rollback security coverage:** `server/builds/hardening.test.ts:204-218` removes a fixture directory then attempts a symlink; the final restored-directory check sees ENOENT. A symlink limitation is plausible, but this failed rollback assertion is still unresolved. It is not the removed production example-panel registration.
 
-At triage, the inspected brain, service-test, Slacker, userscript-test, CLI-run-test, config-API-test, fake-CLI-fixture, build-hardening-test and MCP-import-test files matched the supplied archive. Slacker source/tests were subsequently changed for the root validation fix. That is source provenance only, not a passing baseline or proof of non-regression.
+At triage, the inspected brain, service-test, Site Decoder, userscript-test, CLI-run-test, config-API-test, fake-CLI-fixture, build-hardening-test and MCP-import-test files matched the supplied archive. Site Decoder source/tests were subsequently changed for the root validation fix. That is source provenance only, not a passing baseline or proof of non-regression.
 
 ## Failed file summary
 
@@ -136,11 +136,11 @@ were made from the actual project directory using installed Node:
   On Windows the chromium project uses installed Edge. Covers actual empty server,
   production web bundle, no mock providers/example panels, no implicit CLI probes,
   login guides, invalid AWS-profile rejection, desktop/mobile and light theme.
-- Slacker filtered settings regression: **4 passed**, 12 not selected. New tests
+- Site Decoder filtered settings regression: **4 passed**, 12 not selected. New tests
   reject slash/normalised filesystem roots and relative paths, accept safe absolute
   and tilde paths, and preserve the existing secret-save assertion. The negative
   control failed on root acceptance before the source fix. This specific validation
-  defect is fixed; the other Slacker execution failures remain unresolved.
+  defect is fixed; the other Site Decoder execution failures remain unresolved.
 - New no-demo setup regression: **2 failed / 9 passed before fix**, then all 11
   setup component tests passed as part of the final focused run. First-run setup
   no longer picks or offers mock. Development fixtures remain separate.

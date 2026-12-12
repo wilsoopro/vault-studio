@@ -39,7 +39,7 @@ describe("views", () => {
     expect(APP_VIEWS.find((v) => v.id === "files")!.label).toBe("Files");
     expect(APP_VIEWS.find((v) => v.id === "artifacts")!.label).toBe("Artifacts");
     // Edition 3: JARVIS (B) then Slacker (A), appended so the Alt shortcuts do not move.
-    expect(APP_VIEWS.find((v) => v.id === "jarvis")!.label).toBe("JARVIS");
+    expect(APP_VIEWS.find((v) => v.id === "jarvis")!.label).toBe("Voice commands");
     expect(APP_VIEWS.find((v) => v.id === "slacker")!.label).toBe("Site Decoder");
     // Specs (Spec Builder, native): appended, listed in Work after the Command Centre.
     expect(APP_VIEWS.find((v) => v.id === "specs")!.label).toBe("Specs");

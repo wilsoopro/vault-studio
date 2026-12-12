@@ -168,24 +168,24 @@ provider login or inference was verified in this audit.
   with no shell, streams the output (capped and cleaned of secrets) and can
   save a run into your notes vault. Shell strings are off unless you turn them
   on, and even then each one runs only after you approve that exact text.
-- **JARVIS:** the J.A.R.V.I.S command HUD from the desktop agent, in Studio:
+- **Voice commands:** a command HUD in Studio:
   type or say a command (open a view, the time, build status, open a link).
-  Open it from the floating orb, **Ctrl+Alt+J** or the JARVIS view. Commands
+  Open it from the floating orb, **Ctrl+Alt+J** or the Voice commands view. Commands
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
-  import yours in Settings → JARVIS) or the generic example set. Voice uses the
+  import yours in Settings → Voice commands) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
-  When your words match no phrase and a model is configured, JARVIS asks it
+  When your words match no phrase and a model is configured, Voice commands asks it
   which of your commands you meant, shows how it read you, and waits for
   Confirm before anything that opens a link or runs on the laptop.
   Honest limits: launching desktop apps and PowerShell commands are Windows
-  only. They run only when the JARVIS desktop agent is online on
-  `127.0.0.1:8765` of the Studio host; otherwise JARVIS says so and runs
+  only. They run only when the desktop agent is online on
+  `127.0.0.1:8765` of the Studio host; otherwise Voice commands says so and runs
   nothing. Studio never spawns them itself.
 - **Settings → Home:** your name and timezone (with a greeting preview), work
   hours, the whole Morning brief block and the CLI panel limits, checked with
   the same validators the server uses before they are saved.
 - **Navigation:** a left rail grouped like the old Vault sidebar — Overview
-  (Home, Connections, Brief, Calendar, Brain), Workspace (Chat, Command Centre, JARVIS, Pipeline, CI
+  (Home, Connections, Brief, Calendar, Brain), Workspace (Chat, Command Centre, Voice commands, Pipeline, CI
   Engine, Projects, Userscripts, Panels) and System (Sessions, Insights, Memory,
   Health, Services, CLI, then Automations, Lessons, Usage and Settings). It
   collapses to icons on a narrow desktop and is a drawer behind **Menu** on a

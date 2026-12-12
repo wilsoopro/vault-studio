@@ -63,7 +63,7 @@ can share.
 | 17 | Check and control your recorded data | 5 | Work → CI Engine |
 | 18 | Install a userscript and export a pack | 10 | Work → Userscripts |
 | 19 | Create an automation from a template | 10 | Work → Automations |
-| 20 | Talk to JARVIS | 5 | JARVIS |
+| 20 | Use Voice commands | 5 | Voice commands |
 | 21 | Review your first candidates | 10 | Work → CI Engine |
 | **Week 4** | **Build and share** | | |
 | 22 | Create a build project | 10 | Work → Command Centre |
@@ -178,7 +178,7 @@ simple view hides some advanced tools. You will turn them on on Day 14.
    <!-- web/src/pages/CommandCentre.tsx:63-113 -->
 4. Read what it covers. It pauses scheduled jobs, webhooks and new builds. It
    does not stop a chat you start yourself.
-   <!-- docs/CONFIG.md "JARVIS understanding", line 1631 -->
+   <!-- docs/CONFIG.md "Voice commands understanding", line 1631 -->
 
 **You are done when** you can find the kill switch without help.
 
@@ -343,7 +343,7 @@ Inbox → Set up and press **Check again**.
 2. Read the four tiles at the top: **Needs action**, **Attention**,
    **Healthy** and **Domains**. <!-- README.md:99-104 -->
 3. Read the cards below. Each card is one area: Today, Build loop, Data
-   Connectors, Automations, Sync, Services, JARVIS and Workflow recorder.
+   Connectors, Automations, Sync, Services, Voice commands and Workflow recorder.
    <!-- server/command-centre.ts:70 -->
 4. Find the card that reports the kill switch. It should still say paused.
    <!-- docs/CONFIG.md "Command Centre, Command Deck and Pipeline", lines 956-961 -->
@@ -592,21 +592,21 @@ scripts of 512 KB each. <!-- docs/CONFIG.md "Sharing userscripts (packs)", lines
 (see Day 10, step 1). Automations can never use a tool that sends. That is
 by design, not a fault. <!-- README.md:739-807 -->
 
-## Day 20: Talk to JARVIS (5 minutes)
+## Day 20: Use Voice commands (5 minutes)
 
-**Where:** JARVIS
+**Where:** Voice commands
 
 **Goal:** run three commands by typing or by voice.
 
-1. Press **Ctrl+Alt+J**, or open **Work**, then **JARVIS**.
+1. Press **Ctrl+Alt+J**, or open **Work**, then **Voice commands**.
    <!-- README.md:172-184 -->
 2. Type `help` and press Enter.
 3. Type `what time is it`.
 4. Type `open recorder`. The CI Engine opens.
 5. Type `what should I automate`. It reads the recorder's top candidates, if
-   there are any yet. <!-- docs/CONFIG.md "JARVIS understanding", lines 1614-1637 -->
+   there are any yet. <!-- docs/CONFIG.md "Voice commands understanding", lines 1614-1637 -->
 
-**You are done when** JARVIS has opened a view for you.
+**You are done when** Voice commands has opened a view for you.
 
 **If it goes wrong:** voice uses your browser's speech service and works in
 Chrome, Edge and Safari. Typing works everywhere. Commands that open desktop

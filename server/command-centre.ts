@@ -226,13 +226,13 @@ function jarvisCard(summary: JarvisCardSummary | undefined, failure?: string): C
     : [];
   return {
     id: "jarvis",
-    label: "J.A.R.V.I.S",
+    label: "Voice commands",
     tone: failure ? "error" : tone,
-    status: failure ? "The JARVIS summary failed" : text(summary?.status ?? summary?.summary, 200) || "No status",
+    status: failure ? "The Voice commands summary failed" : text(summary?.status ?? summary?.summary, 200) || "No status",
     detail: failure ? failure.slice(0, 300) : text(summary?.detail, 400),
-    source: "JARVIS",
+    source: "Voice commands",
     metrics: failure ? [] : metrics,
-    actions: [{ kind: "view", target: "jarvis", label: "Open JARVIS" }],
+    actions: [{ kind: "view", target: "jarvis", label: "Open Voice commands" }],
   };
 }
 

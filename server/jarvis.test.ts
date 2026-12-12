@@ -219,7 +219,7 @@ describe("dispatch per type", () => {
     const { say, sent } = makeJarvis({ online: false });
     const r = await say("open slack");
     expect(r.matched).toEqual({ name: "open-slack", type: "launch", phrase: "open slack" });
-    expect(r.result).toMatchObject({ ok: false, unsupported: "windows-desktop", hint: "Runs when the JARVIS desktop agent is online", via: "desktop" });
+    expect(r.result).toMatchObject({ ok: false, unsupported: "windows-desktop", hint: "Runs when the desktop agent is online", via: "desktop" });
     expect(r.result.message).toContain("offline");
     // A desktop builtin is not gated here (the desktop agent gates it), and is not run either.
     expect((await say("start my shift")).result).toMatchObject({ unsupported: "windows-desktop" });

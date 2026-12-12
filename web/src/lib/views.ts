@@ -68,7 +68,7 @@ export const APP_VIEWS: readonly { id: AppView; label: string; short: string }[]
   { id: "cli", label: "CLI", short: "CLI" },
   { id: "files", label: "Files", short: "Files" },
   { id: "artifacts", label: "Artifacts", short: "Artifacts" },
-  { id: "jarvis", label: "JARVIS", short: "JARVIS" },
+  { id: "jarvis", label: "Voice commands", short: "Voice" },
   { id: "slacker", label: "Site Decoder", short: "Decoder" },
   { id: "specs", label: "Specs", short: "Specs" },
   { id: "connections", label: "Connections", short: "Connect" },

@@ -35,14 +35,14 @@ test("unconfigured, the Site Decoder tab says so and points at Settings", async 
   await expect(page.getByRole("heading", { level: 2, name: "Site Decoder" })).toBeVisible();
   await expect(page.getByTestId("slacker-status")).toHaveText("Not configured");
   // The not-ready notice is now a setup checklist with a Finish setup button.
-  await expect(page.getByTestId("slacker-not-ready")).toContainText("Point Studio at the Slacker program");
+  await expect(page.getByTestId("slacker-not-ready")).toContainText("Point Studio at the Site Decoder program");
   await expect(page.getByTestId("slacker-build")).toBeDisabled();
   await page.getByTestId("slacker-setup-open").click();
   // Phase B: openSettingsAt now lands on the Settings PAGE scrolled to the Site
   // Decoder section (the legacy settings dialog / .vs-settings-card is gone).
   await expect(page.getByTestId("settings-page")).toBeVisible();
   await expect(page.getByTestId("slacker-settings")).toBeVisible();
-  await expect(page.getByTestId("slacker-settings").getByRole("heading", { level: 3 })).toHaveText("Site Decoder (Slacker CLI)");
+  await expect(page.getByTestId("slacker-settings").getByRole("heading", { level: 3 })).toHaveText("Site Decoder");
 });
 
 test("Build from site runs the fake CLI through four stages and shows Impact, APIs and an exportable recipe", async ({ page, server }) => {

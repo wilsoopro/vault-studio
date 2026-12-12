@@ -17,7 +17,7 @@ export function createSiteDecoderTool(runner: SiteDecoderRunner): Tool {
   return {
     name: "site_decoder",
     description:
-      "Reverse-engineer a website with the user's Site Decoder (Slacker CLI): map the screens a goal needs, capture the real API calls, " +
+      "Reverse-engineer a website with the user's Site Decoder CLI: map the screens a goal needs, capture the real API calls, " +
       "prove them, save a recipe, and return the recipe outline (screens, APIs, steps, impact). Takes several minutes and needs the user's approval. " +
       "Use when the user asks to decode, reverse-engineer or scrape a site, or to get a recipe/outline for one.",
     readOnly: false,

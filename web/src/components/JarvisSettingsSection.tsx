@@ -55,17 +55,17 @@ export function JarvisSettingsSection() {
 
   return (
     <section data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>JARVIS</h3>
-      {row("orb", "Show the JARVIS orb (bottom right, every page) and the dock's Start JARVIS button")}
-      {row("hotkey", "Ctrl+Alt+J opens JARVIS from any view")}
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Voice commands</h3>
+      {row("orb", "Show the Voice commands orb (bottom right, every page) and the dock's Start Voice commands button")}
+      {row("hotkey", "Ctrl+Alt+J opens Voice commands from any view")}
       {row("voice", "Voice: push-to-talk, the wake word and spoken replies (browser speech; Chrome, Edge or Safari)")}
       <p style={{ margin: "6px 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-settings-status">
         {status
           ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows laptop"}.`
-          : "Checking JARVIS…"}
+          : "Checking Voice commands…"}
         {status?.problem ? ` ${status.problem}` : ""}
       </p>
-      <label htmlFor={pathId} className="vs-field-label">Import a JARVIS commands file (actions.json; full path, inside an allowed folder)</label>
+      <label htmlFor={pathId} className="vs-field-label">Import a voice commands file (actions.json; full path, inside an allowed folder)</label>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input
           id={pathId}
@@ -88,7 +88,7 @@ export function JarvisSettingsSection() {
             setView("jarvis");
           }}
         >
-          Open JARVIS
+          Open Voice commands
         </button>
       </div>
       {msg && (
@@ -97,7 +97,7 @@ export function JarvisSettingsSection() {
         </div>
       )}
       <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
-        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows laptop, when the JARVIS desktop agent is online.
+        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows laptop, when the desktop agent is online.
       </p>
     </section>
   );

@@ -94,7 +94,7 @@ export function SlackerSettingsSection() {
       });
       fill(saved);
       const empty = saved.env.filter((e) => !e.set).map((e) => e.key);
-      setMsg({ ok: true, text: empty.length ? `Saved. The Slacker CLI will not run until ${empty.join(", ")} has a value.` : "Saved." });
+      setMsg({ ok: true, text: empty.length ? `Saved. The Site Decoder CLI will not run until ${empty.join(", ")} has a value.` : "Saved." });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -106,9 +106,9 @@ export function SlackerSettingsSection() {
 
   return (
     <section id="slacker" ref={sectionRef} data-testid="slacker-settings" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Site Decoder (Slacker CLI)</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Site Decoder</h3>
       <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>
-        The Site Decoder tab runs your own Slacker CLI (a site reverse-engineering tool). It is started with no shell, one run at a time, and gets only the environment set below. Values are kept in <span className="mono">secrets.json</span> and removed from every log.
+        The Site Decoder tab runs your own Site Decoder CLI (a site reverse-engineering tool). It is started with no shell, one run at a time, and gets only the environment set below. Values are kept in <span className="mono">secrets.json</span> and removed from every log.
       </p>
       {view && view.presets.length > 0 && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }} role="group" aria-labelledby={ids.preset}>
@@ -124,11 +124,11 @@ export function SlackerSettingsSection() {
       <div style={{ display: "grid", gap: 8, maxWidth: 640 }}>
         <div>
           <label htmlFor={ids.command} className="vs-field-label">Command that starts Site Decoder (a full path or program name)</label>
-          <input id={ids.command} className="vs-input mono" placeholder={navigator.userAgent.includes("Windows") ? "e.g. C:\\Users\\you\\SlackerAI\\.venv\\Scripts\\slacker.exe" : "e.g. ~/tools/slacker/.venv/bin/slacker"} data-testid="slacker-command" value={command} onChange={(e) => setCommand(e.target.value)} />
+          <input id={ids.command} className="vs-input mono" placeholder={navigator.userAgent.includes("Windows") ? "e.g. C:\\Users\\you\\tools\\site-decoder\\decoder.exe" : "e.g. ~/tools/site-decoder/bin/decoder"} data-testid="slacker-command" value={command} onChange={(e) => setCommand(e.target.value)} />
         </div>
         <div>
-          <label htmlFor={ids.home} className="vs-field-label">Its data folder (blank: ~/.slacker). Recipes are read from recipes/ inside it.</label>
-          <input id={ids.home} className="vs-input mono" placeholder="e.g. ~/.slacker" data-testid="slacker-home" value={home} onChange={(e) => setHome(e.target.value)} />
+          <label htmlFor={ids.home} className="vs-field-label">Its data folder (blank: the CLI's own default folder). Recipes are read from recipes/ inside it.</label>
+          <input id={ids.home} className="vs-input mono" placeholder="e.g. ~/site-decoder-data" data-testid="slacker-home" value={home} onChange={(e) => setHome(e.target.value)} />
         </div>
         <div>
           <label htmlFor={ids.model} className="vs-field-label">Model ID (required; passed to the program as -m)</label>

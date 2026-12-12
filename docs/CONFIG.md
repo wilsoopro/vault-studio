@@ -41,8 +41,8 @@ invalid value fails fast with a message.
 | `capture.skipAppKinds` | string[] | `[]` | App kinds to drop as denied (for example `chat`, `mail`); limited to the known bucket names. |
 | `capture.denyApps` | string[] | `[]` | Program names or substrings (1-40 characters of `a-z 0-9 . _ -`) whose events are dropped. A single character matches only the exact name. |
 | `capture.hourlyRate` | number | *(unset)* | Optional; when set, the before/after note puts a money figure on the time saved. |
-| `jarvis.desktopAgentPort` | number | `8765` | Loopback port of the optional JARVIS desktop agent on the Studio host (launch and PowerShell intents). |
-| `jarvis.aiAssist` | boolean | `true` | Let JARVIS ask your default model what you meant when no phrase matches (see [JARVIS understanding](#jarvis-understanding)). `false` = phrase matching only. |
+| `jarvis.desktopAgentPort` | number | `8765` | Loopback port of the optional desktop agent on the Studio host (launch and PowerShell intents). |
+| `jarvis.aiAssist` | boolean | `true` | Let Voice commands ask your default model what you meant when no phrase matches (see [Voice commands understanding](#voice-commands-understanding)). `false` = phrase matching only. |
 | `retention.sessionsDays` | number | `0` | Delete a chat session idle for more than this many days (0–3650; **0 = keep forever**). Pinned sessions are kept. Swept at start-up and once a day; set it in Settings → Retention (see [Retention and data](#retention-and-data)). |
 | `insights.sources` | string[] | all four | Which histories Insights reads: `kiro`, `claude`, `codex`, `gemini`. |
 | `sync.repos` | string[] | `[]` | Git checkouts the Command Centre's **Sync** card reads `git status` of (read-only). Each must be inside `workspaceRoots` (see [Command Centre](#command-centre-command-deck-and-pipeline-wave-4)). |
@@ -1759,9 +1759,9 @@ with the same shared validators (`isValidTimeZone`, `ScheduleConfigSchema`,
 along with the folder and read-tool rules. `health` and `cliPanel` are kept by
 a provider save that does not mention them.
 
-### JARVIS understanding
+### Voice commands understanding
 
-JARVIS matches what you type or say against the phrases in your command list
+Voice commands matches what you type or say against the phrases in your command list
 first; that path is instant and uses no model. When nothing matches and a
 plain API model is configured (`bedrock`, `anthropic`, `openai-compatible`),
 it sends the request and the list of command names to that model and asks
@@ -1771,7 +1771,7 @@ command from your list, a short plan of them, a one-line answer, or "none".
 - The reply is shown as **AI read that as: …** above the result.
 - A command that opens a link, runs on the laptop, or has more than one step
   always waits for **Confirm**; nothing runs on a guess.
-- With no usable model, or when it times out (20 s), JARVIS falls back to
+- With no usable model, or when it times out (20 s), Voice commands falls back to
   the closest commands by shared words and offers them as buttons.
 - Each call is metered as `jarvis-assist` and obeys the usage budget.
 - Agent CLI providers are never used for this. `jarvis.aiAssist: false`
@@ -1784,12 +1784,12 @@ command from your list, a short plan of them, a one-line answer, or "none".
 `what should I automate` (the `recorder` built-in) reads the recorder's top
 candidates aloud; `open recorder` opens the CI Engine view.
 
-### JARVIS backdrop (optional)
+### Voice commands backdrop (optional)
 
 Put your own moving or still background in `<data home>/jarvis/` and the HUD
 plays it behind the orb: `backdrop.webm`, `backdrop.mp4` or `backdrop.jpg`
 (only those three names; anything else in the folder is ignored). The clip
-speeds up and brightens while JARVIS is listening, thinking or speaking, and
+speeds up and brightens while Voice commands is listening, thinking or speaking, and
 slows when idle. With "reduce motion" set in the operating system, the still
 image is shown instead (or the first frame). `GET /api/assets/jarvis` lists
 what is there; nothing ships with the repo, so a fresh install has the plain

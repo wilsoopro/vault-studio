@@ -1,6 +1,6 @@
 /**
  * web/src/pages/Slacker.tsx — the Slacker tab (edition 3, package A): type a
- * site and a goal; the user's own Slacker CLI (an external site
+ * site and a goal; the user's own Site Decoder CLI (an external site
  * reverse-engineering tool) maps the screens, captures the real API calls,
  * proves them standalone, freezes a recipe and writes an impact summary.
  *
@@ -78,12 +78,12 @@ function SetupChecklist({ status, onSettings }: { status: SlackerStatus; onSetti
   const steps: { id: string; label: string; done: boolean; hint: string }[] = [
     {
       id: "command",
-      label: "Point Studio at the Slacker program",
+      label: "Point Studio at the Site Decoder program",
       done: status.hasCommand ?? status.configured,
-      hint: status.detected ? "An install was found on this machine: click Use detected install in Settings." : "Paste the full path to slacker.exe (or slacker on macOS/Linux).",
+      hint: status.detected ? "An install was found on this machine: click Use detected install in Settings." : "Paste the full path to the Site Decoder program.",
     },
-    { id: "installed", label: "Program found and runnable", done: status.installed, hint: "Check the path points at the Slacker program itself." },
-    { id: "model", label: "Choose a model", done: status.hasModel ?? status.configured, hint: "The model ID Slacker should use, e.g. a Bedrock model ID." },
+    { id: "installed", label: "Program found and runnable", done: status.installed, hint: "Check the path points at the Site Decoder program itself." },
+    { id: "model", label: "Choose a model", done: status.hasModel ?? status.configured, hint: "The model ID Site Decoder should use, e.g. a Bedrock model ID." },
     { id: "enabled", label: "Turn Site Decoder on", done: status.enabled, hint: "Tick Turn the Site Decoder tab on." },
     { id: "env", label: "Fill in required values", done: status.missingEnv.length === 0, hint: `Missing: ${status.missingEnv.join(", ")}.` },
   ];
@@ -125,7 +125,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
   if (!recipe.exportable) {
     return (
       <p className="vs-home-dim" data-testid="slacker-export-why">
-        This is an <strong>{recipe.type}</strong> recipe, so it cannot be exported: an agentic recipe needs a model every time it runs. Ask the Slacker CLI to rebuild it as a programmatic recipe to freeze it into a standalone MCP server.
+        This is an <strong>{recipe.type}</strong> recipe, so it cannot be exported: an agentic recipe needs a model every time it runs. Ask the Site Decoder CLI to rebuild it as a programmatic recipe to freeze it into a standalone MCP server.
       </p>
     );
   }
@@ -479,7 +479,7 @@ export function Slacker() {
       <section className="vs-card vs-slk-card" aria-label="About" data-testid="slacker-header">
         <p className="vs-slk-lede">Type a site. Site Decoder maps its screens, finds the real API behind them, freezes a recipe and explains the impact.</p>
         {status && !status.ready && <SetupChecklist status={status} onSettings={() => openSettingsAt("slacker")} />}
-        {browser && <p className="vs-home-dim" data-testid="slacker-browser-note">Headless browser only on this machine; sign-in-walled pages need a browser session (turn on Import browser cookies, or sign in where the Slacker CLI runs).</p>}
+        {browser && <p className="vs-home-dim" data-testid="slacker-browser-note">Headless browser only on this machine; sign-in-walled pages need a browser session (turn on Import browser cookies, or sign in where the Site Decoder CLI runs).</p>}
         {loadErr && <p className="vs-health-err" role="alert">{loadErr}</p>}
       </section>
 
@@ -517,12 +517,12 @@ export function Slacker() {
         <p className="vs-home-dim" id="slacker-cookies-note" data-testid="slacker-cookies-note">Imports every cookie from your Firefox profile, for all sites, into this run.</p>
         <div className="vs-slk-row">
           <button type="submit" className="vs-btn" disabled={!canBuild} data-testid="slacker-build">{running ? "Running…" : "Build from site"}</button>
-          {!ready && status && <span className="vs-home-dim">Set up the Slacker CLI in Settings first.</span>}
+          {!ready && status && <span className="vs-home-dim">Set up the Site Decoder CLI in Settings first.</span>}
         </div>
         <details className="vs-slk-free" open={freeOpen} onToggle={(e) => setFreeOpen((e.target as HTMLDetailsElement).open)}>
           <summary data-testid="slacker-free-toggle">Free prompt</summary>
-          <label htmlFor={ids.prompt} className="vs-field-label">Prompt (sent to the Slacker CLI as you type it)</label>
-          <textarea id={ids.prompt} className="vs-input" rows={3} placeholder="Ask the Slacker CLI anything" data-testid="slacker-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <label htmlFor={ids.prompt} className="vs-field-label">Prompt (sent to the Site Decoder CLI as you type it)</label>
+          <textarea id={ids.prompt} className="vs-input" rows={3} placeholder="Ask the Site Decoder CLI anything" data-testid="slacker-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
           <button type="button" className="vs-btn-ghost vs-btn" disabled={!ready || running || !prompt.trim()} data-testid="slacker-run-free" onClick={runFree}>Run prompt</button>
         </details>
       </form>
@@ -545,7 +545,7 @@ export function Slacker() {
               <span className="vs-home-dim" data-testid="slacker-end" role="status">{endText}</span>
             )}
           </div>
-          <ol className="vs-slk-stages" aria-label="Stages (follows the headings the Slacker CLI prints)">
+          <ol className="vs-slk-stages" aria-label="Stages (follows the headings the Site Decoder CLI prints)">
             {SLACKER_STAGES.map((s) => (
               <li key={s} className="vs-slk-stage" data-state={states[s]} data-testid={`slacker-stage-${s}`}>
                 <span className="vs-slk-stage-dot" aria-hidden="true" />

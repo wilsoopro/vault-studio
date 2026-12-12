@@ -146,7 +146,7 @@ export function QuickLaunchDock() {
       ))}
       {jarvisOn && (
         <button type="button" className="vs-btn" data-testid="quick-launch-jarvis" onClick={() => window.dispatchEvent(new CustomEvent(JARVIS_OPEN_EVENT))}>
-          Start JARVIS
+          Start Voice commands
         </button>
       )}
       {status && (

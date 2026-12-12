@@ -98,11 +98,14 @@ export function speechRecognition(w: unknown = typeof window !== "undefined" ? w
 
 export const VOICE_MISSING = "Voice needs Chrome, Edge or Safari: this browser has no speech recognition. Typing works everywhere.";
 
-/** Drop the wake word ("jarvis, open files" -> "open files"); null when the utterance does not start with it. */
+/**
+ * Drop the wake word ("studio, open files" -> "open files"); null when the utterance does not start with it.
+ * "studio" is the advertised word; the two older words are still accepted so a habit keeps working.
+ */
 export function stripWakeWord(text: string): string | null {
   const t = text.trim().toLowerCase();
-  if (!/^(javas|jarvis)\b/.test(t)) return null;
-  return t.replace(/^(javas|jarvis)[,\s]*/, "").trim();
+  if (!/^(studio|javas|jarvis)\b/.test(t)) return null;
+  return t.replace(/^(studio|javas|jarvis)[,\s]*/, "").trim();
 }
 
 /** Only http(s) links are opened by the browser (the server already refuses others; this is belt and braces). */

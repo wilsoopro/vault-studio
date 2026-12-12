@@ -48,6 +48,8 @@ describe("JARVIS keys and voice", () => {
   });
 
   it("wake word, speech detection and the link filter", () => {
+    expect(stripWakeWord("Studio, open files")).toBe("open files");
+    // the older wake words keep working
     expect(stripWakeWord("Jarvis, open files")).toBe("open files");
     expect(stripWakeWord("javas what time is it")).toBe("what time is it");
     expect(stripWakeWord("open files")).toBeNull();

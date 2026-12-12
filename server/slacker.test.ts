@@ -91,7 +91,7 @@ describe("Slacker status and settings", () => {
     expect(st.reason).toContain("no command");
     const r = await run({ site: "https://example.test/", goal: "read it" });
     expect(r.status).toBe(503);
-    expect(r.json).toMatchObject({ fix: "Set the Slacker command in Settings > Site Decoder." });
+    expect(r.json).toMatchObject({ fix: "Set the Site Decoder command in Settings > Site Decoder." });
 
     await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;

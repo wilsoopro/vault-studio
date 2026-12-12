@@ -78,11 +78,11 @@ export function JarvisHost({ inert = false }: { inert?: boolean }) {
           data-testid="jarvis-orb"
           data-view={view}
           inert={inert}
-          title="JARVIS (Ctrl+Alt+J)"
+          title="Voice commands (Ctrl+Alt+J)"
           aria-haspopup="dialog"
           onClick={show}
         >
-          <span className="jh-sr">Open JARVIS</span>
+          <span className="jh-sr">Open Voice commands</span>
         </button>
       )}
       {open && (
@@ -90,7 +90,7 @@ export function JarvisHost({ inert = false }: { inert?: boolean }) {
           className="jarvis-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="JARVIS"
+          aria-label="Voice commands"
           data-testid="jarvis-overlay"
           onClick={(e) => {
             if (e.target === e.currentTarget) close();

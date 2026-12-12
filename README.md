@@ -45,7 +45,7 @@ full app see [START-HERE.md](START-HERE.md); for everything else,
 - **See your time, spend and health.** Session time, a monthly budget that can block
   model calls, and health checks.
 - **Keep desktop apps and commands close.** On Windows, open Claude desktop, the
-  Antigravity IDE or Chrome inside Studio or dock them over it; JARVIS runs your
+  Antigravity IDE or Chrome inside Studio or dock them over it; Voice commands runs your
   listed commands by typing or voice.
 
 Every view and feature: [docs/FEATURES.md](docs/FEATURES.md). New here? Follow the

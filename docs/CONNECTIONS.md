@@ -35,7 +35,7 @@ A check that cannot confirm sign-in reports that limitation; it does not prove
 a model request will work.
 
 **Settings > Tools & connections** shows every tool on one board: the agent
-CLIs, AWS Bedrock, the Anthropic API, OpenAI/local, MCP, Skills, Slacker and
+CLIs, AWS Bedrock, the Anthropic API, OpenAI/local, MCP, Skills, Site Decoder and
 Userscripts. Opening Settings runs only local checks: each CLI's version and
 login command, the AWS CLI, and the profile **names** in your AWS config file.
 The credentials file is never opened. Press **Check all** to load model lists
