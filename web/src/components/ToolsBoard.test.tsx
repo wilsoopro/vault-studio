@@ -7,8 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CLI_INSTALL, CLI_LOGIN_STEPS, NPM_REGISTRY_NOTE } from "@shared/cli-engines";
-import { InstallHelp, SignInHelp, ToolsBoard } from "./ToolsBoard";
-import { bedrockTile, cliTile, CLI_TILES } from "../lib/tool-board";
+import { InstallHelp, Row, SignInHelp, ToolsBoard } from "./ToolsBoard";
+import { apiProviderTile, bedrockTile, cliTile, CLI_TILES } from "../lib/tool-board";
 
 const noop = () => {};
 
@@ -27,6 +27,50 @@ describe("ToolsBoard", () => {
     // Nothing offers an Install or Sign in before a check has said what is true.
     expect(html).not.toContain('data-testid="tool-install-');
     expect(html).not.toContain('data-testid="tool-signin-');
+  });
+});
+
+describe("ToolsBoard as a list (Connections)", () => {
+  it("renders rows under plain group names, each with one button, and no card grid", () => {
+    const html = renderToStaticMarkup(<ToolsBoard autoCheck={false} onOpen={noop} layout="list" />);
+    expect(html).toContain("AI tools on this computer");
+    expect(html).toContain("AI services with a key");
+    expect(html).not.toContain(">Agent CLIs<");
+    expect(html).not.toContain(">Model access<");
+    expect(html).not.toContain("vs-tool-grid");
+    expect(html).not.toContain("vs-tool-tile");
+    for (const id of ["claude", "antigravity", "kiro", "codex", "bedrock", "anthropic", "openai", "mcp", "skills", "userscripts"]) {
+      const row = new RegExp(`<li class="vs-tool-row" data-testid="tool-tile-${id}">(.*?)</li>`).exec(html)?.[1] ?? "";
+      expect(row, id).not.toBe("");
+      expect(row.match(/<button/g), id).toHaveLength(1);
+    }
+    expect(html).toContain('data-testid="tools-check-all"');
+  });
+
+  it("a row shows plain status words and never a raw provider id", () => {
+    const config = { providers: { anthropic: { type: "anthropic", hasApiKey: false } }, defaultProvider: "anthropic", defaultModel: null } as never;
+    const tile = apiProviderTile(config, "anthropic", {}, false);
+    // The tile still carries the fact for the Settings board...
+    expect(tile.facts).toEqual(["anthropic: no key"]);
+    expect(tile.status.label).toBe("Saved · not tested");
+    // ...and the row leaves it out and says the status the short way.
+    const html = renderToStaticMarkup(<ul><Row tile={tile} onOpen={noop} /></ul>);
+    expect(html).not.toContain("no key");
+    expect(html).not.toContain("Saved");
+    expect(html).toContain(">Not tested yet<");
+    expect(html).toMatch(/data-testid="tool-open-anthropic">Set up</);
+  });
+
+  it("a missing tool's one button is Install; an installed, signed-out tool's is Sign in", () => {
+    const claude = CLI_TILES.find((t) => t.id === "claude")!;
+    const missing = renderToStaticMarkup(<ul><Row tile={cliTile(claude, { id: "claude", installed: false, auth: "unknown" } as never, false, false)} onOpen={noop} /></ul>);
+    expect(missing).toMatch(/data-testid="tool-install-claude">Install</);
+    expect(missing).toContain(">Not installed<");
+    expect(missing.match(/<button/g)).toHaveLength(1);
+    const signedOut = renderToStaticMarkup(<ul><Row tile={cliTile(claude, { id: "claude", installed: true, auth: "login-needed" } as never, false, false)} onOpen={noop} /></ul>);
+    expect(signedOut).toMatch(/data-testid="tool-signin-claude">Sign in</);
+    expect(signedOut).toContain(">Needs sign-in<");
+    expect(signedOut.match(/<button/g)).toHaveLength(1);
   });
 });
 

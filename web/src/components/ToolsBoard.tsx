@@ -18,13 +18,19 @@ import { api, type AwsStatus } from "../api/client";
 import { useStore } from "../store";
 import { checkClis, onCliStatus } from "../lib/cli-status";
 import { useToolFacts } from "../lib/tool-facts";
-import { CLI_TILES, extraTiles, apiProviderTile, bedrockTile, cliTile, mcpTile, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
+import { CLI_TILES, PLAIN_GROUPS, extraTiles, apiProviderTile, bedrockTile, cliTile, mcpTile, plainStatus, rowAction, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
 import { CommandLine, StatusLabel } from "./CommandLine";
 
 export interface ToolsBoardProps {
   /** Run the checks when the board opens (Settings: yes; Connections: on click, as before). */
   autoCheck: boolean;
   onOpen: (target: ToolTarget) => void;
+  /**
+   * "grid" (Settings): a tile per tool with its facts and every button.
+   * "list" (Connections): one row per tool — name, one help line, a plain
+   * status word and ONE button (the next step). Same checks, same targets.
+   */
+  layout?: "grid" | "list";
 }
 
 function Docs({ href, children }: { href: string; children: string }) {
@@ -80,14 +86,38 @@ function Tile({ tile, onOpen }: { tile: ToolTile; onOpen: (t: ToolTarget) => voi
   </li>;
 }
 
-function Group({ title, tiles, onOpen }: { title: string; tiles: ToolTile[]; onOpen: (t: ToolTarget) => void }) {
+/** A Connections row: name, one help line, status, one button. No facts line, so no raw provider ids. */
+export function Row({ tile, onOpen }: { tile: ToolTile; onOpen: (t: ToolTarget) => void }) {
+  const [open, setOpen] = useState(false);
+  const action = rowAction(tile);
+  return <li className="vs-tool-row" data-testid={`tool-tile-${tile.id}`}>
+    <div className="vs-tool-row-main">
+      <div className="vs-tool-row-text">
+        <strong>{tile.name}</strong>
+        <p className="vs-tool-blurb">{tile.blurb}</p>
+      </div>
+      <StatusLabel state={plainStatus(tile.status)} />
+      {action.kind === "open" ? (
+        <button type="button" className="vs-btn vs-btn-ghost" data-testid={`tool-open-${tile.id}`} onClick={() => onOpen(tile.target)}>{action.label}</button>
+      ) : (
+        <button type="button" className="vs-btn vs-btn-ghost" aria-expanded={open} data-testid={`tool-${action.kind}-${tile.id}`} onClick={() => setOpen((o) => !o)}>{action.label}</button>
+      )}
+    </div>
+    {open && action.kind === "install" && <InstallHelp tile={tile} />}
+    {open && action.kind === "signin" && <SignInHelp tile={tile} />}
+  </li>;
+}
+
+function Group({ title, tiles, onOpen, layout }: { title: string; tiles: ToolTile[]; onOpen: (t: ToolTarget) => void; layout: "grid" | "list" }) {
   return <div className="vs-tool-group">
     <h4>{title}</h4>
-    <ul className="vs-tool-grid">{tiles.map((t) => <Tile key={t.id} tile={t} onOpen={onOpen} />)}</ul>
+    {layout === "list"
+      ? <ul className="vs-tool-list">{tiles.map((t) => <Row key={t.id} tile={t} onOpen={onOpen} />)}</ul>
+      : <ul className="vs-tool-grid">{tiles.map((t) => <Tile key={t.id} tile={t} onOpen={onOpen} />)}</ul>}
   </div>;
 }
 
-export function ToolsBoard({ autoCheck, onOpen }: ToolsBoardProps) {
+export function ToolsBoard({ autoCheck, onOpen, layout = "grid" }: ToolsBoardProps) {
   const config = useStore((s) => s.config);
   const { siteDecoder } = useToolFacts();
   const [clis, setClis] = useState<CliStatus[]>();
@@ -138,6 +168,7 @@ export function ToolsBoard({ autoCheck, onOpen }: ToolsBoardProps) {
 
   const cliTiles = CLI_TILES.map((m) => cliTile(m, clis?.find((c) => c.id === m.id), busy && !clis, Boolean(failed.cli)));
   const modelTiles = [bedrockTile(config, aws, Boolean(failed.aws), tests, busy), apiProviderTile(config, "anthropic", tests, busy), apiProviderTile(config, "openai-compatible", tests, busy)];
+  const list = layout === "list";
 
   return <section className="vs-tools-board" data-testid="tools-board" aria-labelledby="tools-board-title">
     <div className="vs-tools-board-head">
@@ -151,8 +182,8 @@ export function ToolsBoard({ autoCheck, onOpen }: ToolsBoardProps) {
         <ArrowsClockwise size={16} aria-hidden="true" /> {busy ? "Checking…" : "Check all"}
       </button>
     </div>
-    <Group title="Agent CLIs" tiles={cliTiles} onOpen={onOpen} />
-    <Group title="Model access" tiles={modelTiles} onOpen={onOpen} />
-    <Group title="Tools and extras" tiles={[mcpTile(mcp, Boolean(failed.mcp)), ...extraTiles(siteDecoder === true)]} onOpen={onOpen} />
+    <Group title={list ? PLAIN_GROUPS.clis : "Agent CLIs"} tiles={cliTiles} onOpen={onOpen} layout={layout} />
+    <Group title={list ? PLAIN_GROUPS.models : "Model access"} tiles={modelTiles} onOpen={onOpen} layout={layout} />
+    <Group title={list ? PLAIN_GROUPS.extras : "Tools and extras"} tiles={[mcpTile(mcp, Boolean(failed.mcp)), ...extraTiles(siteDecoder === true)]} onOpen={onOpen} layout={layout} />
   </section>;
 }

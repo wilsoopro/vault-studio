@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, CheckCircle, PlugsConnected, ShieldCheck } from "@phosphor-icons/react";
+import { ArrowUpRight, CheckCircle, ShieldCheck } from "@phosphor-icons/react";
 import type { CliId, CliStatus } from "@shared/types";
 import { CLI_LOGIN_STEPS } from "@shared/cli-engines";
 import { useStore } from "../store";
@@ -10,7 +10,7 @@ import { FoldersSection } from "../components/FoldersSection";
 import { ToolsBoard } from "../components/ToolsBoard";
 import { connectionState } from "../lib/connections";
 import { checkClis, onCliStatus } from "../lib/cli-status";
-import type { ToolTarget } from "../lib/tool-board";
+import { plainStatus, type ToolTarget } from "../lib/tool-board";
 
 const GUIDES: { id: CliId; name: string; initial: string; description: string; source: string; detail: string }[] = [
   { id: "claude", name: "Claude Code", initial: "C", description: "Your external Claude account", source: "https://code.claude.com/docs/en/authentication", detail: "Sign in through the official CLI with your subscription or Console account. This does not configure the separate Anthropic API provider. For AWS billing, use the Bedrock connection below." },
@@ -108,12 +108,13 @@ export function Connections() {
     finally { if (live.current) setBusy(false); }
   }
   return <div className="vs-scroll vs-connections" data-testid="connections-view">
-    <header className="vs-connections-hero">
-      <div><p className="vs-eyebrow"><PlugsConnected size={16} aria-hidden="true" /> CONNECTIONS</p><h1>Your tools.<br />One workbench.</h1><p>Choose an account, sign in with its official tool, then bring the right context into Studio.</p></div>
-      <aside className="vs-boundary-note"><ShieldCheck size={23} aria-hidden="true" /><strong>Know where your data goes.</strong><p>Each provider sees what you send it. Read its terms first.</p><p>Separate data folders do not isolate accounts. Use separate OS users instead.</p></aside>
+    {/* A plain title, one help line, then the data note kept small under it. */}
+    <header className="vs-connections-head" data-testid="connections-head">
+      <h1>Connections</h1>
+      <p className="vs-connections-help" data-testid="connections-help">Connect the AI tools and services Studio can use.</p>
+      <p className="vs-data-note" data-testid="connections-data-note"><ShieldCheck size={16} aria-hidden="true" /><span><strong>Know where your data goes.</strong> Each provider sees what you send it. Read its terms first. Separate data folders do not isolate accounts. Use separate OS users instead.</span></p>
     </header>
-    <ol className="vs-workflow-strip" aria-label="Connection workflow"><li><span>01</span> Choose account</li><li><span>02</span> Sign in locally</li><li><span>03</span> Attach context</li><li><span>04</span> Review &amp; run</li></ol>
-    <ToolsBoard autoCheck={false} onOpen={openToolTarget} />
+    <ToolsBoard autoCheck={false} onOpen={openToolTarget} layout="list" />
     <nav className="vs-connection-tabs" aria-label="Connection sections">
       {([['agents', 'Agent CLIs'], ['aws', 'AWS & API access'], ['attachments', 'Attachments & tools']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={section === id} onClick={() => setSection(id)}>{label}</button>)}
     </nav>
@@ -122,7 +123,7 @@ export function Connections() {
       <p className="vs-connection-muted" role="status">{busy ? "Running version and supported login-status commands on the Studio host. No model prompt is sent." : checkedAt ? `CLI check completed at ${checkedAt}. Login status can expire; this does not prove a model call works.` : "Not checked this visit. Configuration and installed software are not proof of access."}</p>
       {error && <p role="alert" className="vs-connection-error">Check failed: {error}. No current login result is available.</p>}
       <div className="vs-provider-layout"><div className="vs-provider-list" role="group" aria-label="Agent login guides">
-        {GUIDES.map((g) => <button type="button" key={g.id} className="vs-provider-choice" aria-pressed={selected === g.id} onClick={() => setSelected(g.id)}><span className="vs-provider-initial" aria-hidden="true">{g.initial}</span><span><strong>{g.name}</strong><small>{g.description}</small><StatusLabel state={connectionState(clis?.find((c) => c.id === g.id), busy, Boolean(error))} /></span><ArrowUpRight size={18} aria-hidden="true" /></button>)}
+        {GUIDES.map((g) => <button type="button" key={g.id} className="vs-provider-choice" aria-pressed={selected === g.id} onClick={() => setSelected(g.id)}><span className="vs-provider-initial" aria-hidden="true">{g.initial}</span><span><strong>{g.name}</strong><small>{g.description}</small><StatusLabel state={plainStatus(connectionState(clis?.find((c) => c.id === g.id), busy, Boolean(error)))} /></span><ArrowUpRight size={18} aria-hidden="true" /></button>)}
       </div><article className="vs-provider-guide" aria-label={`${guide.name} login guide`}>
         <p className="vs-eyebrow">OFFICIAL LOGIN / YOUR ACCOUNT</p><h3>{guide.name}</h3><p>{guide.detail}</p>
         <ol className="vs-login-commands">{CLI_LOGIN_STEPS[selected].map((step) => <li key={step.cmd}><CommandLine command={step.cmd} /><p>{step.note}</p></li>)}</ol>

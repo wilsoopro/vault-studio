@@ -49,30 +49,67 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   const errors: string[] = [];
   const probes: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("request", (r) => { if (r.url().includes("/api/clis")) probes.push(r.url()); });
+  // The tool check is GET /api/cli. Every one is counted: the page itself must never start one.
+  const isToolCheck = (url: string): boolean => new URL(url).pathname === "/api/cli";
+  page.on("request", (r) => { if (r.method() === "GET" && isToolCheck(r.url())) probes.push(r.url()); });
+  // The setup wizard runs ONE tool check when it opens, and its result is
+  // shared with this page. It used to race the assertions below ("Not
+  // checked" turned into a real result mid-test). The real answer is held
+  // back here until the unchecked state has been read, then let through
+  // untouched: nothing is faked, only its timing is fixed.
+  let releaseToolCheck!: () => void;
+  const toolCheckHeld = new Promise<void>((resolve) => { releaseToolCheck = resolve; });
+  await page.route((url) => isToolCheck(url.href), async (route) => {
+    if (route.request().method() === "GET") await toolCheckHeld;
+    await route.continue();
+  });
+  const wizardToolCheck = page.waitForRequest((r) => r.method() === "GET" && isToolCheck(r.url()));
   await page.goto(`${base}/?token=${encodeURIComponent(token)}&intro=skip&view=connections`);
   await expect(page.getByTestId("setup-wizard")).toBeVisible();
   // A fresh home opens the five-step wizard on its first question, with its
   // five answers (Claude, ChatGPT, Gemini, Kiro, AWS Bedrock) and no demo AI.
-  // One read only: the wizard is closed at once, before its own tool check
-  // lands, because the guides below must still read "Not checked".
   await expect(page.getByTestId("setup-ai-list")).toHaveText(/^Claude.*ChatGPT \(Codex\).*Gemini.*Kiro.*AWS Bedrock((?!demo).)*$/is);
+  // The wizard's check is in flight (and held) before the wizard is closed.
+  const heldCheck = await wizardToolCheck;
   await page.getByTestId("setup-close").click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
-  await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");
+  // A plain page head: title, one help line, the data note. No slogan, no four-step strip.
+  const head = page.getByTestId("connections-head");
+  await expect(head.getByRole("heading", { level: 1 })).toHaveText("Connections");
+  await expect(page.getByTestId("connections-help")).toHaveText("Connect the AI tools and services Studio can use.");
+  await expect(page.getByTestId("connections-data-note")).toContainText("Know where your data goes.");
+  await expect(page.getByTestId("connections-view")).not.toContainText("One workbench");
+  await expect(page.getByRole("list", { name: "Connection workflow" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Agent login guides" }).getByText("Not checked", { exact: true })).toHaveCount(4);
   // Tools board: on Connections it waits for a click (no probe on open), like the guides.
-  await expect(page.getByTestId("tools-board")).toBeVisible();
+  const board = page.getByTestId("tools-board");
+  await expect(board).toBeVisible();
   await expect(page.getByTestId("tools-board-status")).toHaveText("Not checked yet. Click Check all to start.");
+  // Tools are rows under plain group names, each with one button; no raw ids, no card grid.
+  await expect(board.getByRole("heading", { name: "AI tools on this computer" })).toBeVisible();
+  await expect(board.getByRole("heading", { name: "AI services with a key" })).toBeVisible();
+  await expect(board.locator(".vs-tool-grid")).toHaveCount(0);
+  for (const id of ["claude", "antigravity", "kiro", "codex"]) {
+    const row = page.getByTestId(`tool-tile-${id}`);
+    await expect(row.getByText("Not checked", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button")).toHaveCount(1);
+  }
+  await expect(board).not.toContainText(/: no key|Saved ·/);
+  await expect(page.getByTestId("tools-check-all")).toBeEnabled();
+  // Now let the wizard's check through. It was the only one so far.
+  releaseToolCheck();
+  await heldCheck.response();
+  expect(probes).toHaveLength(1);
   await expect(page.getByRole("article", { name: "Claude Code login guide" })).toContainText("/status");
   await page.getByRole("button", { name: /^Antigravity CLI/ }).click();
   await expect(page.getByRole("article", { name: "Antigravity CLI login guide" })).toContainText("agy");
   await page.getByRole("button", { name: /^Kiro CLI/ }).click();
   await expect(page.getByRole("article", { name: "Kiro CLI login guide" })).toContainText("kiro-cli login");
-  expect(probes).toEqual([]);
+  // Opening the three guides started no further check.
+  expect(probes).toHaveLength(1);
   await page.getByRole("button", { name: /^Claude Code/ }).click();
   await page.getByTestId("connections-view").evaluate((el) => { el.scrollTop = 0; });
-  await expect(page.locator(".vs-connections-hero")).toBeInViewport();
+  await expect(page.getByTestId("connections-head")).toBeInViewport();
   if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/connections-desktop.png") });
   await page.getByRole("button", { name: "AWS & API access", exact: true }).click();
   await expect(page.getByText("aws configure sso", { exact: true })).toBeVisible();
@@ -111,17 +148,19 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("home-primary")).toHaveText("Continue setup");
   await page.getByRole("link", { name: /^Connections/ }).click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
-  await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");
+  await expect(page.getByTestId("connections-head")).toBeVisible();
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.evaluate(() => localStorage.setItem("vault-studio.theme", "light"));
   await page.reload();
   if (await page.getByTestId("setup-close").isVisible()) await page.getByTestId("setup-close").click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
-  await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");
+  await expect(page.getByTestId("connections-head")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/connections-light.png") });
   expect(errors).toEqual([]);
-  expect(probes).toEqual([]);
+  // The only tool checks in the whole visit are the wizard's own: one when it
+  // first opened and at most one more if it opened again after the reload.
+  expect(probes.length).toBeLessThanOrEqual(2);
   const plugins = await (await page.request.get(`${base}/api/plugins`)).json();
   expect(plugins.plugins).toEqual([]);
   const config = await (await page.request.get(`${base}/api/config`)).json();

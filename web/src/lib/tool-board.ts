@@ -125,6 +125,41 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
   };
 }
 
+/* ------------------------- the Connections page's list ------------------------- */
+
+/** The group names on the Connections page (Settings keeps its own board titles). */
+export const PLAIN_GROUPS = { clis: "AI tools on this computer", models: "AI services with a key", extras: "Other tools" } as const;
+
+/** The longer status words, said the short way the Connections list uses. Words not listed are already plain. */
+const PLAIN_STATUS: Record<string, string> = {
+  "Signed in": "Ready",
+  "Model list loads": "Ready",
+  "Sign-in needed": "Needs sign-in",
+  "Installed, sign-in not checked": "Not tested yet",
+  "Saved · not tested": "Not tested yet",
+};
+
+/** A tile's status in the Connections list's words. The tone (and so the evidence rule) is unchanged. */
+export function plainStatus(state: ConnectionState): ConnectionState {
+  return { ...state, label: PLAIN_STATUS[state.label] ?? state.label };
+}
+
+export interface RowAction {
+  kind: "install" | "signin" | "open";
+  label: string;
+}
+
+/**
+ * The ONE button a Connections row shows: the next step for that tool.
+ * Install when it is missing, Sign in when it is installed but not signed
+ * in, else Set up (Open for a page that only opens).
+ */
+export function rowAction(tile: Pick<ToolTile, "install" | "signIn" | "target">): RowAction {
+  if (tile.install) return { kind: "install", label: "Install" };
+  if (tile.signIn) return { kind: "signin", label: "Sign in" };
+  return { kind: "open", label: tile.target.kind === "userscripts" ? "Open" : "Set up" };
+}
+
 /** The extras to show: the Site Decoder tile only when its program is on this computer. */
 export function extraTiles(siteDecoder: boolean): ToolTile[] {
   return EXTRA_TILES.filter((t) => siteDecoder || t.id !== "slacker");

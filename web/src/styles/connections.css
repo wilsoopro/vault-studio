@@ -8,15 +8,14 @@
 .vs-connections h1 { font-size: clamp(36px, 4vw, 58px); line-height: 1.08; margin: 12px 0 20px; }
 .vs-connections h2 { font-size: clamp(22px, 2.2vw, 29px); letter-spacing: -0.025em; margin: 0 0 10px; line-height: 1.25; }
 .vs-connections h3 { font-size: 21px; margin: 8px 0 14px; }
-.vs-connections-hero { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr); gap: clamp(28px, 4vw, 76px); align-items: center; padding-bottom: 32px; }
-.vs-connections-hero > div > p:last-child { max-width: 530px; color: var(--text-dim); font-size: 16px; }
+/* The page head: a plain title, one help line, and the data note kept small. */
+.vs-connections-head { padding-bottom: 18px; }
+.vs-connections .vs-connections-head h1 { font-size: 26px; letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 6px; }
+.vs-connections-help { margin: 0; color: var(--text-dim); font-size: 14px; }
+.vs-data-note { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; max-width: 78ch; font-size: 12px; color: var(--text-dim); }
+.vs-data-note > svg { flex: 0 0 auto; margin-top: 3px; }
+.vs-data-note strong { color: var(--text); font-weight: 600; }
 .vs-connections .vs-eyebrow { display: flex; align-items: center; gap: 9px; color: var(--text-dim); font-size: 11px; font-weight: 650; letter-spacing: .12em; }
-.vs-boundary-note { padding: 24px; background: var(--bg-elevated); border-radius: 2px; border: 1px solid var(--border); }
-.vs-boundary-note > svg { margin-bottom: 12px; }
-.vs-boundary-note strong { display: block; font-size: 15px; }
-.vs-boundary-note p { font-size: 13px; color: var(--text-dim); margin: 8px 0 0; }
-.vs-workflow-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 18px 0; border-block: 1px solid var(--border); gap: 16px; font-size: 13px; }
-.vs-workflow-strip span { color: var(--text-dim); margin-right: 10px; font-variant-numeric: tabular-nums; }
 .vs-connection-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--border); margin-top: 22px; margin-bottom: 32px; }
 .vs-connection-tabs button { font: inherit; font-size: 14px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; border-bottom: 2px solid transparent; min-height: 52px; padding: 12px 0; cursor: pointer; }
 .vs-connection-tabs button[aria-pressed="true"] { border-bottom-color: var(--accent); color: var(--text); }
@@ -93,11 +92,8 @@
 @media (max-width: 1050px) { .vs-provider-layout { grid-template-columns: 1fr; } .vs-provider-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vs-connections-hero { gap: 26px; } }
 @media (max-width: 768px) {
   .vs-connections { padding: 22px 18px; }
-  .vs-connections-hero, .vs-workbench-hero { grid-template-columns: 1fr; gap: 22px; }
-  .vs-connections-hero { padding-bottom: 22px; }
-  .vs-boundary-note { padding: 18px; }
-  .vs-workflow-strip, .vs-home-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vs-workflow-strip { gap: 14px 8px; font-size: 12px; }
+  .vs-workbench-hero { grid-template-columns: 1fr; gap: 22px; }
+  .vs-home-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vs-connection-tabs { gap: 18px; margin-bottom: 26px; }
   .vs-connection-tabs button { font-size: 12px; text-align: left; }
   .vs-connection-heading { flex-direction: column; gap: 6px; }
