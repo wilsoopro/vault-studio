@@ -76,4 +76,7 @@ try {
     console.log(`stopped pid ${child.pid} (exit ${code})`);
   }
   fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // Leave no empty .desktop-data behind (the leak scan refuses a tree that has
+  // one). rmdir only removes an empty folder, so real app data is never touched.
+  try { fs.rmdirSync(path.dirname(dataHome)); } catch { /* not empty: someone's real data, keep it */ }
 }
