@@ -9,6 +9,8 @@
  *   POST   /mcp/servers/:id/test      connect + list tools with a timeout -> McpTestResult
  *   POST   /mcp/servers/:id/enable    {enabled: boolean, defaultAgent?: boolean} -> connect + register tools / close + unregister;
  *                                     defaultAgent=true also adds the id to the default agent's MCP allow list (S6)
+ *   POST   /mcp/servers/:id/connect   {defaultAgent?: boolean} -> test, then enable ONLY if the test passed
+ *                                     -> McpConnectResult {server, test, enabled}; a failed test leaves it disabled
  *   POST   /mcp/servers/:id/default-agent  {add: boolean} -> add / remove the id on the default agent's allow list (S6)
  *   GET    /mcp/presets               built-in presets (licence + docs)
  *   POST   /mcp/presets/:id           create a server from a preset {id?,name?,env?,headers?} (disabled)
@@ -26,7 +28,7 @@
 import os from "node:os";
 import type { Request, Response, Router } from "express";
 import { z } from "zod/v3";
-import type { AgentSpec, McpImportCandidate, McpImportResult, McpServerPublic } from "../../shared/types.js";
+import type { AgentSpec, McpConnectResult, McpImportCandidate, McpImportResult, McpServerPublic } from "../../shared/types.js";
 import { DEFAULT_AGENT_NAME } from "../agents/loader.js";
 import { redactString } from "../redact.js";
 import type { ToolRegistry } from "../tools/registry.js";
@@ -181,6 +183,28 @@ export function createMcp(deps: CreateMcpDeps): Mcp {
 
   const EnableBody = z.object({ enabled: z.boolean({ required_error: "enabled must be a boolean", invalid_type_error: "enabled must be a boolean" }), defaultAgent: z.boolean().optional() });
   const DefaultAgentBody = z.object({ add: z.boolean() }).strict();
+  const ConnectBody = z.object({ defaultAgent: z.boolean().optional() }).strict();
+
+  /**
+   * "Connect an app": run the test first and switch the server on ONLY when
+   * it passes. A failed test leaves the server switched off (and switches it
+   * off if it was on), so a broken server never reaches an agent. A server
+   * that still needs a value is refused before anything is launched.
+   */
+  async function connectServer(serverId: string, defaultAgent: boolean | undefined): Promise<McpConnectResult> {
+    const before = manager.get(serverId);
+    if (!before) throw new McpError(`MCP server "${serverId}" not found`, 404);
+    if (before.missing.length > 0) throw new McpError(`fill in ${before.missing.join(", ")} before connecting ${before.name}`);
+    const test = await manager.test(serverId);
+    if (!test.ok) {
+      const server = before.enabled ? await manager.setEnabled(serverId, false) : before;
+      return { server: withUse(server), test, enabled: false };
+    }
+    const server = await manager.setEnabled(serverId, true);
+    // Same as the enable route: switched on is not usable until an agent lists the server.
+    if (defaultAgent) setOnDefaultAgent(server.id, true);
+    return { server: withUse(server), test, enabled: true };
+  }
 
   function registerApiRoutes(api: Router): void {
     api.get("/mcp/servers", h((_req, res) => {
@@ -205,6 +229,13 @@ export function createMcp(deps: CreateMcpDeps): Mcp {
         // S6: enabled is not usable until an agent lists the server.
         if (enabled && defaultAgent) setOnDefaultAgent(server.id, true);
         res.json({ server: withUse(server) });
+      }),
+    );
+    api.post(
+      "/mcp/servers/:id/connect",
+      h(async (req, res) => {
+        const { defaultAgent } = parse(ConnectBody, body(req));
+        res.json(await connectServer(id(req), defaultAgent));
       }),
     );
     api.post(

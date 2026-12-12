@@ -4,6 +4,9 @@
  *  - Add the "Your AWS account" preset with values: it is created disabled,
  *    its values show only as "set", and neither the page nor the API ever
  *    returns them. (The preset server is NEVER launched: no npx / uvx here.)
+ *  - Setup brief item 2: "Connect an app" cards (tested first, switched on
+ *    only if the test passes; a failure leaves the server off), the import
+ *    line (Yes / Pick), the search over "More apps", and a 390 px width check.
  *  - Add the repo's fixture stdio MCP server with a secret env value, Test it
  *    (connect + list tools), enable it, and prove the per-agent allow list:
  *    an agent without the server gets "not allowed", the same agent with the
@@ -23,22 +26,42 @@ test.describe("mcp manager", () => {
     await gotoApp(page, server);
     await openSettings(page);
     await expect(page.getByTestId("mcp-section")).toBeVisible();
+    // Setup brief item 2: the agent-CLI note is out of the first view, under Advanced.
+    await expect(page.getByTestId("mcp-cli-note")).toBeHidden();
+    await page.getByTestId("mcp-advanced").locator("summary").click();
     await expect(page.getByTestId("mcp-cli-note")).toContainText("use their own MCP configuration");
     const preset = page.getByTestId("mcp-preset-aws-account");
+    // The card's first view is its name, one help line and Connect; the rest is under Details.
+    await expect(preset).toContainText("Run AWS commands on your account.");
+    await expect(page.getByTestId("mcp-preset-version-aws-account")).toBeHidden();
+    await page.getByTestId("mcp-preset-aws-account-details").locator("summary").click();
     await expect(preset).toContainText("Apache-2.0");
     // Fix round F1 (n2): the launch line is version-pinned and the pinned version is shown.
     await expect(preset).toContainText("awslabs.aws-api-mcp-server@1.5.6");
     await expect(page.getByTestId("mcp-preset-version-aws-account")).toHaveText("version 1.5.6 (pinned)");
 
-    await page.getByTestId("mcp-preset-add-aws-account").click();
-    await page.getByTestId("mcp-preset-field-AWS_REGION").fill("eu-west-1");
-    await page.getByTestId("mcp-preset-field-AWS_API_MCP_PROFILE_NAME").fill(PROFILE_SECRET);
-    await page.getByTestId("mcp-preset-save-aws-account").click();
+    // Connect asks only for the two values this preset must have.
+    await page.getByTestId("mcp-preset-aws-account-connect").click();
+    await expect(preset.locator('[data-testid^="mcp-preset-field-"]')).toHaveCount(2);
+    await expect(page.getByTestId("mcp-preset-aws-account-submit")).toBeDisabled();
+    await preset.getByRole("button", { name: "Cancel" }).click();
+
+    // Created through the API, exactly as Connect's first step does, so the
+    // preset server is never launched here (Connect would go on to test it).
+    const made = await request.post(`${server.baseURL}/api/mcp/presets/aws-account`, {
+      headers: { "x-vault-token": server.token },
+      data: { env: { AWS_REGION: "eu-west-1", AWS_API_MCP_PROFILE_NAME: PROFILE_SECRET } },
+    });
+    expect(made.status()).toBe(201);
+    expect(await made.text()).not.toContain(PROFILE_SECRET);
+    await gotoApp(page, server);
+    await openSettings(page);
 
     const row = page.getByTestId("mcp-server-aws-account");
     await expect(row).toBeVisible();
     await expect(page.getByTestId("mcp-status-aws-account")).toHaveText("Off");
     await expect(page.getByTestId("mcp-enable-aws-account")).not.toBeChecked();
+    await page.getByTestId("mcp-details-aws-account").locator("summary").click();
     await expect(page.getByTestId("mcp-keys-aws-account")).toContainText("AWS_API_MCP_PROFILE_NAME · set");
     await expect(page.getByTestId("mcp-keys-aws-account")).toContainText("READ_OPERATIONS_ONLY · set");
 
@@ -63,6 +86,8 @@ test.describe("mcp manager", () => {
   test("fixture stdio server: test, enable, allow-list enforced in chat, remove", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    // The raw form sits under Advanced.
+    await page.getByTestId("mcp-advanced").locator("summary").click();
     await page.getByTestId("mcp-add-open").click();
     await page.getByTestId("mcp-form-id").fill("echo");
     await page.getByTestId("mcp-form-name").fill("Echo fixture");
@@ -76,6 +101,9 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-server-echo")).toBeVisible();
     expect(await page.content()).not.toContain(ENV_SECRET);
 
+    // The row's first view is its name, state and On/Off switch; Test, Edit and Remove are under Details.
+    await expect(page.getByTestId("mcp-test-echo")).toBeHidden();
+    await page.getByTestId("mcp-details-echo").locator("summary").click();
     await page.getByTestId("mcp-test-echo").click();
     await expect(page.getByTestId("mcp-test-result-echo")).toContainText("OK");
     await expect(page.getByTestId("mcp-test-result-echo")).toContainText("echo, read_env");
@@ -108,6 +136,7 @@ test.describe("mcp manager", () => {
 
     // Remove, through the confirm.
     await openSettings(page);
+    await page.getByTestId("mcp-details-echo").locator("summary").click();
     await page.getByTestId("mcp-remove-echo").click();
     await page.getByTestId("mcp-remove-confirm-echo-confirm").click();
     await expect(page.getByTestId("mcp-server-echo")).toHaveCount(0);
@@ -119,11 +148,15 @@ test.describe("mcp manager", () => {
     const KIRO_VALUE = "e2e-kiro-fixture-value-4417";
     await gotoApp(page, server);
     await openSettings(page);
+    // The three-step guide is out of the first view (under Advanced).
+    await expect(page.getByTestId("mcp-guide")).toBeHidden();
     await expect(page.getByTestId("mcp-guide")).toContainText("Pick a server");
     await expect(page.getByTestId("mcp-guide")).toContainText("Switch it on");
     // The raw form stays collapsed until asked for.
     await expect(page.getByTestId("mcp-form")).toHaveCount(0);
 
+    // The scan on open says what it found; Pick opens the checklist.
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText(/Found \d+ tools? already set up in Kiro\. Use them\?/);
     await page.getByTestId("mcp-import-open").click();
     const tool = page.getByTestId("mcp-import-item-playwright-mcp");
     await expect(tool).toContainText("used by 2 agents · in your Kiro settings");
@@ -140,6 +173,7 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-import-check-playwright-mcp")).toBeDisabled();
 
     await expect(page.getByTestId("mcp-status-playwright-mcp")).toHaveText("Off");
+    await page.getByTestId("mcp-details-playwright-mcp").locator("summary").click();
     await expect(page.getByTestId("mcp-keys-playwright-mcp")).toContainText("BROWSER_FIXTURE_TOKEN · set");
     await expect(page.getByTestId("mcp-status-my-tools")).toHaveText("Off");
     await expect(page.getByTestId("mcp-enable-playwright-mcp")).not.toBeChecked();
@@ -155,5 +189,94 @@ test.describe("mcp manager", () => {
     await page.getByTestId("mcp-form-env-value-0").fill("typed-by-owner-8812");
     await page.getByTestId("mcp-form-save").click();
     await expect(page.getByTestId("mcp-status-playwright-mcp")).toHaveText("Off");
+  });
+
+  // Setup brief item 2. The two cards come from a local preset pack that
+  // launches this repo's fixture server (and a script that does not exist), so
+  // Connect's test really runs and no npx / uvx package is ever started.
+  test("connect an app: tested first, switched on only if the test passes", async ({ page, server }) => {
+    const pack = {
+      presets: [
+        { id: "echo-app", name: "Echo app", description: "A fixture app for this test.", transport: "stdio", command: process.execPath, args: [fixture], env: [{ key: "FIXTURE_TOKEN", label: "Fixture token", required: true }] },
+        { id: "broken-app", name: "Broken app", description: "Never starts.", transport: "stdio", command: process.execPath, args: [`${fixture}.missing`] },
+      ],
+    };
+    fs.writeFileSync(path.join(server.home, "mcp-presets.local.json"), JSON.stringify(pack));
+    await gotoApp(page, server);
+    await openSettings(page);
+
+    // The six app cards, in order, as a list. Browser has no preset yet.
+    const apps = page.getByTestId("mcp-apps").locator(":scope > li");
+    await expect(apps).toHaveCount(6);
+    await expect(apps.locator("strong")).toHaveText(["Gmail", "Google Drive", "Calendar", "Outlook", "Slack", "Browser"]);
+    await expect(page.getByTestId("mcp-app-browser-connect")).toBeDisabled();
+    await expect(page.getByTestId("mcp-app-browser-connect")).toHaveText("Coming soon");
+    await expect(page.getByTestId("mcp-servers-empty")).toBeVisible();
+
+    // Pass: Connect asks for the one value, tests, then switches it on.
+    await page.getByTestId("mcp-preset-echo-app-connect").click();
+    await expect(page.getByTestId("mcp-preset-echo-app-submit")).toBeDisabled();
+    await page.getByTestId("mcp-preset-echo-app").getByTestId("mcp-preset-field-FIXTURE_TOKEN").fill(ENV_SECRET);
+    await page.getByTestId("mcp-preset-echo-app-submit").click();
+    await expect(page.getByTestId("mcp-preset-echo-app-ok")).toHaveText("✓ Connected");
+    await expect(page.getByTestId("mcp-preset-echo-app-connect")).toHaveCount(0);
+    await expect(page.getByTestId("mcp-status-echo-app")).toHaveText("Working");
+    await expect(page.getByTestId("mcp-enable-echo-app")).toBeChecked();
+    expect(await page.content()).not.toContain(ENV_SECRET);
+    expect(fs.readFileSync(path.join(server.home, "mcp-servers.json"), "utf8")).not.toContain(ENV_SECRET);
+
+    // Fail: one red line and one fix; the server is added but left switched off.
+    await page.getByTestId("mcp-preset-broken-app-connect").click();
+    await expect(page.getByTestId("mcp-preset-broken-app-error")).toContainText("Could not connect:");
+    await expect(page.getByTestId("mcp-preset-broken-app-fix")).toContainText("then press Connect again.");
+    await expect(page.getByTestId("mcp-preset-broken-app-ok")).toHaveCount(0);
+    await expect(page.getByTestId("mcp-status-broken-app")).toContainText(/Off|Test failed/);
+    await expect(page.getByTestId("mcp-enable-broken-app")).not.toBeChecked();
+    const saved = JSON.parse(fs.readFileSync(path.join(server.home, "mcp-servers.json"), "utf8")) as { servers?: { id: string; enabled: boolean }[] } | { id: string; enabled: boolean }[];
+    const list = Array.isArray(saved) ? saved : (saved.servers ?? []);
+    expect(list.find((s) => s.id === "broken-app")?.enabled).toBe(false);
+    expect(list.find((s) => s.id === "echo-app")?.enabled).toBe(true);
+
+    // The On/Off switch is the whole exclude control.
+    await page.getByTestId("mcp-enable-echo-app").uncheck();
+    await expect(page.getByTestId("mcp-status-echo-app")).toHaveText("Off");
+    await expect(page.getByTestId("mcp-preset-echo-app-connect")).toBeVisible();
+  });
+
+  test("import line: Yes adds everything found, switched off", async ({ page, server }) => {
+    await gotoApp(page, server);
+    await openSettings(page);
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText("Use them?");
+    await page.getByTestId("mcp-import-yes").click();
+    await expect(page.getByTestId("mcp-import-line-done")).toContainText(/Added \d+, switched off/);
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText("No new tools found.");
+    await expect(page.getByTestId("mcp-import-yes")).toHaveCount(0);
+    await expect(page.getByTestId("mcp-import-rescan")).toBeVisible();
+    await expect(page.getByTestId("mcp-status-playwright-mcp")).toHaveText("Off");
+    await expect(page.getByTestId("mcp-enable-playwright-mcp")).not.toBeChecked();
+  });
+
+  test("search filters the app list, and the section fits a phone", async ({ page, server }) => {
+    await gotoApp(page, server);
+    await openSettings(page);
+    // Phone width from here on (gotoApp waits for the desktop sidebar).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("mcp-preset-github")).toBeVisible();
+    await page.getByTestId("mcp-preset-search").fill("slack");
+    await expect(page.getByTestId("mcp-preset-slack")).toBeVisible();
+    await expect(page.getByTestId("mcp-preset-github")).toHaveCount(0);
+    await page.getByTestId("mcp-preset-search").fill("no-such-app");
+    await expect(page.getByTestId("mcp-preset-none")).toHaveText("No apps match.");
+    await page.getByTestId("mcp-preset-search").fill("");
+    await expect(page.getByTestId("mcp-preset-github")).toBeVisible();
+
+    // 390 px wide: no sideways scroll, with a Details fold open (the long launch line wraps).
+    await page.getByTestId("mcp-app-gmail-details").locator("summary").click();
+    const over = await page.evaluate(() => {
+      const section = document.querySelector('[data-testid="mcp-section"]')!;
+      return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, section: section.scrollWidth - section.clientWidth };
+    });
+    expect(over.page).toBeLessThanOrEqual(0);
+    expect(over.section).toBeLessThanOrEqual(0);
   });
 });

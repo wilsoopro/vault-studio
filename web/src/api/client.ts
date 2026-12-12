@@ -68,6 +68,7 @@ import type {
   LessonImportResult,
   LessonScope,
   LessonSource,
+  McpConnectResult,
   McpImportResult,
   McpImportSource,
   McpPreset,
@@ -1153,6 +1154,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled, ...(defaultAgent !== undefined ? { defaultAgent } : {}) }),
     }).then((r) => r.server),
+  /** "Connect an app": the server tests it and switches it on only if the test passes. */
+  connectMcpServer: (id: string, defaultAgent?: boolean) =>
+    req<McpConnectResult>(`/api/mcp/servers/${encodeURIComponent(id)}/connect`, {
+      method: "POST",
+      body: JSON.stringify(defaultAgent === undefined ? {} : { defaultAgent }),
+    }),
   /** S6: add / remove a server on the default agent's MCP allow list. */
   setMcpDefaultAgent: (id: string, add: boolean) =>
     req<{ server: McpServerPublic }>(`/api/mcp/servers/${encodeURIComponent(id)}/default-agent`, { method: "POST", body: JSON.stringify({ add }) }).then((r) => r.server),

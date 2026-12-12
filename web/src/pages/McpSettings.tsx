@@ -24,15 +24,26 @@
  * Code; added switched off, values go to the secrets store), and the raw form
  * tucked under "Add your own (advanced)". Each server row shows one plain
  * state word.
+ *
+ * Setup brief item 2 ("Connect an app"): the first view is one import line
+ * (scanned on open: "Found N tools already set up in ... Use them?" Yes /
+ * Pick, or "None found" with Scan again), six app cards with one Connect
+ * button each, the added servers with an On/Off switch, and the full preset
+ * list ("More apps") under a search box. Connect creates the server from its
+ * preset, the server tests it and switches it on only if the test passes
+ * (POST /mcp/servers/:id/connect). The launch line, licence, pinned version
+ * and docs link sit under each card's Details fold; the three-step guide,
+ * the raw form, the secrets note and the agent-CLI note sit under Advanced.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import type { McpImportCandidate, McpImportResult, McpImportSource, McpPreset, McpServerPublic, McpTestResult } from "@shared/types";
+import type { McpImportCandidate, McpImportResult, McpImportSource, McpPreset, McpPresetField, McpServerPublic, McpTestResult } from "@shared/types";
 import { DEFAULT_AGENT_NAME } from "@shared/types";
 import { programOf } from "@shared/mcp-known";
 import { api, type McpServerInput } from "../api/client";
 import { useStore } from "../store";
 import { ConfirmDialog, Field } from "../components/ops";
 import { ImportList, canImport, filterCandidates, serverStateWord, toneColor, transportLabel } from "../components/McpImportList";
+import { AppCardView, CONNECT_APPS, ImportLineView, SOURCE_LABEL, cardState, connectFix, filterPresets, presetHelp, type CardOp, type ConnectApp, type ImportFound, type ImportScan } from "../components/McpConnect";
 
 const muted = { color: "var(--text-dim)", fontSize: 13 } as const;
 const errText = { color: "var(--danger)", fontSize: 13 } as const;
@@ -220,46 +231,61 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
 
 /* ------------------------------- preset form ------------------------------ */
 
-function PresetForm({ preset, onDone, onCancel }: { preset: McpPreset; onDone: () => void; onCancel: () => void }) {
+/**
+ * The only values Connect asks for: a new server's required fields (its
+ * sign-in or key), or the ones an already-added server is still missing.
+ * Optional fields keep their safe defaults (Google starts read-only) and can
+ * be changed later with Edit.
+ */
+export function fieldsToAsk(preset: McpPreset, server: McpServerPublic | undefined): McpPresetField[] {
+  const all = [...preset.env, ...(preset.headers ?? [])];
+  return server ? all.filter((f) => server.missing.includes(f.key)) : all.filter((f) => f.required);
+}
+
+/** Typed values -> the env / headers body of a preset (an http preset takes headers). */
+function presetValues(preset: McpPreset, values: Record<string, string>, addPrefix: boolean): { env?: Record<string, string>; headers?: Record<string, string> } {
+  // S6: an http preset (GitHub) asks for header values instead of env.
+  const headerFields = new Map((preset.headers ?? []).map((f) => [f.key, f]));
+  const filled = Object.entries(values).filter(([, v]) => v.trim() !== "");
+  if (preset.transport !== "http") return { env: Object.fromEntries(filled.filter(([k]) => !headerFields.has(k))) };
+  const headers = Object.fromEntries(
+    filled
+      .filter(([k]) => headerFields.has(k))
+      .map(([k, v]) => {
+        // Creating from a preset adds the prefix (e.g. "Bearer ") on the server; an edit has to add it here.
+        const prefix = addPrefix ? headerFields.get(k)?.valuePrefix : undefined;
+        return [k, prefix && !v.trimStart().toLowerCase().startsWith(prefix.toLowerCase()) ? `${prefix}${v.trim()}` : v];
+      }),
+  );
+  return { headers };
+}
+
+function ConnectForm({ preset, fields, testId, onSubmit, onCancel }: { preset: McpPreset; fields: McpPresetField[]; testId: string; onSubmit: (values: Record<string, string>) => void; onCancel: () => void }) {
   const base = useId();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [err, setErr] = useState<string | undefined>();
-  // S6: an http preset (GitHub) asks for header values instead of env.
-  const headerKeys = new Set((preset.headers ?? []).map((f) => f.key));
-  const fields = [...preset.env, ...(preset.headers ?? [])];
-  async function save(e: FormEvent) {
+  const ready = fields.every((f) => (values[f.key] ?? "").trim() !== "");
+  function submit(e: FormEvent) {
     e.preventDefault();
-    try {
-      const filled = Object.entries(values).filter(([, v]) => v.trim() !== "");
-      const env = Object.fromEntries(filled.filter(([k]) => !headerKeys.has(k)));
-      const headers = Object.fromEntries(filled.filter(([k]) => headerKeys.has(k)));
-      await api.createMcpFromPreset(preset.id, preset.transport === "http" ? { headers } : { env });
-      onDone();
-    } catch (ex) {
-      setErr(errMessage(ex));
-    }
+    if (ready) onSubmit(values);
   }
   return (
-    <form onSubmit={(e) => void save(e)} aria-label={`Add ${preset.name}`} data-testid={`mcp-preset-form-${preset.id}`} style={{ marginTop: 8 }}>
+    <form onSubmit={submit} aria-label={`Connect ${preset.name}`} data-testid={`${testId}-form`} style={{ marginTop: 8 }}>
       {fields.map((f) => (
-        <Field key={f.key} label={`${f.label} — ${f.key}${f.required ? " (required)" : ""}`} htmlFor={`${base}-${f.key}`}>
+        <Field key={f.key} label={f.label} htmlFor={`${base}-${f.key}`}>
           <input
             id={`${base}-${f.key}`}
             type="password"
             autoComplete="new-password"
             className="vs-input mono"
             data-testid={`mcp-preset-field-${f.key}`}
-            aria-required={f.required}
-            placeholder={f.default !== undefined ? `default: ${f.default}` : ""}
+            aria-required="true"
             value={values[f.key] ?? ""}
             onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
           />
-          {f.help && <div style={{ ...muted, fontSize: 12 }}>{f.help}</div>}
         </Field>
       ))}
-      {err && <div role="alert" style={errText}>{err}</div>}
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="submit" className="vs-btn" data-testid={`mcp-preset-save-${preset.id}`}>Add (switched off)</button>
+        <button type="submit" className="vs-btn" data-testid={`${testId}-submit`} disabled={!ready}>Connect</button>
         <button type="button" className="vs-btn-ghost vs-btn" onClick={onCancel}>Cancel</button>
       </div>
     </form>
@@ -267,17 +293,33 @@ function PresetForm({ preset, onDone, onCancel }: { preset: McpPreset; onDone: (
 }
 
 /**
- * A preset counts as added when a server was created from it, or (a preset that
- * launches a bare program) when a server already launches the same program,
- * e.g. one imported from Kiro under its Kiro name. Stops the same server being
- * added twice.
+ * The server a preset already has: one created from it, or (a preset that
+ * launches a bare program) one that already launches the same program, e.g.
+ * one imported from Kiro under its Kiro name.
  */
-export function presetAdded(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): boolean {
-  if (!servers) return false;
-  if (servers.some((s) => s.preset === preset.id)) return true;
+export function presetServer(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): McpServerPublic | undefined {
+  if (!servers) return undefined;
+  const made = servers.find((s) => s.preset === preset.id);
+  if (made) return made;
   const program = preset.transport === "stdio" ? programOf(preset.command) : undefined;
+  if (program === undefined) return undefined;
   // By program, or by the Kiro name (an import keeps it as its id) when a wrapper launches the program.
-  return program !== undefined && servers.some((s) => s.id === program || (s.transport === "stdio" && programOf(s.command) === program));
+  return servers.find((s) => s.id === program || (s.transport === "stdio" && programOf(s.command) === program));
+}
+
+/** A preset counts as added when it has a server (see presetServer). Stops the same server being added twice. */
+export function presetAdded(preset: McpPreset, servers: readonly McpServerPublic[] | undefined): boolean {
+  return presetServer(preset, servers) !== undefined;
+}
+
+/** The server behind a "Connect an app" card: its own preset's, or one from a preset that also covers the app. */
+export function appServer(app: ConnectApp, presets: readonly McpPreset[], servers: readonly McpServerPublic[] | undefined): McpServerPublic | undefined {
+  for (const id of [app.presetId, ...(app.also ?? [])]) {
+    const preset = presets.find((p) => p.id === id);
+    const server = preset && presetServer(preset, servers);
+    if (server) return server;
+  }
+  return undefined;
 }
 
 /** S6: what a preset runs: its launch line, or the hosted URL an http preset dials. */
@@ -285,19 +327,24 @@ export function presetLaunchLine(preset: McpPreset): string {
   return preset.transport === "http" ? (preset.url ?? "") : [preset.command ?? "", ...preset.args].join(" ").trim();
 }
 
-export function PresetCard({ preset, added, onAdded }: { preset: McpPreset; added: boolean; onAdded: () => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Everything a card keeps out of the first view: the full description, what
+ * it runs (launch line or hosted URL), licence, pinned version, docs link,
+ * the one-time setup step and the caveats.
+ */
+export function PresetDetails({ preset, lead }: { preset: McpPreset; lead?: string }) {
   return (
-    <li className="vs-card" data-testid={`mcp-preset-${preset.id}`} style={{ padding: 10, marginBottom: 8 }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <strong>{preset.name}</strong>
+    <>
+      {lead && <div style={{ marginTop: 4 }}>{lead}</div>}
+      <div style={{ marginTop: 4 }}>{preset.description}</div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
         {/* Feature C: a local-pack preset came from the user's out-of-repo file. */}
         {preset.source === "local" && (
           <span className="vs-chip" data-testid={`mcp-preset-local-${preset.id}`}>Local pack</span>
         )}
         {/* A bare-program preset: whether it is on this machine's PATH. */}
         {preset.installed === true && <span className="vs-chip" data-testid={`mcp-preset-installed-${preset.id}`} style={{ color: "var(--ok, var(--text))" }}>Found on this machine</span>}
-        {preset.installed === false && <span className="vs-chip" data-testid={`mcp-preset-installed-${preset.id}`} style={{ color: "var(--danger)" }}>Not found on this machine</span>}
+        {preset.installed === false && <span className="vs-chip" data-testid={`mcp-preset-installed-${preset.id}`}>Not found on this machine</span>}
         {preset.licence && <span className="vs-chip">licence: {preset.licence}</span>}
         {/* Fix round F1 (n2): the launch line runs exactly this version. */}
         {preset.version !== undefined && <span className="vs-chip" data-testid={`mcp-preset-version-${preset.id}`}>version {preset.version} (pinned)</span>}
@@ -305,17 +352,8 @@ export function PresetCard({ preset, added, onAdded }: { preset: McpPreset; adde
         {preset.deprecated && (
           <span className="vs-chip" data-testid={`mcp-preset-deprecated-${preset.id}`} style={{ color: "var(--danger)" }}>deprecated</span>
         )}
-        <span className="vs-chip mono">{presetLaunchLine(preset)}</span>
-        <div style={{ flex: 1 }} />
-        {added ? (
-          <span className="vs-chip">added</span>
-        ) : (
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-preset-add-${preset.id}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "Close" : "Add"}
-          </button>
-        )}
       </div>
-      <div style={{ ...muted, marginTop: 4 }}>{preset.description}</div>
+      <div className="mono" style={{ fontSize: 12, marginTop: 4, wordBreak: "break-all" }}>{presetLaunchLine(preset)}</div>
       {preset.deprecated && (
         <div role="note" style={{ ...errText, fontSize: 12, marginTop: 4 }} data-testid={`mcp-preset-deprecated-note-${preset.id}`}>
           Deprecated: {preset.deprecated}
@@ -328,9 +366,70 @@ export function PresetCard({ preset, added, onAdded }: { preset: McpPreset; adde
       )}
       {preset.setupNote && <div style={{ ...muted, fontSize: 12, marginTop: 4 }} data-testid={`mcp-preset-setup-${preset.id}`}>{preset.setupNote}</div>}
       {preset.notes?.map((n) => <div key={n} style={{ ...muted, fontSize: 12 }}>{n}</div>)}
-      {open && !added && <PresetForm preset={preset} onCancel={() => setOpen(false)} onDone={() => { setOpen(false); onAdded(); }} />}
-    </li>
+    </>
   );
+}
+
+/**
+ * One connectable card (an app card, or a preset under "More apps"). Connect
+ * asks only for the values it must have, creates the server from the preset
+ * (switched off), then the server tests it and switches it on only if the
+ * test passes. A failure shows one red line and one fix; the server stays off.
+ */
+export function PresetCard({
+  preset,
+  server,
+  onChanged,
+  app,
+  initialOp,
+}: {
+  preset: McpPreset;
+  /** The server this preset already has, if any. */
+  server: McpServerPublic | undefined;
+  onChanged: () => void;
+  /** Set for one of the six app cards: its own name, help line and test id. */
+  app?: ConnectApp;
+  /** For view tests: start in this state. */
+  initialOp?: CardOp;
+}) {
+  const [op, setOp] = useState<CardOp | undefined>(initialOp);
+  const testId = app ? `mcp-app-${app.id}` : `mcp-preset-${preset.id}`;
+  const fields = fieldsToAsk(preset, server);
+  const state = cardState(server, op);
+
+  async function connect(values: Record<string, string> = {}) {
+    setOp({ kind: "testing" });
+    try {
+      let target = server;
+      if (!target) target = await api.createMcpFromPreset(preset.id, presetValues(preset, values, false));
+      else if (Object.keys(values).length > 0) target = await api.updateMcpServer(target.id, presetValues(preset, values, true));
+      // Tested by the server; switched on (and offered to the default agent) only when the test passes.
+      const result = await api.connectMcpServer(target.id, true);
+      setOp(result.enabled ? undefined : { kind: "failed", error: result.test.error ?? "the test did not pass" });
+    } catch (e) {
+      setOp({ kind: "failed", error: errMessage(e) });
+    } finally {
+      onChanged();
+    }
+  }
+
+  return (
+    <AppCardView
+      testId={testId}
+      name={app?.name ?? preset.name}
+      help={app?.help ?? presetHelp(preset)}
+      state={state}
+      fix={state.kind === "failed" ? connectFix(preset, state.error) : undefined}
+      onConnect={() => (fields.length > 0 ? setOp({ kind: "form" }) : void connect())}
+      form={<ConnectForm preset={preset} fields={fields} testId={testId} onSubmit={(v) => void connect(v)} onCancel={() => setOp(undefined)} />}
+      details={<PresetDetails preset={preset} lead={app?.detail} />}
+    />
+  );
+}
+
+/** An app with no preset yet: shown, but switched off, so the list never has a silent gap. */
+export function ComingSoonCard({ app }: { app: ConnectApp }) {
+  return <AppCardView testId={`mcp-app-${app.id}`} name={app.name} help={app.help} state={{ kind: "soon" }} />;
 }
 
 /* ------------------------------- server row ------------------------------- */
@@ -404,61 +503,67 @@ export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChan
 
   const state = serverStateWord(s, test && test !== "testing" ? test : undefined);
   const usage = usageText(s);
+  const on = wanted ?? s.enabled;
   return (
     <li className="vs-card" data-testid={`mcp-server-${s.id}`} style={{ padding: 10, marginBottom: 8 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <strong>{s.name}</strong>
-        <span className="vs-chip mono">{s.id}</span>
-        <span className="vs-chip" title="How it connects">{transportLabel(s.transport)}</span>
-        {s.source && <span className="vs-chip">from {s.source === "kiro" ? "Kiro" : "Claude Code"}</span>}
-        <span className="vs-chip" data-testid={`mcp-status-${s.id}`} style={toneColor[state.tone] ? { color: toneColor[state.tone] } : undefined}>{state.text}</span>
+        <strong style={{ minWidth: 0, overflowWrap: "anywhere" }}>{s.name}</strong>
+        <span className="vs-chip" data-testid={`mcp-status-${s.id}`} style={{ whiteSpace: "normal", overflowWrap: "anywhere", ...(toneColor[state.tone] ? { color: toneColor[state.tone] } : {}) }}>{state.text}</span>
         {s.enabled && s.status.connected && (
           <span className="vs-chip" data-testid={`mcp-tools-${s.id}`}>{s.status.tools.length} tool{s.status.tools.length === 1 ? "" : "s"}</span>
         )}
         <div style={{ flex: 1 }} />
+        {/* The whole "exclude" control: one On/Off switch per server. */}
         <label htmlFor={enableId} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
-          <input id={enableId} type="checkbox" data-testid={`mcp-enable-${s.id}`} checked={wanted ?? s.enabled} aria-busy={busy} onChange={(e) => void toggle(e.target.checked)} />
-          Switched on
+          <input id={enableId} type="checkbox" role="switch" data-testid={`mcp-enable-${s.id}`} aria-label={`${s.name} on or off`} checked={on} aria-checked={on} aria-busy={busy} onChange={(e) => void toggle(e.target.checked)} />
+          {on ? "On" : "Off"}
         </label>
-        {offerDefault && (
-          <label htmlFor={defaultAgentId} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
-            <input id={defaultAgentId} type="checkbox" data-testid={`mcp-default-agent-${s.id}`} checked={toDefault} onChange={(e) => setToDefault(e.target.checked)} />
-            Make available to the default agent
-          </label>
-        )}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-test-${s.id}`} aria-label={`Test ${s.name}`} disabled={test === "testing"} onClick={() => void runTest()}>
-          {test === "testing" ? "Testing…" : "Test"}
-        </button>
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-edit-${s.id}`} aria-label={`Edit ${s.name}`} onClick={onEdit}>Edit</button>
-        <button type="button" className="vs-btn-danger vs-btn" data-testid={`mcp-remove-${s.id}`} aria-label={`Remove ${s.name}`} onClick={() => setConfirmRemove(true)}>Remove</button>
       </div>
-      <div className="mono" style={{ ...muted, fontSize: 12, marginTop: 4, wordBreak: "break-all" }}>
-        {s.transport === "stdio" ? [s.command, ...s.args].join(" ") : s.url}
-      </div>
-      {(s.envKeys.length > 0 || s.headerKeys.length > 0) && (
-        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }} data-testid={`mcp-keys-${s.id}`}>
-          {[...s.envKeys, ...s.headerKeys].map((k) => <span key={k} className="vs-chip mono">{k} · set</span>)}
-        </div>
-      )}
-      {s.missing.length > 0 && <div style={{ ...errText, fontSize: 12, marginTop: 4 }}>Press Edit and fill in {s.missing.join(", ")} before switching it on.</div>}
-      {usage && (
-        <div data-testid={`mcp-used-by-${s.id}`} role={usage.warn ? "alert" : undefined} style={{ ...(usage.warn ? errText : muted), fontSize: 12, marginTop: 4, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      {s.missing.length > 0 && <div style={{ ...errText, fontSize: 12, marginTop: 4 }}>Open Details, press Edit and fill in {s.missing.join(", ")} before switching it on.</div>}
+      {usage?.warn && (
+        <div data-testid={`mcp-used-by-${s.id}`} role="alert" style={{ ...errText, fontSize: 12, marginTop: 4, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span>{usage.text}</span>
-          {usage.warn && (
-            <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-add-default-${s.id}`} onClick={() => void addToDefault()}>
-              Make available to the default agent
-            </button>
-          )}
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-add-default-${s.id}`} onClick={() => void addToDefault()}>
+            Make available to the default agent
+          </button>
         </div>
       )}
       {s.deprecated && <div data-testid={`mcp-deprecated-${s.id}`} style={{ ...errText, fontSize: 12, marginTop: 4 }}>Deprecated: {s.deprecated}</div>}
-      {s.builds && <div style={{ ...muted, fontSize: 12 }}>Offered to CI builds (Claude Code).</div>}
       {err && <div role="alert" style={errText}>{err}</div>}
-      {test && test !== "testing" && (
-        <div role="status" data-testid={`mcp-test-result-${s.id}`} style={{ ...(test.ok ? muted : errText), marginTop: 4 }}>
-          {test.ok ? `OK in ${(test.durationMs / 1000).toFixed(1)} s — tools: ${test.tools?.map((t) => t.name).join(", ") || "none"}` : `Failed: ${test.error}`}
+      <details data-testid={`mcp-details-${s.id}`} style={{ ...muted, marginTop: 4 }}>
+        <summary>Details</summary>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+          <span className="vs-chip mono">{s.id}</span>
+          <span className="vs-chip" title="How it connects">{transportLabel(s.transport)}</span>
+          {s.source && <span className="vs-chip">from {s.source === "kiro" ? "Kiro" : "Claude Code"}</span>}
+          {offerDefault && (
+            <label htmlFor={defaultAgentId} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
+              <input id={defaultAgentId} type="checkbox" data-testid={`mcp-default-agent-${s.id}`} checked={toDefault} onChange={(e) => setToDefault(e.target.checked)} />
+              Make available to the default agent
+            </label>
+          )}
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-test-${s.id}`} aria-label={`Test ${s.name}`} disabled={test === "testing"} onClick={() => void runTest()}>
+            {test === "testing" ? "Testing…" : "Test"}
+          </button>
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-edit-${s.id}`} aria-label={`Edit ${s.name}`} onClick={onEdit}>Edit</button>
+          <button type="button" className="vs-btn-danger vs-btn" data-testid={`mcp-remove-${s.id}`} aria-label={`Remove ${s.name}`} onClick={() => setConfirmRemove(true)}>Remove</button>
         </div>
-      )}
+        <div className="mono" style={{ fontSize: 12, marginTop: 4, wordBreak: "break-all" }}>
+          {s.transport === "stdio" ? [s.command, ...s.args].join(" ") : s.url}
+        </div>
+        {(s.envKeys.length > 0 || s.headerKeys.length > 0) && (
+          <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }} data-testid={`mcp-keys-${s.id}`}>
+            {[...s.envKeys, ...s.headerKeys].map((k) => <span key={k} className="vs-chip mono">{k} · set</span>)}
+          </div>
+        )}
+        {usage && !usage.warn && <div data-testid={`mcp-used-by-${s.id}`} style={{ fontSize: 12, marginTop: 4 }}>{usage.text}</div>}
+        {s.builds && <div style={{ fontSize: 12 }}>Offered to CI builds (Claude Code).</div>}
+        {test && test !== "testing" && (
+          <div role="status" data-testid={`mcp-test-result-${s.id}`} style={{ ...(test.ok ? muted : errText), marginTop: 4 }}>
+            {test.ok ? `OK in ${(test.durationMs / 1000).toFixed(1)} s — tools: ${test.tools?.map((t) => t.name).join(", ") || "none"}` : `Failed: ${test.error}`}
+          </div>
+        )}
+      </details>
       <ConfirmDialog
         open={confirmRemove}
         testId={`mcp-remove-confirm-${s.id}`}
@@ -475,8 +580,6 @@ export function ServerRow({ s, onChanged, onEdit }: { s: McpServerPublic; onChan
 }
 
 /* ------------------------------ import panel ------------------------------ */
-
-const SOURCE_LABEL: Record<McpImportSource, string> = { kiro: "Kiro", claude: "Claude Code" };
 
 /**
  * Wave 9 merge: the checklist rows for an import dry run. A later entry that
@@ -505,9 +608,9 @@ export function importCandidates(result: McpImportResult): McpImportCandidate[] 
  * (main's wave 9 UI) over S6's dry run. "Add selected" imports the ticked
  * servers switched off; their values go to this machine's secrets store.
  */
-function ImportPanel({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
+function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAdded: () => void; onClose: () => void; initialSource?: McpImportSource }) {
   const filterId = useId();
-  const [source, setSource] = useState<McpImportSource>("kiro");
+  const [source, setSource] = useState<McpImportSource>(initialSource);
   const [preview, setPreview] = useState<McpImportResult | undefined>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
@@ -572,7 +675,7 @@ function ImportPanel({ onAdded, onClose }: { onAdded: () => void; onClose: () =>
       </p>
       {err && <div role="alert" style={errText}>Could not read {label}&apos;s settings: {err}</div>}
       {!scan && !err && <div style={muted}>Looking for {label}&apos;s settings…</div>}
-      {scan && scan.length === 0 && <div style={muted} data-testid="mcp-import-empty">No MCP servers found in {label}&apos;s settings. Choose a preset below instead.</div>}
+      {scan && scan.length === 0 && <div style={muted} data-testid="mcp-import-empty">No MCP servers found in {label}&apos;s settings. Connect an app below instead.</div>}
       {scan && scan.length > 0 && (
         <>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 6 }}>
@@ -605,20 +708,110 @@ function ImportPanel({ onAdded, onClose }: { onAdded: () => void; onClose: () =>
 
 /* --------------------------------- section -------------------------------- */
 
+/**
+ * Everything the first view leaves out: the three steps by hand, the raw
+ * "add your own" form, where typed values are kept, and how agent CLIs get
+ * the servers. Closed until asked for.
+ */
+function AdvancedFold({ adding, onAdd, onDone, onCancel }: { adding: boolean; onAdd: () => void; onDone: () => void; onCancel: () => void }) {
+  return (
+    <details data-testid="mcp-advanced" style={{ marginTop: 10 }}>
+      <summary style={{ fontSize: 14, cursor: "pointer" }}>Advanced</summary>
+      <div className="vs-card" data-testid="mcp-guide" style={{ padding: 10, margin: "8px 0 10px" }}>
+        <ol style={{ margin: 0, paddingLeft: 20, fontSize: 14, lineHeight: 1.6 }}>
+          <li><strong>Pick a server</strong> (import from Kiro or Claude Code, connect an app, or add your own).</li>
+          <li><strong>Test it.</strong> Open Details on its row and press Test to check it starts and see its tools. Connect does this for you.</li>
+          <li>
+            <strong>Switch it on.</strong> Turn its switch <em>On</em>. Under Details, leave <em>Make available to the default agent</em> ticked so the
+            default agent ({DEFAULT_AGENT_NAME}) can use it, or add it to another agent&apos;s <em>MCP servers</em> list (agent editor).
+          </li>
+        </ol>
+      </div>
+      {adding ? (
+        <ServerForm onCancel={onCancel} onDone={onDone} />
+      ) : (
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-add-open" onClick={onAdd}>Add your own server</button>
+      )}
+      <p style={{ ...muted, fontSize: 12 }}>
+        Values you enter or import (keys, tokens, ids) are stored as secrets on this machine and are never shown again.
+      </p>
+      <p style={{ ...muted, fontSize: 12 }} data-testid="mcp-cli-note">
+        Agent CLIs: Claude Code is given the enabled servers through a temporary config file (in chat only the agent's allowed
+        servers; in builds only servers offered to CI builds). Antigravity CLI, Codex CLI and Kiro CLI use their own MCP configuration
+        for now.
+      </p>
+    </details>
+  );
+}
+
+const IMPORT_SOURCES: readonly McpImportSource[] = ["kiro", "claude"];
+
+/** One tool's dry run as the import line counts it: what can still be added, and everything it found. */
+export function importFound(result: McpImportResult): ImportFound {
+  const rows = importCandidates(result);
+  return { source: result.source, fresh: rows.filter(canImport).length, total: rows.length };
+}
+
 export function McpSection() {
   const [servers, setServers] = useState<McpServerPublic[] | undefined>();
-  const [presets, setPresets] = useState<McpPreset[]>([]);
+  // Undefined until the list arrives, so the cards never flash "Coming soon" while loading.
+  const [presets, setPresets] = useState<McpPreset[] | undefined>();
   const [mode, setMode] = useState<{ kind: "add" } | { kind: "edit"; id: string } | undefined>();
   const [importing, setImporting] = useState(false);
+  const [pickSource, setPickSource] = useState<McpImportSource>("kiro");
   const [err, setErr] = useState<string | undefined>();
+  const [query, setQuery] = useState("");
+  const [scan, setScan] = useState<ImportScan>({ kind: "loading" });
+  const [importBusy, setImportBusy] = useState(false);
+  const [importDone, setImportDone] = useState<string | undefined>();
+  const scanned = useRef<McpImportResult[]>([]);
   const presetsId = useId();
+  const searchId = useId();
   const load = useCallback(() => {
     api.listMcpServers().then((s) => { setServers(s); setErr(undefined); }).catch((e) => setErr(errMessage(e)));
   }, []);
+  // The scan on open: a dry run of both tools' settings. Nothing is added and nothing is started.
+  const rescan = useCallback(() => {
+    setScan({ kind: "loading" });
+    Promise.all(IMPORT_SOURCES.map((s) => api.importMcp(s, { dryRun: true })))
+      .then((results) => {
+        scanned.current = results;
+        setScan({ kind: "done", found: results.map(importFound) });
+      })
+      .catch((e) => setScan({ kind: "error", message: errMessage(e) }));
+  }, []);
   useEffect(() => {
     load();
+    rescan();
     api.listMcpPresets().then(setPresets).catch(() => setPresets([]));
-  }, [load]);
+  }, [load, rescan]);
+
+  /** "Yes": add every server the scan found. Like every import they are added switched off. */
+  async function addAllFound() {
+    setImportBusy(true);
+    try {
+      let added = 0;
+      for (const result of scanned.current) {
+        const ids = importCandidates(result).filter(canImport).map((c) => c.id);
+        if (ids.length === 0) continue;
+        added += (await api.importMcp(result.source, { dryRun: false, ids })).created?.length ?? 0;
+      }
+      setImportDone(added > 0 ? `Added ${added}, switched off. Switch on the ones you want below.` : "Nothing was added.");
+      rescan();
+    } catch (e) {
+      setScan({ kind: "error", message: errMessage(e) });
+    } finally {
+      setImportBusy(false);
+      load();
+    }
+  }
+  /** "Pick": the checklist, opened on the first tool that has something new. */
+  function openChecklist() {
+    const first = scan.kind === "done" ? (scan.found.find((f) => f.fresh > 0) ?? scan.found.find((f) => f.total > 0)) : undefined;
+    setPickSource(first?.source ?? "kiro");
+    setImporting(true);
+  }
+  const shown = filterPresets(presets ?? [], query);
   const editing = mode?.kind === "edit" ? servers?.find((s) => s.id === mode.id) : undefined;
   // Tools board "Import from Kiro": opens Settings here with the import panel already open.
   const settingsFocus = useStore((s) => s.settingsFocus);
@@ -633,53 +826,42 @@ export function McpSection() {
 
   return (
     <section ref={sectionRef} data-testid="mcp-section" aria-labelledby="mcp-heading" style={{ marginTop: 18 }}>
-      <h3 id="mcp-heading" style={{ fontSize: 15, marginBottom: 4 }}>MCP servers</h3>
-      <p style={{ ...muted, marginTop: 0 }}>MCP servers give your agents extra tools, such as reading mail, searching documents or driving a browser.</p>
-      <div className="vs-card" data-testid="mcp-guide" style={{ padding: 10, marginBottom: 10 }}>
-        <ol style={{ margin: "0 0 8px", paddingLeft: 20, fontSize: 14, lineHeight: 1.6 }}>
-          <li><strong>Pick a server</strong> (import from Kiro or Claude Code, choose a preset, or add your own).</li>
-          <li><strong>Test it.</strong> Press Test on its row to check it starts and see its tools.</li>
-          <li>
-            <strong>Switch it on.</strong> Tick <em>Switched on</em>. Leave <em>Make available to the default agent</em> ticked so the
-            default agent ({DEFAULT_AGENT_NAME}) can use it, or add it to another agent&apos;s <em>MCP servers</em> list (agent editor below).
-          </li>
-        </ol>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="vs-btn" data-testid="mcp-import-open" aria-expanded={importing} onClick={() => setImporting(!importing)}>
-            {importing ? "Close Import" : "Import from Kiro / Claude Code"}
-          </button>
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-preset-jump" onClick={() => document.getElementById(presetsId)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-            Choose a preset
-          </button>
-          {!mode && (
-            <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-add-open" onClick={() => setMode({ kind: "add" })}>
-              Add your own (advanced)
-            </button>
-          )}
-        </div>
-      </div>
-      {importing && <ImportPanel onAdded={load} onClose={() => setImporting(false)} />}
-      {err && <div role="alert" style={errText}>Could not load MCP servers: {err}</div>}
-      {mode?.kind === "add" && <ServerForm onCancel={() => setMode(undefined)} onDone={() => { setMode(undefined); load(); }} />}
+      <h3 id="mcp-heading" style={{ fontSize: 15, marginBottom: 4 }}>Connect an app</h3>
+      <p style={{ ...muted, marginTop: 0 }}>Apps give your assistant extra tools, such as mail and files.</p>
+      <ImportLineView scan={scan} busy={importBusy} done={importDone} onYes={() => void addAllFound()} onPick={openChecklist} onRescan={rescan} />
+      {importing && <ImportPanel key={pickSource} initialSource={pickSource} onAdded={() => { load(); rescan(); }} onClose={() => setImporting(false)} />}
+      {err && <div role="alert" style={errText}>Could not load your apps: {err}</div>}
+      {!presets && <p role="status" style={muted} data-testid="mcp-apps-loading">Loading apps…</p>}
+      {presets && (
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Apps you can connect" data-testid="mcp-apps">
+          {CONNECT_APPS.map((app) => {
+            const own = presets.find((p) => p.id === app.presetId);
+            if (!own) return <ComingSoonCard key={app.id} app={app} />;
+            const server = appServer(app, presets, servers);
+            // A server made from another preset that covers this app (Drive) keeps that preset's fields.
+            const preset = presets.find((p) => p.id === server?.preset) ?? own;
+            return <PresetCard key={app.id} app={app} preset={preset} server={server} onChanged={load} />;
+          })}
+        </ul>
+      )}
+      <h4 style={{ fontSize: 14, marginBottom: 6 }}>Your apps</h4>
       {editing && <ServerForm key={editing.id} editing={editing} onCancel={() => setMode(undefined)} onDone={() => { setMode(undefined); load(); }} />}
-      <h4 style={{ fontSize: 14, marginBottom: 6 }}>Your servers</h4>
       <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0 }} aria-label="Configured MCP servers">
         {servers?.map((s) => <ServerRow key={s.id} s={s} onChanged={load} onEdit={() => setMode({ kind: "edit", id: s.id })} />)}
       </ul>
-      {servers && servers.length === 0 && <p style={muted}>No MCP servers yet. Start with step 1 above.</p>}
-      <p style={{ ...muted, fontSize: 12 }}>
-        Values you enter or import (keys, tokens, ids) are stored as secrets on this machine and are never shown again.
-      </p>
-      <p style={{ ...muted, fontSize: 12 }} data-testid="mcp-cli-note">
-        Agent CLIs: Claude Code is given the enabled servers through a temporary config file (in chat only the agent's allowed
-        servers; in builds only servers offered to CI builds). Antigravity CLI, Codex CLI and Kiro CLI use their own MCP configuration
-        for now.
-      </p>
-      <h4 id={presetsId} style={{ fontSize: 14, marginBottom: 6 }}>Presets</h4>
-      <p style={{ ...muted, marginTop: 0, fontSize: 12 }}>Each preset is added switched off; fill in your own details, test it, then switch it on.</p>
+      {!servers && !err && <p role="status" style={muted}>Loading your apps…</p>}
+      {servers && servers.length === 0 && <p style={muted} data-testid="mcp-servers-empty">No apps connected yet. Press Connect on one above.</p>}
+      <h4 id={presetsId} style={{ fontSize: 14, marginBottom: 6 }}>More apps</h4>
+      <Field label="Search apps" htmlFor={searchId}>
+        <input id={searchId} type="search" className="vs-input" data-testid="mcp-preset-search" placeholder="Name or what it does" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </Field>
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Public presets">
-        {presets.map((p) => <PresetCard key={p.id} preset={p} added={presetAdded(p, servers)} onAdded={load} />)}
+        {shown.map((p) => <PresetCard key={p.id} preset={p} server={presetServer(p, servers)} onChanged={load} />)}
       </ul>
+      {presets && shown.length === 0 && (
+        <p role="status" style={muted} data-testid="mcp-preset-none">{query.trim() ? "No apps match." : "No more apps to show."}</p>
+      )}
+      <AdvancedFold adding={mode?.kind === "add"} onAdd={() => setMode({ kind: "add" })} onDone={() => { setMode(undefined); load(); }} onCancel={() => setMode(undefined)} />
     </section>
   );
 }

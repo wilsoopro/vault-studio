@@ -10,7 +10,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpImportResult, McpPreset, McpServerPublic } from "@shared/types";
-import { PresetCard, ServerRow, importCandidates, presetAdded, presetLaunchLine, usageText } from "./McpSettings";
+import { CONNECT_APPS } from "../components/McpConnect";
+import { ComingSoonCard, PresetCard, ServerRow, appServer, fieldsToAsk, importCandidates, importFound, presetAdded, presetLaunchLine, presetServer, usageText } from "./McpSettings";
 
 const preset = (over: Partial<McpPreset> = {}): McpPreset => ({
   id: "p",
@@ -40,7 +41,9 @@ const server = (over: Partial<McpServerPublic> = {}): McpServerPublic => ({
   status: { connected: false, tools: [] },
   ...over,
 });
-const card = (p: McpPreset) => renderToStaticMarkup(<PresetCard preset={p} added={false} onAdded={() => {}} />);
+const card = (p: McpPreset) => renderToStaticMarkup(<PresetCard preset={p} server={undefined} onChanged={() => {}} />);
+/** The first view of a card: everything outside its Details fold. */
+const firstView = (html: string) => html.replace(/<details[\s\S]*?<\/details>/g, "");
 const row = (s: McpServerPublic) => renderToStaticMarkup(<ServerRow s={s} onChanged={() => {}} onEdit={() => {}} />);
 
 describe("preset cards", () => {
@@ -68,6 +71,119 @@ describe("preset cards", () => {
     expect(html).toContain('data-testid="mcp-preset-hosted-p"');
     expect(html).not.toContain("mcp-preset-version-p");
     expect(card(preset())).toContain("version 1.0.0 (pinned)");
+  });
+});
+
+describe("connect cards (setup brief item 2)", () => {
+  const google = preset({
+    id: "google",
+    name: "Google: Gmail, Calendar, Drive, Docs, Sheets",
+    description: "Search and read your Gmail, Google Calendar, Drive files, Docs and Sheets.",
+    command: "uvx",
+    args: ["--from", "workspace-mcp==2.0.1", "workspace-mcp"],
+    version: "2.0.1",
+    env: [
+      { key: "GOOGLE_OAUTH_CLIENT_ID", label: "Your Google Cloud OAuth client id", required: true },
+      { key: "WORKSPACE_MCP_READ_ONLY", label: "Read-only", required: false, default: "true" },
+    ],
+    setupNote: "Create an OAuth client first.",
+  });
+  const gmail = CONNECT_APPS.find((a) => a.id === "gmail")!;
+  const appCard = (s: McpServerPublic | undefined, initialOp?: Parameters<typeof PresetCard>[0]["initialOp"]) =>
+    renderToStaticMarkup(<PresetCard preset={google} app={gmail} server={s} onChanged={() => {}} initialOp={initialOp} />);
+
+  it("idle: name, one help line and one Connect button; the package details stay in the fold", () => {
+    const html = appCard(undefined);
+    const first = firstView(html);
+    expect(first).toContain("Gmail");
+    expect(first).toContain(gmail.help);
+    expect(first.match(/<button/g)).toHaveLength(1);
+    expect(first).toContain('data-testid="mcp-app-gmail-connect"');
+    for (const hidden of ["workspace-mcp", "licence", "pinned", "Docs:", "OAuth client first"]) expect(first).not.toContain(hidden);
+    for (const kept of ["workspace-mcp==2.0.1", "licence: MIT", "version 2.0.1 (pinned)", "Docs:", "OAuth client first"]) expect(html).toContain(kept);
+  });
+
+  it("testing: the button is busy and cannot be pressed twice", () => {
+    const html = appCard(undefined, { kind: "testing" });
+    expect(html).toContain('data-state="testing"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Testing…<\/button>/);
+  });
+
+  it("connected: a green tick and no Connect button", () => {
+    const html = appCard(server({ preset: "google", enabled: true, status: { connected: true, tools: ["a"] } }));
+    expect(html).toContain('data-testid="mcp-app-gmail-ok"');
+    expect(html).toContain("✓ Connected");
+    expect(html).not.toContain("mcp-app-gmail-connect");
+  });
+
+  it("failed: one red line, one fix, and Connect to try again", () => {
+    const html = appCard(server({ preset: "google" }), { kind: "failed", error: "spawn uvx ENOENT" });
+    expect(html).toContain('data-testid="mcp-app-gmail-error"');
+    expect(html).toContain("Could not connect: spawn uvx ENOENT");
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toContain("Install uv, then press Connect again.");
+    expect(html).toContain('data-testid="mcp-app-gmail-connect"');
+    expect(html).not.toContain("mcp-app-gmail-ok");
+  });
+
+  it("the form asks only for what Connect must have", () => {
+    expect(fieldsToAsk(google, undefined).map((f) => f.key)).toEqual(["GOOGLE_OAUTH_CLIENT_ID"]);
+    // An added server: only the values it is still missing.
+    expect(fieldsToAsk(google, server({ preset: "google" }))).toEqual([]);
+    expect(fieldsToAsk(google, server({ preset: "google", missing: ["GOOGLE_OAUTH_CLIENT_ID"] })).map((f) => f.key)).toEqual(["GOOGLE_OAUTH_CLIENT_ID"]);
+    const html = appCard(undefined, { kind: "form" });
+    expect(html).toContain('data-testid="mcp-preset-field-GOOGLE_OAUTH_CLIENT_ID"');
+    expect(html).not.toContain("mcp-preset-field-WORKSPACE_MCP_READ_ONLY");
+    // Nothing typed yet: Connect stays off.
+    expect(html).toMatch(/data-testid="mcp-app-gmail-submit"[^>]*disabled=""|disabled=""[^>]*data-testid="mcp-app-gmail-submit"/);
+  });
+
+  it("an app with no preset is shown as Coming soon, switched off", () => {
+    const browser = CONNECT_APPS.find((a) => a.id === "browser")!;
+    expect(browser.presetId).toBeUndefined();
+    const html = renderToStaticMarkup(<ComingSoonCard app={browser} />);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Coming soon<\/button>/);
+    expect(html).not.toContain("<details");
+  });
+
+  it("appServer: the app's own preset first, then one that also covers it", () => {
+    const drive = CONNECT_APPS.find((a) => a.id === "google-drive")!;
+    const presets = [google, preset({ id: "google-workspace" })];
+    expect(appServer(drive, presets, [])).toBeUndefined();
+    expect(appServer(drive, presets, [server({ id: "gw", preset: "google-workspace" })])?.id).toBe("gw");
+    expect(appServer(drive, presets, [server({ id: "gw", preset: "google-workspace" }), server({ id: "g", preset: "google" })])?.id).toBe("g");
+    expect(appServer(gmail, presets, [server({ id: "gw", preset: "google-workspace" })])).toBeUndefined();
+    expect(presetServer(google, [server({ id: "g", preset: "google" })])?.id).toBe("g");
+  });
+});
+
+describe("server rows: one On/Off switch", () => {
+  it("shows the switch and the state, and keeps the rest under Details", () => {
+    const off = firstView(row(server()));
+    expect(off).toContain('role="switch"');
+    expect(off).toContain(">Off</label>");
+    expect(off.match(/<button/g)).toBeNull();
+    expect(off).not.toContain("mcp-test-s1");
+    expect(firstView(row(server({ enabled: true, status: { connected: true, tools: [] } })))).toContain(">On</label>");
+    for (const id of ["mcp-test-s1", "mcp-edit-s1", "mcp-remove-s1"]) expect(row(server())).toContain(id);
+  });
+});
+
+describe("the import line counts", () => {
+  it("importFound: what can still be added, and everything found", () => {
+    const base = { referencedBy: 0, inSettings: true, variants: 1, from: "~/.claude.json", disabledInSource: false, warnings: [] as string[], transport: "stdio" as const, command: "x", args: [], envKeys: [], headerKeys: [] };
+    const found = importFound({
+      source: "claude",
+      dryRun: true,
+      files: ["~/.claude.json"],
+      found: [
+        { ...base, id: "a", name: "A", alreadyAdded: true },
+        { ...base, id: "b", name: "B", alreadyAdded: false },
+        { ...base, id: "c", name: "C", alreadyAdded: false, error: "bad" },
+      ],
+      conflicts: [{ id: "a", reason: "exists" }],
+    });
+    expect(found).toEqual({ source: "claude", fresh: 1, total: 3 });
   });
 });
 
