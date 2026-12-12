@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "vault-studio": "scripts/gen-token.mjs"
+    "vault-studio": "scripts/start.mjs"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.web.json --noEmit",
@@ -17,7 +17,7 @@
     "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch server/index.ts --dev-origins",
     "dev:web": "vite",
-    "start": "npm run build && npm run start:api",
+    "start": "node scripts/start.mjs",
     "start:api": "tsx server/index.ts",
     "preview": "vite preview",
     "preview:local": "node scripts/start-local.mjs",
@@ -26,6 +26,7 @@
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "leak-scan": "node scripts/leak-scan.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "token": "node scripts/gen-token.mjs",
     "desktop": "node scripts/start-desktop.mjs"
   },
   "dependencies": {
