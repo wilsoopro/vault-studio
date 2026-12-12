@@ -61,6 +61,15 @@ describe("awsSignInCommand", () => {
     expect(Object.keys(cmd!).sort()).toEqual(["args", "binary"]);
   });
 
+  it("uses aws login (the browser sign-in) for a profile without SSO when asked", () => {
+    expect(awsSignInCommand(setup(), "y", { browserLogin: true })?.args).toEqual(["login", "--profile", "y"]);
+    expect(awsSignInCommand(setup(), undefined, { browserLogin: true })?.args).toEqual(["login"]);
+  });
+
+  it("keeps aws sso login for an SSO profile even when the browser sign-in is asked for", () => {
+    expect(awsSignInCommand(setup(), "x", { browserLogin: true })?.args).toEqual(["sso", "login", "--profile", "x"]);
+  });
+
   it("returns undefined when the AWS CLI is not on PATH", () => {
     expect(awsSignInCommand({ PATH: dir(), PATHEXT: ".EXE;.CMD;.BAT" }, "x")).toBeUndefined();
   });

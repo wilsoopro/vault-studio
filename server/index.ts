@@ -30,7 +30,8 @@ import { registerDevicesApi, registerLoginRoutes, registerPairApi } from "./logi
 import { createDeviceStore } from "./devices.js";
 import { createFailureLimiter, createPairingStore } from "./pairing.js";
 import { isEntryPoint } from "./entry.js";
-import { readSecrets, readSecretRefs, setProviderApiKey, usageCheckpointKey, writeSecrets, SECRET_MASK } from "./secrets.js";
+import { bedrockCredentialsProblem, bedrockSecretValues, parseBedrockCredentials, readSecrets, readSecretRefs, setProviderApiKey, setProviderBedrockCredentials, usageCheckpointKey, writeSecrets, SECRET_MASK } from "./secrets.js";
+import { awsCliSupportsLogin, bedrockErrorCode, AWS_LOGIN_MIN_VERSION, type BedrockAuthMode } from "../shared/bedrock.js";
 import { agentRestrictsTools } from "./approval/delegation.js";
 import { createProviderFromConfig, providerConfigOf, resolveProviderName } from "./providers/registry.js";
 import { binaryPathProblem, configDirProblem, createCli, isLoopback, openSignInWindow } from "./providers/cli/api.js";
@@ -515,11 +516,23 @@ const PICK_PROVIDER_TYPES: readonly ProviderConfig["type"][] = ["bedrock", "anth
  */
 function applySecretsToConfig(config: Config, secretsPath: string): void {
   const secrets = readSecrets(secretsPath);
+  const modes: Record<string, BedrockAuthMode> = {};
   for (const [name, p] of Object.entries(config.providers)) {
     const stored = secrets[name]?.apiKey;
     if (stored) p.apiKey = stored;
+    if (p.type === "bedrock") modes[name] = secrets[name]?.bedrock?.mode ?? "chain";
   }
+  bedrockAuthByConfig.set(config, modes);
 }
+
+/**
+ * How each Bedrock provider signs in ("chain", "keys" or "bearer"), noted
+ * whenever secrets are merged into a config. Only the mode is kept here: the
+ * credentials themselves stay in the secrets store and are read by the
+ * adapter when it builds a client. publicConfig() reports the mode so the
+ * browser can say "Saved" without ever receiving a value.
+ */
+const bedrockAuthByConfig = new WeakMap<Config, Record<string, BedrockAuthMode>>();
 
 /** Remove secret entries for providers that no longer exist in the config. */
 function pruneOrphanSecrets(secretsPath: string, keep: string[]): void {
@@ -686,6 +699,8 @@ function publicConfig(config: Config): Record<string, unknown> {
         ...(p.binaryPath ? { binaryPath: p.binaryPath } : {}),
         ...(p.configDir ? { configDir: p.configDir } : {}),
         hasApiKey: Boolean(p.apiKey),
+        // Bedrock: which sign-in is in use. A mode word only, never a credential.
+        ...(p.type === "bedrock" ? { bedrockAuth: bedrockAuthByConfig.get(config)?.[name] ?? "chain" } : {}),
       },
     ]),
   );
@@ -772,7 +787,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const stamp = `${mtime}|${inline.length}|${inline.join("\u0000").length}`;
     if (stamp === secretsStamp) return liveSecrets;
     secretsStamp = stamp;
-    const stored = Object.values(readSecrets(paths.secretsJson)).flatMap((s) => (s.apiKey ? [s.apiKey] : []));
+    // Pasted Bedrock access keys and API keys are scrubbed like every other secret.
+    const stored = Object.values(readSecrets(paths.secretsJson)).flatMap((s) => [...(s.apiKey ? [s.apiKey] : []), ...bedrockSecretValues(s.bedrock)]);
     const refs = Object.values(readSecretRefs(paths.secretsJson));
     const next = [...new Set([token, ...inline, ...stored, ...refs].filter((v) => typeof v === "string" && v.length >= 4))];
     liveSecrets.splice(0, liveSecrets.length, ...next);
@@ -840,7 +856,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // The single provider-construction boundary. Overridable in tests so the
   // Bedrock AWS SDK calls can be mocked with a fake (no real creds / network).
   const providerFactory =
-    opts.providerFactory ?? ((pc: ProviderConfig) => (pc.type === "cli" ? cli.provider(pc) : createProviderFromConfig(pc)));
+    opts.providerFactory ??
+    ((pc: ProviderConfig, name: string) =>
+      pc.type === "cli"
+        ? cli.provider(pc)
+        : // A Bedrock provider reads its pasted keys / API key from the secrets store each time it builds a client.
+          createProviderFromConfig(pc, { bedrockCredentials: () => readSecrets(paths.secretsJson)[name]?.bedrock }));
   // Wave 5 review (M2): every provider the server builds is wrapped ONCE in
   // the metering decorator (server/usage/ledger.ts): it asks the usage
   // budget before every model round, holds a reserved estimate while the
@@ -1969,7 +1990,57 @@ export function createApp(opts: CreateAppOptions): AppContext {
       res.json({ ok: true, models, ...(detail ? { detail } : {}) });
     } catch (err) {
       // A failed connection is an expected outcome, not a server error.
+      // Bedrock also answers WHY as a code, which the sign-in card turns into one line and one fix.
+      if (type === "bedrock") {
+        // A service message can quote the access key ID it refused: scrub stored values before it leaves.
+        const error = redactString((err as Error).message, { secrets: allSecrets() }).slice(0, 500);
+        res.json({ ok: false, error, code: bedrockErrorCode(err) });
+        return;
+      }
       res.json({ ok: false, error: (err as Error).message });
+    }
+  });
+
+  // The AWS Bedrock sign-in card: store pasted access keys or a Bedrock API
+  // key for one Bedrock provider. The values go to the 0600 secrets store and
+  // nowhere else: not config.json, not a log, not a response (the reply is the
+  // public config, which carries only the mode word).
+  api.put("/providers/:name/bedrock-credentials", (req: Request, res: Response) => {
+    const name = String(req.params["name"] ?? "");
+    if (providerConfigOf(config, name)?.type !== "bedrock") {
+      res.status(400).json({ error: `"${name}" is not a saved AWS Bedrock provider` });
+      return;
+    }
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const trimmed = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+    const creds = parseBedrockCredentials(trimmed);
+    const problem = !creds ? "Fill in every field for the sign-in you chose." : bedrockCredentialsProblem(creds);
+    if (!creds || problem) {
+      res.status(400).json({ error: problem });
+      return;
+    }
+    try {
+      setProviderBedrockCredentials(paths.secretsJson, name, creds);
+      applySecretsToConfig(config, paths.secretsJson);
+      allSecrets();
+      res.json({ ok: true, config: publicConfig(config) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+  // Remove them again: the provider goes back to the AWS credential chain.
+  api.delete("/providers/:name/bedrock-credentials", (req: Request, res: Response) => {
+    const name = String(req.params["name"] ?? "");
+    if (providerConfigOf(config, name)?.type !== "bedrock") {
+      res.status(400).json({ error: `"${name}" is not a saved AWS Bedrock provider` });
+      return;
+    }
+    try {
+      setProviderBedrockCredentials(paths.secretsJson, name, undefined);
+      applySecretsToConfig(config, paths.secretsJson);
+      res.json({ ok: true, config: publicConfig(config) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
     }
   });
 
@@ -2001,9 +2072,11 @@ export function createApp(opts: CreateAppOptions): AppContext {
         prices: () => config.modelPrices,
         estimateUsd: () => config.budget.reserveUsd,
       });
-      res.json(await chatProbe(metered, model, chatProbeTimeoutMs(current.type)));
+      const result = await chatProbe(metered, model, chatProbeTimeoutMs(current.type));
+      // Bedrock: say WHY a prompt failed as a code too (the usual one here is a model not turned on).
+      res.json(!result.ok && current.type === "bedrock" ? { ...result, code: bedrockErrorCode(result.error) } : result);
     } catch (err) {
-      res.json({ ok: false, error: redactString((err as Error).message).slice(0, 500), ms: 0 });
+      res.json({ ok: false, error: redactString((err as Error).message).slice(0, 500), ms: 0, ...(current.type === "bedrock" ? { code: bedrockErrorCode(err) } : {}) });
     }
   });
 
@@ -2011,7 +2084,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // AWS config file (never the credentials file, never any value).
   // Refresh the AWS sign-in in a visible window on this computer: `aws sso login`
   // (SSO profile) or `aws configure`. Studio never sees the PIN or keys.
-  api.post("/tools/aws/login", (req: Request, res: Response) => {
+  api.post("/tools/aws/login", async (req: Request, res: Response) => {
     if (!isLoopback(req.socket.remoteAddress)) {
       res.status(403).json({ error: "Sign in opens a window on the computer running Studio, so it only works from that computer." });
       return;
@@ -2019,7 +2092,19 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
     const asked = typeof body["profile"] === "string" ? body["profile"] : undefined;
     const fromConfig = Object.values(config.providers).find((p) => p.type === "bedrock")?.profile;
-    const cmd = awsSignInCommand(process.env, asked ?? fromConfig);
+    // The Bedrock card's "Sign in with AWS" asks for the browser sign-in
+    // (`aws login`), which needs a recent AWS CLI. Other callers keep the
+    // older behaviour (aws sso login, or aws configure).
+    let browserLogin = false;
+    if (body["browser"] === true) {
+      const { cli: awsCli } = await awsStatus();
+      if (awsCli.installed && !awsCliSupportsLogin(awsCli.version)) {
+        res.status(409).json({ error: `Sign in with AWS needs AWS CLI ${AWS_LOGIN_MIN_VERSION} or newer. Install the latest AWS CLI, then try again.` });
+        return;
+      }
+      browserLogin = true;
+    }
+    const cmd = awsSignInCommand(process.env, asked ?? fromConfig, { browserLogin });
     if (!cmd) {
       res.status(409).json({ error: "The AWS CLI is not installed. Install it from aws.amazon.com/cli, then press Refresh AWS sign-in again." });
       return;

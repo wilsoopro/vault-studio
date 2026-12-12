@@ -158,6 +158,19 @@ describe("S7 wizard steps", () => {
     expect(local).toContain("Connected: 1 model available.");
   });
 
+  it("provider: Bedrock shows the sign-in card when given one, in place of its fields, test button and model list", () => {
+    const base = { fields: { profile: "", region: "", apiKey: "", baseURL: "" }, hasKey: false, models: ["m1"], model: "m1", onChoice: noop, onField: noop, onTest: noop, onModel: noop };
+    const card = <div data-testid="the-bedrock-card" />;
+    const bedrock = renderToStaticMarkup(<ProviderStepView {...base} choice="bedrock" bedrockCard={card} />);
+    expect(bedrock).toContain('data-testid="the-bedrock-card"');
+    expect(bedrock).not.toContain("setup-provider-");
+    // Every other choice is as before: the card belongs to Bedrock only.
+    const local = renderToStaticMarkup(<ProviderStepView {...base} choice="local" bedrockCard={card} />);
+    expect(local).not.toContain("the-bedrock-card");
+    expect(local).toContain('data-testid="setup-provider-test"');
+    expect(local).toContain('data-testid="setup-provider-model"');
+  });
+
   it("cost, folders and done views", () => {
     const cost = renderToStaticMarkup(<CostStepView priceCount={0} amount="50" mode="warn" onLoadPrices={noop} onAmount={noop} onMode={noop} />);
     expect(cost).toContain('data-testid="setup-load-prices"');

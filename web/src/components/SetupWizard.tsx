@@ -28,6 +28,8 @@ import type { CliId, CliStatus, SetupStatus } from "@shared/types";
 import { CLI_INSTALL } from "../../../shared/cli-engines";
 import { api } from "../api/client";
 import { useStore } from "../store";
+import { BedrockSignInCard } from "./BedrockSignInCard";
+import { bedrockDefaultBody, bedrockProviderName } from "../lib/bedrock-card";
 import {
   AI_TOOL_NOTE,
   SETUP_STEPS,
@@ -182,9 +184,13 @@ export interface ProviderStepViewProps {
   onField: (k: keyof ProviderFields, v: string) => void;
   onTest: () => void;
   onModel: (m: string) => void;
+  /** The AWS Bedrock sign-in card, shown in place of the plain Bedrock fields when Bedrock is picked. */
+  bedrockCard?: ReactNode;
 }
 
 export function ProviderStepView(p: ProviderStepViewProps) {
+  // The Bedrock card has its own Test connection and model list.
+  const ownCard = p.choice === "bedrock" && Boolean(p.bedrockCard);
   const field = (k: keyof ProviderFields, label: string, placeholder: string, type = "text") => (
     <label className="vs-setup-field">
       <span className="vs-field-label">{label}</span>
@@ -213,7 +219,9 @@ export function ProviderStepView(p: ProviderStepViewProps) {
           </label>
         ))}
       </div>
-      {p.choice === "bedrock" && (
+      {/* Bedrock: the sign-in card when the wizard supplies it (it saves and tests itself), else the plain fields. */}
+      {p.choice === "bedrock" && p.bedrockCard}
+      {p.choice === "bedrock" && !p.bedrockCard && (
         <div className="vs-setup-fields">
           {field("profile", "AWS profile", "blank = the default credential chain")}
           {field("region", "AWS region", "e.g. us-east-1")}
@@ -223,7 +231,7 @@ export function ProviderStepView(p: ProviderStepViewProps) {
         <div className="vs-setup-fields">{field("apiKey", "API key", p.hasKey ? "a key is stored (leave blank to keep it)" : "paste your key", "password")}</div>
       )}
       {p.choice === "local" && <div className="vs-setup-fields">{field("baseURL", "Server URL", "http://localhost:11434/v1")}</div>}
-      {p.choice !== undefined && p.choice !== "mock" && (
+      {p.choice !== undefined && p.choice !== "mock" && !ownCard && (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="setup-provider-test" onClick={p.onTest}>
             Test connection
@@ -235,7 +243,7 @@ export function ProviderStepView(p: ProviderStepViewProps) {
           )}
         </div>
       )}
-      {p.choice !== undefined && p.choice !== "mock" && p.models.length > 0 && (
+      {p.choice !== undefined && p.choice !== "mock" && !ownCard && p.models.length > 0 && (
         <label className="vs-setup-field" style={{ marginTop: 8 }}>
           <span className="vs-field-label">Default model</span>
           <select className="vs-select" data-testid="setup-provider-model" value={p.model} onChange={(e) => p.onModel(e.target.value)}>
@@ -667,6 +675,13 @@ function SetupWizardInner() {
       publishCliRow(done.cli, clis);
       return;
     }
+    if (step === "provider" && choice === "bedrock") {
+      // The Bedrock card saved its own region, keys and model as the user went;
+      // continuing only makes that provider the default (creating it, on the
+      // default region, when the card was never tested).
+      await s.saveConfig(bedrockDefaultBody(cfg, bedrockProviderName(cfg)));
+      return;
+    }
     if (step === "provider") {
       const { name, input } = draft();
       // Keeping the mock that is already the default changes nothing.
@@ -753,6 +768,7 @@ function SetupWizardInner() {
           onField: (k, v) => setFields((f) => ({ ...f, [k]: v })),
           onTest: () => void testConnection(),
           onModel: setModel,
+          bedrockCard: <BedrockSignInCard />,
         }}
       />
     );

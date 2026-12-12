@@ -38,6 +38,7 @@ import { JarvisSettingsSection } from "../components/JarvisSettingsSection";
 import { SlackerSettingsSection } from "../components/SlackerSettingsSection";
 import { ConfirmDialog } from "../components/ops";
 import { ToolsBoard } from "../components/ToolsBoard";
+import { BedrockSignInCard } from "../components/BedrockSignInCard";
 import { providerDraftsFrom } from "../lib/provider-drafts";
 import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
@@ -518,6 +519,9 @@ export function ProvidersEditor() {
         </ConfirmDialog>
       </div>
 
+      {/* AWS Bedrock sign-in: adds the Bedrock provider when there is none, edits it when there is. */}
+      <BedrockSignInCard {...(Object.values(config.providers).some((p) => p.type === "bedrock") ? {} : { heading: "Add AWS Bedrock" })} />
+
       {/* Per-provider editors */}
       {Object.entries(drafts).map(([name, d]) => (
         <div key={name} data-testid={`provider-edit-${name}`} className="vs-card" style={{ padding: 12, marginBottom: 10 }}>
@@ -665,7 +669,9 @@ export function ProvidersEditor() {
         </div>
       ))}
 
-      {/* Add a provider */}
+      {/* Add a provider (any type, by name): folded away, the Bedrock card above covers the common case. */}
+      <details data-testid="add-provider-advanced" style={{ marginBottom: 12 }}>
+      <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-dim)", marginBottom: 8 }}>Advanced: add another provider</summary>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
         <div>
           <label style={{ fontSize: 12, color: "var(--text-dim)" }}>New provider name (your own label)</label>
@@ -684,6 +690,7 @@ export function ProvidersEditor() {
       <p style={{ color: "var(--text-faint)", fontSize: 12, marginTop: -6 }}>
         Add puts a new provider card above. Fill it in, then press Save settings.
       </p>
+      </details>
 
       {/* Model prices (optional — enables the Usage report's cost estimate) */}
       <section data-testid="model-prices-section" style={{ marginTop: 6, marginBottom: 16 }}>

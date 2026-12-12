@@ -19,8 +19,16 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-/** provider name -> secret bundle. Only `apiKey` today; shaped for growth. */
-export type SecretStore = Record<string, { apiKey?: string }>;
+/**
+ * AWS Bedrock sign-in material pasted into the Bedrock card: access keys
+ * (SigV4) or a Bedrock API key (bearer). Kept per provider, here only.
+ */
+export type BedrockCredentials =
+  | { mode: "keys"; accessKeyId: string; secretAccessKey: string; sessionToken?: string }
+  | { mode: "bearer"; apiKey: string };
+
+/** provider name -> secret bundle: an API key and/or Bedrock credentials. */
+export type SecretStore = Record<string, { apiKey?: string; bedrock?: BedrockCredentials }>;
 
 /** The masked placeholder the API returns and accepts in place of a real key. */
 export const SECRET_MASK = "__VAULT_SECRET_SET__";
@@ -53,11 +61,74 @@ export function readSecrets(file: string): SecretStore {
   const out: SecretStore = {};
   for (const [name, v] of Object.entries(readRaw(file))) {
     if (name === REFS_KEY) continue; // the ref half (item 8) is not a provider
-    if (v && typeof v === "object" && typeof (v as { apiKey?: unknown }).apiKey === "string") {
-      out[name] = { apiKey: (v as { apiKey: string }).apiKey };
-    }
+    if (!v || typeof v !== "object") continue;
+    const entry: SecretStore[string] = {};
+    if (typeof (v as { apiKey?: unknown }).apiKey === "string") entry.apiKey = (v as { apiKey: string }).apiKey;
+    const bedrock = parseBedrockCredentials((v as { bedrock?: unknown }).bedrock);
+    if (bedrock) entry.bedrock = bedrock;
+    if (entry.apiKey !== undefined || entry.bedrock) out[name] = entry;
   }
   return out;
+}
+
+const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+
+/** A well-formed Bedrock credentials entry, or undefined (a half-filled one is never used). */
+export function parseBedrockCredentials(v: unknown): BedrockCredentials | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const c = v as Record<string, unknown>;
+  if (c["mode"] === "keys" && nonEmpty(c["accessKeyId"]) && nonEmpty(c["secretAccessKey"])) {
+    return {
+      mode: "keys",
+      accessKeyId: c["accessKeyId"],
+      secretAccessKey: c["secretAccessKey"],
+      ...(nonEmpty(c["sessionToken"]) ? { sessionToken: c["sessionToken"] } : {}),
+    };
+  }
+  if (c["mode"] === "bearer" && nonEmpty(c["apiKey"])) return { mode: "bearer", apiKey: c["apiKey"] };
+  return undefined;
+}
+
+/** Longest pasted value accepted (a session token is the longest real one, about 1-2 KB). */
+const MAX_CREDENTIAL_CHARS = 8192;
+
+/**
+ * Why a pasted entry cannot be saved, or undefined when it can. The message
+ * names the field, never the value.
+ */
+export function bedrockCredentialsProblem(c: BedrockCredentials): string | undefined {
+  const fields: [string, string | undefined][] =
+    c.mode === "bearer"
+      ? [["Bedrock API key", c.apiKey]]
+      : [["Access key ID", c.accessKeyId], ["Secret access key", c.secretAccessKey], ["Session token", c.sessionToken]];
+  for (const [label, v] of fields) {
+    if (v === undefined) continue;
+    if (v.length > MAX_CREDENTIAL_CHARS) return `${label} is too long.`;
+    // A space or line break inside a key means a bad paste (two values, or a wrapped line).
+    if (/\s/.test(v)) return `${label} has a space or line break in it. Paste it again.`;
+  }
+  if (c.mode === "keys" && !/^[A-Z0-9]{16,128}$/.test(c.accessKeyId)) {
+    return "Access key ID should be 16 or more capital letters and digits.";
+  }
+  return undefined;
+}
+
+/** Every secret string inside a Bedrock credentials entry (for log scrubbing). */
+export function bedrockSecretValues(c: BedrockCredentials | undefined): string[] {
+  if (!c) return [];
+  return c.mode === "bearer" ? [c.apiKey] : [c.accessKeyId, c.secretAccessKey, ...(c.sessionToken ? [c.sessionToken] : [])];
+}
+
+/** Set (or clear, when undefined) one provider's Bedrock credentials on disk; its API key is kept. */
+export function setProviderBedrockCredentials(file: string, provider: string, creds: BedrockCredentials | undefined): void {
+  if (provider === REFS_KEY) throw new Error(`"${REFS_KEY}" is reserved and cannot be a provider name`);
+  const store = readSecrets(file);
+  const entry = { ...store[provider] };
+  if (creds) entry.bedrock = creds;
+  else delete entry.bedrock;
+  if (entry.apiKey !== undefined || entry.bedrock) store[provider] = entry;
+  else delete store[provider];
+  writeSecrets(file, store);
 }
 
 /**
@@ -93,6 +164,9 @@ export function setProviderApiKey(file: string, provider: string, apiKey: string
   const store = readSecrets(file);
   if (apiKey && apiKey.length > 0) {
     store[provider] = { ...store[provider], apiKey };
+  } else if (store[provider]?.bedrock) {
+    // Clearing the API key keeps this provider's Bedrock credentials.
+    store[provider] = { bedrock: store[provider]!.bedrock! };
   } else {
     delete store[provider];
   }
