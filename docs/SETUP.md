@@ -256,30 +256,39 @@ walkthrough, the IAM actions required, and the environment-variable overrides
 ### First run
 
 On the first sign-in a **setup wizard** opens over the app and walks you
-through four steps, with no config.json edit:
+through five steps, one question each, with no config.json edit:
 
-1. **Choose your AI**: cards for Claude Code, Kiro CLI, Antigravity CLI and
-   Codex CLI, in that order. Each shows a state chip and, when installed, a
-   **Sign in** button that opens the tool's own sign-in window on Windows,
-   from loopback only. Studio never sees your password and checks again when
-   you return. Under the cards, **Or use an API provider** offers AWS Bedrock,
-   Anthropic and Local Ollama, with **Test connection**.
-2. **Cost**: **Load bundled prices** and set a monthly budget (warn or block).
-3. **Folders**: pick the folders Studio may read and write, plus an optional
-   notes vault.
-4. **Done**: review the summary and press **Open chat**.
+1. **Which AI do you use?** Claude, ChatGPT (Codex), Gemini, Kiro or AWS
+   Bedrock, as one list. The answer becomes the chat default.
+2. **Sign in**: one **Sign in** button opens the tool's own sign-in window,
+   from loopback only. Studio never sees your password. It asks the tool
+   every 3 seconds (3 minutes at most) and shows a green tick once the tool
+   reports a sign-in; **Check again** asks at once. A tool that is not
+   installed shows grey **Not installed** with an **Install** link. For AWS
+   Bedrock this step shows the AWS Bedrock sign-in card.
+3. **Add your folders**: **Add a folder**, drag one in, or paste a path. The
+   folders become Vault Brain. Adding a folder lets Studio read and write in
+   it; the step says so before the add, and then shows "Found N projects".
+4. **Connect apps**: Gmail, Google Drive and Calendar cards (Google starts
+   read-only), more under **More apps**. Tools already set up in Kiro or
+   Claude Code are offered on one line at the top.
+5. **Safety level**: **Ask me**, **Ask before changes** or **Don't ask**.
 
-For a picked CLI, **Save and continue** turns on **Use for chat**, runs the
-provider's install and sign-in check, and only if that check passes saves the
-CLI as the default provider with model `default`. It creates the unrestricted
-agent named `cli` if missing. There is no separate Agent CLIs step. A check
+The end screen shows one summary line and **Start a chat**.
+
+For an agent tool, **Next** turns on **Use for chat**, runs the provider's
+install and sign-in check, and only if that check passes saves the tool as
+the default provider with model `default`. It creates the unrestricted agent
+named `cli` if missing. A tool that is not signed in yet on step 1 is only
+remembered there; step 2 makes it the default once it is signed in. A check
 that cannot confirm sign-in reports that limitation; it does not prove a model
-request will work.
+request will work. Prices, the monthly budget, API-key providers and the notes
+vault are no longer wizard steps: set them in **Settings**.
 
-Every step can be skipped, and **Finish later** closes the wizard for this
-browser tab. Finishing writes
-`~/.vault-studio/setup.json`, so it does not open again; run it again from
-**Settings → Run setup again**. Until it is finished, `npm run doctor` prints
+Every step has **Skip for now**, and **Finish later** closes the wizard for
+this browser tab. Reopening it (the Home **Setup X of 5** bar, or **Settings →
+Run setup again**) resumes on the step you left. Finishing writes
+`~/.vault-studio/setup.json`, so it does not open again by itself. Until it is finished, `npm run doctor` prints
 `Setup: incomplete (run the wizard at <url>)`. The steps below are the same
 setup done by hand.
 

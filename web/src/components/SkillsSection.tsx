@@ -22,7 +22,7 @@ import { SKILL_IMPORT_PREVIEW_LINES } from "@shared/types";
 import { api } from "../api/client";
 import { FolderPicker } from "./FolderPicker";
 
-/** The setup wizard's first step ("Choose your AI") points here (a pointer only). */
+/** A pointer to this section. The four-step setup wizard showed it on its first step; the five-step one does not. */
 export const SETUP_SKILLS_HINT = "Have Kiro skills? Import them in Settings > Skills.";
 
 /** "12.3 KiB" / "512 B". */

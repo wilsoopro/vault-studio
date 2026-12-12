@@ -193,22 +193,22 @@ normally**, press **Pause everything**. You can resume later.
 
 1. If the setup wizard is not open, go to **Settings** and press
    **Run setup again**. <!-- web/src/pages/Settings.tsx:963 -->
-2. On the first screen, **Choose your AI**, click the card for the AI tool you
-   already use (Claude Code, Kiro CLI, Antigravity CLI or Codex CLI). If its
-   card says **Sign-in needed**, press **Sign in**, finish in the window that
-   opens, then press **Check again**.
-   <!-- web/src/components/SetupWizard.tsx (AiStepView) -->
-3. No AI tool installed? Under **Or use an API provider** pick the
-   provider you already have an account with. If you have none, pick
-   **Local Ollama**. It runs on your own computer and costs nothing, but you
-   must install Ollama yourself first. Then press **Test connection**.
-4. Press **Save and continue**. On the cost screen press **Load bundled prices**.
-5. Press **Finish later**. You will do folders on Day 5.
+2. On the first screen, **Which AI do you use?**, click the AI you already
+   use (Claude, ChatGPT (Codex), Gemini, Kiro or AWS Bedrock) and press
+   **Next**.
+   <!-- web/src/components/SetupSteps.tsx (AiStepView) -->
+3. On **Sign in**, press **Sign in** and finish in the window that opens.
+   Studio checks by itself; a green **Signed in** tick appears. If the tool
+   says **Not installed**, press **Install** first, then **Check again**.
+   For AWS Bedrock, use the sign-in card and press **Test connection**.
+   <!-- web/src/components/SetupSteps.tsx (SignInStepView) -->
+4. Press **Next**.
+5. Press **Finish later**. You will do folders on Day 5; the wizard resumes
+   on the step you left.
 
-**You are done when** the first screen saves without an error. For an AI
-tool the card normally reads **Signed in** (a tool whose sign-in cannot be
-read says so and still saves); for an API provider **Test connection** shows
-a list of models.
+**You are done when** the Sign in step shows the green **Signed in** tick
+and **Next** moves on without a red line (a tool whose sign-in cannot be read
+says so and still moves on).
 
 **If it goes wrong:** a passing check only proves the app can find the tool
 (or list models). It does not prove a chat will work. <!-- README.md:473 --> You will prove that on

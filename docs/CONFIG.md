@@ -143,8 +143,8 @@ window gets focus after opening sign-in. On other hosts, use the CLI's own
 commands in your terminal.
 
 **Make default** appears for an installed, non-default tool that does not
-report Sign-in needed. Like **Save and continue** on the wizard's Choose your
-AI step, it turns on **Use for chat**, runs the provider check (installed and
+report Sign-in needed. Like **Next** on the wizard's Sign in
+step, it turns on **Use for chat**, runs the provider check (installed and
 signed in), and only if that check passes creates the unrestricted agent
 named `cli` if missing, then saves the default provider with model `default`.
 A check that cannot confirm sign-in reports that limitation; it does not prove

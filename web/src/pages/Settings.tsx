@@ -930,8 +930,8 @@ const CLI_CHOICES = [
  * W1-B: plus "Use for chat" (adds / removes its provider), the opt-in "Use my
  * own agents & plugins", a "How to log in" expander and the honest capability
  * label — one CliEngineRow per CLI.
- * S7: exported for the tests. The setup wizard's first step ("Choose your AI")
- * shows the same tools as cards and shares makeCliDefault with this section.
+ * S7: exported for the tests. The setup wizard's Sign in step signs in to
+ * the same tools and shares makeCliDefault with this section.
  * There is deliberately no login, token or key field anywhere here: the app
  * only runs the user's already-logged-in binary.
  */
