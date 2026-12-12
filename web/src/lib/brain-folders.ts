@@ -51,9 +51,21 @@ export interface AddBrainFolderInput {
   projectsBefore: number;
 }
 
+/**
+ * What one add put on the two lists, so a later failure can take exactly
+ * that back off: the folder joined the Brain's folders, and `allowed` says
+ * whether it was also newly added to the allowed folders.
+ */
+export interface FolderAccessAdded {
+  folder: string;
+  allowed: boolean;
+}
+
 export type AddBrainFolderResult =
-  | { ok: true; folder: string; added: boolean; found: number }
-  | { ok: false; error: string };
+  /** `access`: what this add changed (only with `added: true`). */
+  | { ok: true; folder: string; added: boolean; found: number; access?: FolderAccessAdded }
+  /** `access`: the lists WERE changed and stayed changed (only the rescan failed). */
+  | { ok: false; error: string; access?: FolderAccessAdded };
 
 const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/[.\s]+$/, "");
 
@@ -85,15 +97,40 @@ export async function addBrainFolder(input: AddBrainFolderInput, deps: AddBrainF
     if (rootsBefore) await deps.saveAllowedRoots(rootsBefore).catch(() => undefined);
     return { ok: false, error: `Could not add it to Vault Brain: ${reason(e)}. Pick a different folder.` };
   }
+  const access: FolderAccessAdded = { folder, allowed: rootsBefore !== undefined };
   try {
     const { projects, folders } = await deps.rebuild();
     // The server's own count for THIS folder; the growth of the total is only
     // a fallback (it is wrong when another folder changed meanwhile).
     const own = folders?.find((f) => sameFolder(f.folder, folder))?.projects;
-    return { ok: true, folder, added: true, found: own ?? Math.max(0, projects - input.projectsBefore) };
+    return { ok: true, folder, added: true, found: own ?? Math.max(0, projects - input.projectsBefore), access };
   } catch (e) {
-    return { ok: false, error: `The folder was added, but reading it failed: ${reason(e)}. Press Refresh.` };
+    return { ok: false, error: `The folder was added, but reading it failed: ${reason(e)}. Press Refresh.`, access };
   }
+}
+
+/** The server calls removeFolderAccess needs: both lists are read fresh, then saved without the one folder. */
+export interface RemoveFolderAccessDeps extends Pick<AddBrainFolderDeps, "allowedRoots" | "saveAllowedRoots" | "saveBrainRoots"> {
+  /** The Brain's folders as the server has them now. */
+  brainRoots: () => Promise<string[]>;
+  rebuild: () => Promise<unknown>;
+}
+
+/**
+ * Take back what one add put on the lists, and nothing else: each list is
+ * read as it is NOW and saved without that one folder, so a folder added
+ * meanwhile (another tab) stays. The Brain's folders go first (they must
+ * lie inside the allowed folders); the rescan after it is best effort.
+ */
+export async function removeFolderAccess(added: FolderAccessAdded, deps: RemoveFolderAccessDeps): Promise<void> {
+  const other = (r: string): boolean => !sameFolder(r, added.folder);
+  const brain = await deps.brainRoots();
+  if (!brain.every(other)) await deps.saveBrainRoots(brain.filter(other));
+  if (added.allowed) {
+    const roots = await deps.allowedRoots();
+    if (!roots.every(other)) await deps.saveAllowedRoots(roots.filter(other));
+  }
+  await deps.rebuild().catch(() => undefined);
 }
 
 /** Under every Brain folder picker: a synced drive is just a folder. */

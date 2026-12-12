@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { Build, BuildProject } from "@shared/types";
 import type { StudioProject } from "@shared/projects";
-import type { AddBrainFolderResult } from "./brain-folders";
+import { removeFolderAccess, type AddBrainFolderResult } from "./brain-folders";
 import {
   ACTIVE_PROJECT_KEY,
   ALL_PROJECTS_LABEL,
@@ -20,7 +20,6 @@ import {
   PATH_UNKNOWN_LINE,
   PROJECTS_ERROR_LINE,
   STARTER_NOT_IN_BRAIN_LINE,
-  type FolderAccessSnapshot,
   type ProjectFromFolderDeps,
   activeProjectOf,
   buildsForProject,
@@ -123,14 +122,21 @@ describe("newProjectProblem", () => {
   });
 });
 
-const BEFORE: FolderAccessSnapshot = { allowedRoots: ["/work"], brainRoots: ["/work/notes"] };
+interface Lists {
+  allowedRoots: string[];
+  brainRoots: string[];
+}
+const BEFORE: Lists = { allowedRoots: ["/work"], brainRoots: ["/work/notes"] };
 
 /**
  * A fake of the allowed folders and the Brain's folders. `state` is what the
- * lists hold now, `calls` the order of the calls; each step can be made to fail.
+ * lists hold now, `calls` the order of the calls; each step can be made to
+ * fail. Taking a folder back off runs the real removeFolderAccess against
+ * `state`. `scanFails`: the add lands on both lists, then its rescan fails.
+ * `meanwhile`: another tab adds this folder to both lists after the add.
  */
-function access(over: { git?: boolean | Error; allow?: AddBrainFolderResult; register?: Error; restore?: Error } = {}) {
-  const state: FolderAccessSnapshot = { allowedRoots: [...BEFORE.allowedRoots], brainRoots: [...BEFORE.brainRoots] };
+function access(over: { git?: boolean | Error; allow?: AddBrainFolderResult; scanFails?: boolean; meanwhile?: string; register?: Error; restore?: Error } = {}) {
+  const state: Lists = { allowedRoots: [...BEFORE.allowedRoots], brainRoots: [...BEFORE.brainRoots] };
   const calls: string[] = [];
   const deps: ProjectFromFolderDeps = {
     isGitFolder: async (f) => {
@@ -138,22 +144,29 @@ function access(over: { git?: boolean | Error; allow?: AddBrainFolderResult; reg
       if (over.git instanceof Error) throw over.git;
       return over.git ?? true;
     },
-    accessSnapshot: async () => {
-      calls.push("snapshot");
-      return { allowedRoots: [...state.allowedRoots], brainRoots: [...state.brainRoots] };
-    },
     allowFolder: async (f) => {
       calls.push(`allow ${f}`);
       if (over.allow) return over.allow;
       state.allowedRoots.push(f);
       state.brainRoots.push(f);
-      return { ok: true, folder: f, added: true, found: 0 };
+      if (over.meanwhile) {
+        state.allowedRoots.push(over.meanwhile);
+        state.brainRoots.push(over.meanwhile);
+      }
+      const access = { folder: f, allowed: true };
+      if (over.scanFails) return { ok: false, error: "The folder was added, but reading it failed: EIO. Press Refresh.", access };
+      return { ok: true, folder: f, added: true, found: 0, access };
     },
-    restoreAccess: async (before) => {
-      calls.push("restore");
+    removeAccess: async (added) => {
+      calls.push(`remove ${added.folder}`);
       if (over.restore) throw over.restore;
-      state.allowedRoots = [...before.allowedRoots];
-      state.brainRoots = [...before.brainRoots];
+      await removeFolderAccess(added, {
+        brainRoots: async () => [...state.brainRoots],
+        allowedRoots: async () => [...state.allowedRoots],
+        saveBrainRoots: async (roots) => void (state.brainRoots = roots),
+        saveAllowedRoots: async (roots) => void (state.allowedRoots = roots),
+        rebuild: async () => undefined,
+      });
     },
     register: async (b) => {
       calls.push(`register ${b.repoPath} ${b.engine}`);
@@ -177,7 +190,7 @@ describe("projectFromFolder", () => {
     const d = access();
     const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false, engine: "fake" }, d.deps);
     expect(r.ok).toBe(true);
-    expect(d.calls).toEqual(["git? /other/demo", "snapshot", "allow /other/demo", "register /other/demo fake"]);
+    expect(d.calls).toEqual(["git? /other/demo", "allow /other/demo", "register /other/demo fake"]);
     expect(d.state).toEqual({ allowedRoots: ["/work", "/other/demo"], brainRoots: ["/work/notes", "/other/demo"] });
   });
 
@@ -209,15 +222,39 @@ describe("projectFromFolder", () => {
     const d = access({ register: new Error("could not detect a verify command.") });
     const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
     expect(r).toEqual({ ok: false, error: "Could not set up builds: could not detect a verify command. Check the folder, then try again.", allowed: false });
-    expect(d.calls).toEqual(["git? /other/demo", "snapshot", "allow /other/demo", "register /other/demo undefined", "restore"]);
+    expect(d.calls).toEqual(["git? /other/demo", "allow /other/demo", "register /other/demo undefined", "remove /other/demo"]);
     expect(d.state).toEqual(BEFORE);
+  });
+
+  it("registering fails after a widening: a folder added meanwhile (another tab) stays on both lists", async () => {
+    const d = access({ register: new Error("no"), meanwhile: "/drive/other-tab" });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toMatchObject({ ok: false, allowed: false });
+    // Only the folder this call added is gone; the lists are not written back from an old copy.
+    expect(d.state).toEqual({ allowedRoots: ["/work", "/drive/other-tab"], brainRoots: ["/work/notes", "/drive/other-tab"] });
+  });
+
+  it("the add worked but its rescan failed: the folder is taken back off both lists", async () => {
+    const d = access({ scanFails: true });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false });
+    // Nothing is registered for a folder that could not be read.
+    expect(d.calls).toEqual(["git? /other/demo", "allow /other/demo", "remove /other/demo"]);
+    expect(d.state).toEqual(BEFORE);
+  });
+
+  it("the rescan failed and the folder cannot be taken back off: it says the folder was added", async () => {
+    const d = access({ scanFails: true, restore: new Error("offline") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: "The folder was added, but reading it failed: EIO. Press Refresh.", allowed: true });
+    expect(d.state.allowedRoots).toContain("/other/demo");
   });
 
   it("a race (git at the check, not at the register) also puts the lists back", async () => {
     const d = access({ register: new Error("repoPath is not a git repository (or not its top level)") });
     const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
     expect(r).toEqual({ ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true });
-    expect(d.calls.at(-1)).toBe("restore");
+    expect(d.calls.at(-1)).toBe("remove /other/demo");
     expect(d.state).toEqual(BEFORE);
   });
 
@@ -225,7 +262,7 @@ describe("projectFromFolder", () => {
     const d = access({ allow: { ok: true, folder: "/other/demo", added: false, found: 0 }, register: new Error("no") });
     const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
     expect(r).toMatchObject({ ok: false, allowed: false });
-    expect(d.calls).not.toContain("restore");
+    expect(d.calls).not.toContain("remove /other/demo");
   });
 
   it("when putting the lists back fails too, it says the folder is still allowed", async () => {

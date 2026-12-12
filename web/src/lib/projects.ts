@@ -6,7 +6,7 @@
  */
 import type { Build, BuildProject } from "@shared/types";
 import type { StudioProject } from "@shared/projects";
-import type { AddBrainFolderResult } from "./brain-folders";
+import type { AddBrainFolderResult, FolderAccessAdded } from "./brain-folders";
 
 /* ---------------------------- active project ---------------------------- */
 
@@ -116,21 +116,17 @@ export interface ProjectFromFolderInput {
   engine?: string | undefined;
 }
 
-/** The allowed folders and the Brain's folders as they were before a widening. */
-export interface FolderAccessSnapshot {
-  allowedRoots: string[];
-  brainRoots: string[];
-}
-
 export interface ProjectFromFolderDeps {
   /** Whether the folder is the top of a git checkout (the picker's listing, read from the server). */
   isGitFolder: (folder: string) => Promise<boolean>;
-  /** The allowed folders and the Brain's folders right now, read BEFORE anything is widened. */
-  accessSnapshot: () => Promise<FolderAccessSnapshot>;
   /** Allow the folder and add it to Vault Brain (lib/brain-folders.ts addBrainFolder, bound to the app). */
   allowFolder: (folder: string) => Promise<AddBrainFolderResult>;
-  /** Put both lists back as they were (the Brain's folders first: they must lie inside the allowed ones). */
-  restoreAccess: (before: FolderAccessSnapshot) => Promise<void>;
+  /**
+   * Take back ONLY what allowFolder added (lib/brain-folders.ts
+   * removeFolderAccess): the lists are read fresh and saved without that one
+   * folder, so a folder added meanwhile stays.
+   */
+  removeAccess: (added: FolderAccessAdded) => Promise<void>;
   register: (body: { name: string; repoPath: string; engine?: string }) => Promise<BuildProject>;
 }
 
@@ -148,11 +144,12 @@ export type ProjectFromFolderResult =
  * may not use yet is allowed first (the user was told before confirming),
  * but ONLY once it is known to be a git folder: New project never widens
  * access for a folder it then cannot use. If registering still fails after
- * a widening, the allowed folders and the Brain's folders are put back as
- * they were. Nothing runs `git init` for the user.
+ * a widening (or the rescan after the widening fails), the folder this
+ * call added is taken back off the allowed folders and the Brain's folders;
+ * nothing else on those lists is touched. Nothing runs `git init` for the user.
  */
 export async function projectFromFolder(input: ProjectFromFolderInput, deps: ProjectFromFolderDeps): Promise<ProjectFromFolderResult> {
-  let before: FolderAccessSnapshot | undefined;
+  let added: FolderAccessAdded | undefined;
   if (!input.insideRoot) {
     let git: boolean;
     try {
@@ -162,16 +159,21 @@ export async function projectFromFolder(input: ProjectFromFolderInput, deps: Pro
       return { ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false };
     }
     if (!git) return { ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true };
-    let snapshot: FolderAccessSnapshot;
-    try {
-      snapshot = await deps.accessSnapshot();
-    } catch {
-      return { ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false };
-    }
     const r = await deps.allowFolder(input.folder);
-    if (!r.ok) return { ok: false, error: r.error, allowed: false };
-    // `added: false`: the Brain already had the folder, so nothing changed and nothing is put back.
-    if (r.added) before = snapshot;
+    if (!r.ok) {
+      if (!r.access) return { ok: false, error: r.error, allowed: false };
+      // The add itself worked and only the rescan failed: the folder is on
+      // both lists, so it is taken back off before the form says it failed.
+      try {
+        await deps.removeAccess(r.access);
+        return { ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false };
+      } catch {
+        return { ok: false, error: r.error, allowed: true };
+      }
+    }
+    // `added: false`: the Brain already had the folder, so nothing changed and nothing is taken back.
+    // (An add that does not say what it changed is treated as Brain-only: an allowed folder is never removed on a guess.)
+    if (r.added) added = r.access ?? { folder: r.folder, allowed: false };
   }
   try {
     const project = await deps.register({ name: input.name.trim(), repoPath: input.folder, ...(input.engine ? { engine: input.engine } : {}) });
@@ -181,9 +183,9 @@ export async function projectFromFolder(input: ProjectFromFolderInput, deps: Pro
     // The server's own "not a git folder" (the folder was inside an allowed
     // folder, or changed since the check): the form offers the notes-only choice.
     const failed: ProjectFromFolderResult = { ok: false, error, allowed: false, ...(isNotGitError(e) ? { notGit: true as const } : {}) };
-    if (!before) return failed;
+    if (!added) return failed;
     try {
-      await deps.restoreAccess(before);
+      await deps.removeAccess(added);
       return failed;
     } catch {
       return { ok: false, error: `${error} The folder is still allowed: remove it in Settings.`, allowed: true };

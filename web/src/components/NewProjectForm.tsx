@@ -25,7 +25,7 @@ import { Field } from "./ops";
 import { FolderPicker } from "./FolderPicker";
 import { argvFromLines, argvLinesHint } from "../lib/editors";
 import { FOLDER_ACCESS_LINE as BRAIN_FOLDER_ACCESS_LINE, foundLine } from "../lib/brain-folders";
-import { addBrainFolderLive, folderAccessSnapshot, isGitFolderLive, restoreFolderAccess } from "../lib/brain-folders-live";
+import { addBrainFolderLive, isGitFolderLive, removeFolderAccessLive } from "../lib/brain-folders-live";
 import { BRAIN_ONLY_HELP, FOLDER_ACCESS_LINE, NEEDS_GIT_LINE, newProjectProblem, projectFromFolder, type StartFrom } from "../lib/projects";
 
 type Engine = { id: string; label: string };
@@ -204,9 +204,8 @@ export function NewProjectForm({ engines, testId, onSaved, onAddedToBrain, onCan
         { name: draft.name, folder: draft.folder ?? "", insideRoot: draft.insideRoot, engine },
         {
           isGitFolder: isGitFolderLive,
-          accessSnapshot: folderAccessSnapshot,
           allowFolder: (folder) => addBrainFolderLive(folder, false),
-          restoreAccess: restoreFolderAccess,
+          removeAccess: removeFolderAccessLive,
           register: (body) => api.registerBuildProject({ ...body, ...(draft.branch.trim() ? { defaultBranch: draft.branch.trim() } : {}), ...(verify.length > 0 ? { verifyCommand: verify } : {}) }),
         },
       );

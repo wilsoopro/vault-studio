@@ -11,10 +11,12 @@ import {
   FOLDER_GRANT_HELP,
   foundLine,
   GOOGLE_DRIVE_HINT,
+  removeFolderAccess,
   sameFolder,
   starterLine,
   trimFolder,
   type AddBrainFolderDeps,
+  type RemoveFolderAccessDeps,
 } from "./brain-folders";
 
 function fakes(over: Partial<AddBrainFolderDeps> = {}) {
@@ -43,13 +45,15 @@ const input = { folder: "/drive/notes", insideRoot: false, brainRoots: ["/work/b
 describe("addBrainFolder", () => {
   it("allows the folder, adds it to the Brain, rescans, and counts the new projects", async () => {
     const { deps, calls } = fakes();
-    expect(await addBrainFolder(input, deps)).toEqual({ ok: true, folder: "/drive/notes", added: true, found: 4 });
+    // `access` says what this add changed: the folder joined both lists.
+    expect(await addBrainFolder(input, deps)).toEqual({ ok: true, folder: "/drive/notes", added: true, found: 4, access: { folder: "/drive/notes", allowed: true } });
     expect(calls).toEqual(["allowedRoots", "saveAllowedRoots /work,/drive/notes", "saveBrainRoots /work/brain,/drive/notes", "rebuild"]);
   });
 
   it("leaves the allowed folders alone when the folder is already inside one", async () => {
     const { deps, calls } = fakes();
-    await addBrainFolder({ ...input, folder: "/work/notes", insideRoot: true }, deps);
+    // Only the Brain's list changed, and `access` says so.
+    expect(await addBrainFolder({ ...input, folder: "/work/notes", insideRoot: true }, deps)).toMatchObject({ access: { folder: "/work/notes", allowed: false } });
     expect(calls).toEqual(["saveBrainRoots /work/brain,/work/notes", "rebuild"]);
     // Already an allowed folder by name: no second copy either.
     const again = fakes();
@@ -74,7 +78,7 @@ describe("addBrainFolder", () => {
     const { deps } = fakes({
       rebuild: async () => ({ projects: 3, folders: [{ folder: "/work/brain", projects: 0 }, { folder: "/drive/notes/", projects: 3 }] }),
     });
-    expect(await addBrainFolder(input, deps)).toEqual({ ok: true, folder: "/drive/notes", added: true, found: 3 });
+    expect(await addBrainFolder(input, deps)).toMatchObject({ ok: true, folder: "/drive/notes", added: true, found: 3 });
   });
 
   it("does nothing for a folder the Brain already has", async () => {
@@ -110,12 +114,86 @@ describe("addBrainFolder", () => {
         throw new Error("the Brain scan failed: EIO");
       },
     });
-    expect(await addBrainFolder(input, deps)).toEqual({ ok: false, error: "The folder was added, but reading it failed: the Brain scan failed: EIO. Press Refresh." });
+    // The lists were changed and stayed changed: `access` lets a caller take the folder back off.
+    expect(await addBrainFolder(input, deps)).toEqual({
+      ok: false,
+      error: "The folder was added, but reading it failed: the Brain scan failed: EIO. Press Refresh.",
+      access: { folder: "/drive/notes", allowed: true },
+    });
+  });
+
+  it("a failure before the lists changed carries no `access`", async () => {
+    const { deps } = fakes({
+      saveBrainRoots: async () => {
+        throw new Error("no");
+      },
+    });
+    expect(await addBrainFolder(input, deps)).not.toHaveProperty("access");
   });
 
   it("never reports a negative count", async () => {
     const { deps } = fakes({ rebuild: async () => ({ projects: 1 }) });
     expect(await addBrainFolder(input, deps)).toMatchObject({ ok: true, found: 0 });
+  });
+});
+
+describe("removeFolderAccess", () => {
+  /** Both lists as the server holds them; the saves replace them. */
+  function lists(allowed: string[], brain: string[], over: Partial<RemoveFolderAccessDeps> = {}) {
+    const state = { allowed, brain };
+    const calls: string[] = [];
+    const deps: RemoveFolderAccessDeps = {
+      brainRoots: async () => [...state.brain],
+      allowedRoots: async () => [...state.allowed],
+      saveBrainRoots: async (roots) => {
+        calls.push("saveBrainRoots");
+        state.brain = roots;
+      },
+      saveAllowedRoots: async (roots) => {
+        calls.push("saveAllowedRoots");
+        state.allowed = roots;
+      },
+      rebuild: async () => {
+        calls.push("rebuild");
+      },
+      ...over,
+    };
+    return { state, calls, deps };
+  }
+
+  it("removes only the one folder; a folder added meanwhile stays on both lists", async () => {
+    // "/drive/later" joined both lists after the add that is being taken back.
+    const l = lists(["/work", "/drive/notes", "/drive/later"], ["/work/brain", "/drive/notes/", "/drive/later"]);
+    await removeFolderAccess({ folder: "/drive/notes", allowed: true }, l.deps);
+    expect(l.state).toEqual({ allowed: ["/work", "/drive/later"], brain: ["/work/brain", "/drive/later"] });
+    // The Brain's folders go first: they must lie inside the allowed folders.
+    expect(l.calls).toEqual(["saveBrainRoots", "saveAllowedRoots", "rebuild"]);
+  });
+
+  it("an add that did not widen the allowed folders leaves them alone", async () => {
+    const l = lists(["/work", "/drive/notes"], ["/work/brain", "/drive/notes"]);
+    await removeFolderAccess({ folder: "/drive/notes", allowed: false }, l.deps);
+    expect(l.state).toEqual({ allowed: ["/work", "/drive/notes"], brain: ["/work/brain"] });
+    expect(l.calls).toEqual(["saveBrainRoots", "rebuild"]);
+  });
+
+  it("writes nothing when the folder is already gone, and a failed rescan is not an error", async () => {
+    const l = lists(["/work"], ["/work/brain"], {
+      rebuild: async () => {
+        throw new Error("EIO");
+      },
+    });
+    await expect(removeFolderAccess({ folder: "/drive/notes", allowed: true }, l.deps)).resolves.toBeUndefined();
+    expect(l.calls).toEqual([]);
+  });
+
+  it("a save that fails is reported, so the caller can say the folder is still allowed", async () => {
+    const l = lists(["/work", "/drive/notes"], ["/drive/notes"], {
+      saveAllowedRoots: async () => {
+        throw new Error("offline");
+      },
+    });
+    await expect(removeFolderAccess({ folder: "/drive/notes", allowed: true }, l.deps)).rejects.toThrow("offline");
   });
 });
 
