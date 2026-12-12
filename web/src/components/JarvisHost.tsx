@@ -1,11 +1,15 @@
 /**
  * web/src/components/JarvisHost.tsx — Edition 3 (B): JARVIS on every page.
  *
- *  - the floating bottom-right orb (the HUD core's rings, CSS only) opens the
- *    HUD as an overlay; Settings > JARVIS can hide it (per browser);
+ *  - VoiceCommandsButton, a round button in the top bar (the HUD core's
+ *    rings, CSS only), opens the HUD as an overlay. It sits in the bar's own
+ *    row so it never covers a page. It shows only while Voice commands is
+ *    turned on in this browser (Settings > Assistant > Advanced; off for a
+ *    new user);
  *  - Ctrl+Alt+J toggles the overlay from any view (a document keydown
  *    listener, the desktop agent's own hotkey); on the JARVIS view itself it
- *    focuses the command box instead. Settings > JARVIS can turn it off;
+ *    focuses the command box instead. It works only while Voice commands is
+ *    on, and Settings can turn it off by itself;
  *  - a `vs:jarvis-open` window CustomEvent opens it, so another package's
  *    dock can (window.dispatchEvent(new CustomEvent("vs:jarvis-open"))).
  *
@@ -14,14 +18,44 @@
  * does not also close what is under it), and focus goes back where it was.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { JARVIS_OPEN_EVENT, JARVIS_PREFS_EVENT, isJarvisHotkey, readJarvisPrefs } from "../lib/jarvis";
+import { JARVIS_OPEN_EVENT, JARVIS_PREFS_EVENT, isJarvisHotkey, jarvisHotkeyActive, readJarvisPrefs } from "../lib/jarvis";
 import { useStore } from "../store";
 import { JarvisHud } from "../pages/Jarvis";
 
-export function JarvisHost({ inert = false }: { inert?: boolean }) {
+/** This browser's Voice commands switches, kept current when Settings changes them. */
+function useJarvisPrefs() {
+  const [prefs, setPrefs] = useState(readJarvisPrefs);
+  useEffect(() => {
+    const onPrefs = () => setPrefs(readJarvisPrefs());
+    window.addEventListener(JARVIS_PREFS_EVENT, onPrefs);
+    return () => window.removeEventListener(JARVIS_PREFS_EVENT, onPrefs);
+  }, []);
+  return prefs;
+}
+
+/** The top-bar launcher. It only sends `vs:jarvis-open`; JarvisHost owns the overlay. */
+export function VoiceCommandsButton() {
+  const view = useStore((s) => s.view);
+  const prefs = useJarvisPrefs();
+  if (!prefs.orb || view === "jarvis") return null;
+  return (
+    <button
+      type="button"
+      className="jarvis-orb-btn"
+      data-testid="jarvis-orb"
+      title={prefs.hotkey ? "Voice commands (Ctrl+Alt+J)" : "Voice commands"}
+      aria-haspopup="dialog"
+      onClick={() => window.dispatchEvent(new CustomEvent(JARVIS_OPEN_EVENT))}
+    >
+      <span className="jh-sr">Open Voice commands</span>
+    </button>
+  );
+}
+
+export function JarvisHost() {
   const view = useStore((s) => s.view);
   const [open, setOpen] = useState(false);
-  const [prefs, setPrefs] = useState(readJarvisPrefs);
+  const prefs = useJarvisPrefs();
   const returnFocus = useRef<HTMLElement | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -42,18 +76,14 @@ export function JarvisHost({ inert = false }: { inert?: boolean }) {
   }, []);
 
   useEffect(() => {
-    const onPrefs = () => setPrefs(readJarvisPrefs());
     const onOpen = () => show();
-    window.addEventListener(JARVIS_PREFS_EVENT, onPrefs);
     window.addEventListener(JARVIS_OPEN_EVENT, onOpen);
-    return () => {
-      window.removeEventListener(JARVIS_PREFS_EVENT, onPrefs);
-      window.removeEventListener(JARVIS_OPEN_EVENT, onOpen);
-    };
+    return () => window.removeEventListener(JARVIS_OPEN_EVENT, onOpen);
   }, [show]);
 
+  const hotkeyOn = jarvisHotkeyActive(prefs);
   useEffect(() => {
-    if (!prefs.hotkey) return;
+    if (!hotkeyOn) return;
     const onKey = (e: KeyboardEvent) => {
       if (!isJarvisHotkey(e)) return;
       e.preventDefault();
@@ -62,7 +92,7 @@ export function JarvisHost({ inert = false }: { inert?: boolean }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [prefs.hotkey, open, show, close]);
+  }, [hotkeyOn, open, show, close]);
 
   // Leaving for the JARVIS view (a navigate reply) closes the overlay.
   useEffect(() => {
@@ -71,20 +101,6 @@ export function JarvisHost({ inert = false }: { inert?: boolean }) {
 
   return (
     <>
-      {prefs.orb && view !== "jarvis" && !open && (
-        <button
-          type="button"
-          className="jarvis-orb-btn"
-          data-testid="jarvis-orb"
-          data-view={view}
-          inert={inert}
-          title="Voice commands (Ctrl+Alt+J)"
-          aria-haspopup="dialog"
-          onClick={show}
-        >
-          <span className="jh-sr">Open Voice commands</span>
-        </button>
-      )}
       {open && (
         <div
           className="jarvis-overlay"

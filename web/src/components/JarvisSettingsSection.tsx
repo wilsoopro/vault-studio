@@ -1,6 +1,8 @@
 /**
  * web/src/components/JarvisSettingsSection.tsx — Edition 3 (B): Settings >
- * JARVIS. The floating orb, the Ctrl+Alt+J hotkey and voice are switched
+ * Assistant > Advanced > Voice commands. One switch turns it on (off for a
+ * new user); the rest of the section shows only while it is on. The
+ * Ctrl+Alt+J hotkey and voice are switched under it, all
  * per browser (localStorage, like the theme); "Import actions" copies an
  * actions.json (the desktop agent's own file works as is) into the data home.
  * The import path must sit inside one of your workspace roots (Settings >
@@ -21,9 +23,12 @@ export function JarvisSettingsSection() {
   const setSettings = useStore((s) => s.setSettings);
   const pathId = useId();
 
+  const on = prefs.orb;
+  // The status line is only drawn while Voice commands is on, so only then is it read.
   useEffect(() => {
+    if (!on) return;
     api.jarvisStatus().then(setStatus).catch(() => setStatus(null));
-  }, []);
+  }, [on]);
 
   const flip = (key: keyof JarvisPrefs, on: boolean) => {
     const next = { ...prefs, [key]: on };
@@ -56,9 +61,14 @@ export function JarvisSettingsSection() {
   return (
     <section data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>Voice commands</h3>
-      {row("orb", "Show the Voice commands orb (bottom right, every page) and the dock's Start Voice commands button")}
-      {row("hotkey", "Ctrl+Alt+J opens Voice commands from any view")}
-      {row("voice", "Voice: push-to-talk, the wake word and spoken replies (browser speech; Chrome, Edge or Safari)")}
+      {row("orb", "Turn on Voice commands")}
+      <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-pref-help">
+        Adds a Voice commands button to the top bar.
+      </p>
+      {on && (
+        <>
+      {row("hotkey", "Ctrl+Alt+J opens Voice commands")}
+      {row("voice", "Speak commands and hear replies (Chrome, Edge or Safari)")}
       <p style={{ margin: "6px 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-settings-status">
         {status
           ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows laptop"}.`
@@ -99,6 +109,8 @@ export function JarvisSettingsSection() {
       <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
         Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows laptop, when the desktop agent is online.
       </p>
+        </>
+      )}
     </section>
   );
 }

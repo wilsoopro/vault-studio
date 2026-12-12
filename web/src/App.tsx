@@ -45,7 +45,7 @@
  * close the active tab, Alt+Shift+1..9 open tab N (see DESIGN-multichat).
  *
  * Edition 3 (B) adds JARVIS: the view (pages/Jarvis.tsx) and, on every page,
- * the floating orb, the Ctrl+Alt+J overlay and the `vs:jarvis-open` event
+ * the top-bar button, the Ctrl+Alt+J overlay and the `vs:jarvis-open` event
  * (components/JarvisHost.tsx, which owns that document keydown listener).
  */
 import { lazy, Suspense, useEffect } from "react";
@@ -93,7 +93,7 @@ import { Panels } from "./pages/Panels";
 import { Brief } from "./pages/Brief";
 import { Brain } from "./pages/Brain";
 import { JarvisPage } from "./pages/Jarvis";
-import { JarvisHost } from "./components/JarvisHost";
+import { JarvisHost, VoiceCommandsButton } from "./components/JarvisHost";
 import { CalendarHubNotifier } from "./components/CalendarHubNotifier";
 import { VaultIntro } from "./components/VaultIntro";
 import { SetupWizard } from "./components/SetupWizard";
@@ -314,6 +314,8 @@ export function App() {
           {themeInfo(theme).scheme === "dark" ? "☾" : "☀"}
         </button>
         <div className="vs-topbar-tools">
+          {/* Shown only while Voice commands is turned on (Settings > Assistant > Advanced). */}
+          <VoiceCommandsButton />
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="palette-button" aria-label="Command palette" title="Command palette (Ctrl+K)" onClick={() => setPalette(true)}>
             ⌘K
           </button>
@@ -379,8 +381,8 @@ export function App() {
           {view === "slacker" && <SiteDecoderGate />}
         </main>
       </div>
-      {/* Edition 3 (B): the JARVIS orb + overlay, over every view. */}
-      <JarvisHost inert={behindDrawer} />
+      {/* Edition 3 (B): the JARVIS overlay, over every view (its button is in the top bar). */}
+      <JarvisHost />
       {/* Calendar Hub: browser notifications for fired reminders, on every view. */}
       <CalendarHubNotifier />
       <CommandPalette />

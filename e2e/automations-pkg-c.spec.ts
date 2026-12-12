@@ -6,9 +6,9 @@
  *    Start; a cross-platform entry sits under "Available" with a :port chip
  *    and no Open link while nothing listens.
  *  - The quick-launch dock on Home lists the quickLaunch commands (a Windows
- *    one disabled) and its Start JARVIS button dispatches `vs:jarvis-open`.
- *  - The floating JARVIS orb never overlaps the dock (1280 px: above it;
- *    390 px: hidden, the dock's Start JARVIS stands in), by bounding boxes.
+ *    one disabled) and carries no Voice commands button.
+ *  - The Voice commands button (top bar, when turned on) never overlaps the
+ *    dock at 1280 px or 390 px, by bounding boxes.
  *  - Command Centre: the services card counts the Windows-only tile, and the
  *    jarvis card is wired.
  *  - Automations > Legacy commands: the Windows command shows its badge and a
@@ -67,7 +67,7 @@ test.describe("package C: PC automations and service tiles", () => {
     await expect(page.getByTestId("services-group-running")).toHaveCount(0);
   });
 
-  test("dock: quickLaunch commands (Windows one disabled), and Start JARVIS dispatches vs:jarvis-open", async ({ page, server }) => {
+  test("dock: quickLaunch commands (Windows one disabled), and no Voice commands button on it", async ({ page, server }) => {
     seed(server);
     await page.goto(appUrl(server, "intro=skip&view=home"));
     const dock = page.getByTestId("quick-launch-dock");
@@ -75,51 +75,38 @@ test.describe("package C: PC automations and service tiles", () => {
     await expect(dock.getByTestId("quick-launch-agenda")).toBeEnabled();
     await expect(dock.getByTestId("quick-launch-win-only")).toBeDisabled();
     await expect(dock.getByTestId("quick-launch-not-docked")).toHaveCount(0);
-    await page.evaluate(() => {
-      (window as unknown as { __jarvisOpened: number }).__jarvisOpened = 0;
-      window.addEventListener("vs:jarvis-open", () => {
-        (window as unknown as { __jarvisOpened: number }).__jarvisOpened += 1;
-      });
-    });
-    await dock.getByTestId("quick-launch-jarvis").click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __jarvisOpened: number }).__jarvisOpened)).toBe(1);
-    // The event opens the JARVIS overlay (a modal); close it before using the dock again.
-    await expect(page.getByTestId("jarvis-overlay")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("jarvis-overlay")).toHaveCount(0);
+    // Voice commands has its own top-bar button (off for a new user); the dock carries commands only.
+    await expect(dock.getByTestId("quick-launch-jarvis")).toHaveCount(0);
+    await expect(page.getByTestId("jarvis-orb")).toHaveCount(0);
     // A Run goes through the saved-command route and reports back on the dock.
     await dock.getByTestId("quick-launch-agenda").click();
     await expect(dock.getByTestId("quick-launch-status")).toContainText("Daily agenda: finished");
   });
 
-  // Review m6: the floating orb never covers the dock (desktop: it sits above
-  // it; phone: the dock's Start JARVIS stands in for it). Screenshots go to
-  // VS_SHOTS_DIR when set (review evidence only).
+  // Review m6: the Voice commands button never covers the dock. With Voice
+  // commands turned on it sits in the top bar at every width. Screenshots go
+  // to VS_SHOTS_DIR when set (review evidence only).
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     test(`dock and orb do not overlap at ${vp.width} px`, async ({ browser, server }) => {
       seed(server);
       const ctx = await browser.newContext({ viewport: vp });
       const page = await ctx.newPage();
+      await page.addInitScript(() => window.localStorage.setItem("vault-studio.jarvis", JSON.stringify({ orb: true, hotkey: true, voice: true })));
       await page.goto(appUrl(server, "intro=skip&view=home"));
       const dock = page.getByTestId("quick-launch-dock");
-      await expect(dock.getByTestId("quick-launch-jarvis")).toBeVisible();
+      await expect(dock.getByTestId("quick-launch-agenda")).toBeVisible();
       await dock.scrollIntoViewIfNeeded();
       const d = (await dock.boundingBox())!;
       const orb = page.getByTestId("jarvis-orb");
-      if (vp.width <= 600) {
-        await expect(orb).toBeHidden();
-      } else {
-        await expect(orb).toBeVisible();
-        const o = (await orb.boundingBox())!;
-        const overlap = o.x < d.x + d.width && d.x < o.x + o.width && o.y < d.y + d.height && d.y < o.y + o.height;
-        expect(overlap, `orb ${JSON.stringify(o)} vs dock ${JSON.stringify(d)}`).toBe(false);
-        await orb.click();
-        await expect(page.getByTestId("jarvis-overlay")).toBeVisible();
-        await page.keyboard.press("Escape");
-      }
+      await expect(orb).toBeVisible();
+      const o = (await orb.boundingBox())!;
+      const overlap = o.x < d.x + d.width && d.x < o.x + o.width && o.y < d.y + d.height && d.y < o.y + o.height;
+      expect(overlap, `orb ${JSON.stringify(o)} vs dock ${JSON.stringify(d)}`).toBe(false);
+      await orb.click();
+      await expect(page.getByTestId("jarvis-overlay")).toBeVisible();
+      await page.keyboard.press("Escape");
       // Every dock button is clickable (nothing on top of it).
       await dock.getByTestId("quick-launch-agenda").click({ trial: true, timeout: 3000 });
-      await dock.getByTestId("quick-launch-jarvis").click({ trial: true, timeout: 3000 });
       const dir = process.env["VS_SHOTS_DIR"];
       if (dir) await page.screenshot({ path: path.join(dir, `dock-orb-${vp.width}.png`) });
       await ctx.close();
@@ -136,7 +123,7 @@ test.describe("package C: PC automations and service tiles", () => {
         const page = await ctx.newPage();
         await page.goto(appUrl(server, `intro=skip&view=${v.view}`));
         const dock = page.getByTestId("quick-launch-dock");
-        await expect(dock.getByTestId("quick-launch-jarvis")).toBeVisible();
+        await expect(dock.getByTestId("quick-launch-agenda")).toBeVisible();
         await expect(page.getByTestId(v.testid).locator(".vs-card").first()).toBeVisible();
         const m = await page.evaluate((tid) => {
           const view = document.querySelector<HTMLElement>(`[data-testid="${tid}"]`)!;

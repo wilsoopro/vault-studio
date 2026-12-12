@@ -8,6 +8,8 @@ import {
   DEFAULT_JARVIS_PREFS,
   JARVIS_PREFS_KEY,
   isJarvisHotkey,
+  jarvisHotkeyActive,
+  jarvisLauncherShown,
   readJarvisPrefs,
   safeOpenUrl,
   speechRecognition,
@@ -22,9 +24,17 @@ function memStorage(init: Record<string, string> = {}): PrefsStorage & { data: R
 }
 
 describe("JARVIS prefs", () => {
-  it("default on, only an explicit false turns a switch off, junk falls back", () => {
+  it("Voice commands is off for a new user; only a stored on turns it on; junk falls back", () => {
+    expect(DEFAULT_JARVIS_PREFS).toEqual({ orb: false, hotkey: true, voice: true });
     expect(readJarvisPrefs(undefined)).toEqual(DEFAULT_JARVIS_PREFS);
+    expect(readJarvisPrefs(memStorage())).toEqual(DEFAULT_JARVIS_PREFS);
     expect(readJarvisPrefs(memStorage({ [JARVIS_PREFS_KEY]: '{"orb":false}' }))).toEqual({ orb: false, hotkey: true, voice: true });
+    // A browser that stored "on" before keeps it.
+    expect(readJarvisPrefs(memStorage({ [JARVIS_PREFS_KEY]: '{"orb":true,"hotkey":true,"voice":true}' }))).toEqual({ orb: true, hotkey: true, voice: true });
+    // A stored record with no choice for the main switch is not an "on".
+    expect(readJarvisPrefs(memStorage({ [JARVIS_PREFS_KEY]: '{"hotkey":false}' }))).toEqual({ orb: false, hotkey: false, voice: true });
+    expect(jarvisLauncherShown(memStorage())).toBe(false);
+    expect(jarvisLauncherShown(memStorage({ [JARVIS_PREFS_KEY]: '{"orb":true}' }))).toBe(true);
     expect(readJarvisPrefs(memStorage({ [JARVIS_PREFS_KEY]: "not json" }))).toEqual(DEFAULT_JARVIS_PREFS);
     const thrower: PrefsStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
     expect(readJarvisPrefs(thrower)).toEqual(DEFAULT_JARVIS_PREFS);
@@ -35,6 +45,12 @@ describe("JARVIS prefs", () => {
     const s = memStorage();
     expect(writeJarvisPrefs({ orb: true, hotkey: false, voice: false }, s)).toBe(true);
     expect(readJarvisPrefs(s)).toEqual({ orb: true, hotkey: false, voice: false });
+  });
+
+  it("the hotkey needs Voice commands on and its own switch on", () => {
+    expect(jarvisHotkeyActive({ orb: true, hotkey: true, voice: true })).toBe(true);
+    expect(jarvisHotkeyActive({ orb: false, hotkey: true, voice: true })).toBe(false);
+    expect(jarvisHotkeyActive({ orb: true, hotkey: false, voice: true })).toBe(false);
   });
 });
 

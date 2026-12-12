@@ -1,19 +1,14 @@
 /**
  * web/src/components/QuickLaunchDock.tsx — edition 3 (package C): the old
  * dashboard's floating bottom dock ("RUN · Daily agenda · Weekly view ·
- * Triage inbox · Start JARVIS") on Home and the Command Centre.
+ * Triage inbox") on Home and the Command Centre.
  *
- * It lists the saved commands flagged `quickLaunch: true` in commands.json
- * and a fixed Start JARVIS button, which only sends the window event
- * `vs:jarvis-open` (JARVIS_OPEN_EVENT in lib/jarvis.ts; package B's HUD
- * opens on it; nothing runs here). A Run
- * goes through the same route as the Command Centre's Run button, so the
- * server's denylist, confirm and platform rules apply; a command that needs
- * another OS is shown disabled with the reason. Hidden when it would be
- * empty: no quick-launch commands and the JARVIS launcher switched off in
- * this browser (Settings > JARVIS, the same switch as the floating orb).
- * While it shows, the floating orb moves above it (on a phone the dock's
- * Start JARVIS button stands in for the orb).
+ * It lists the saved commands flagged `quickLaunch: true` in commands.json.
+ * A Run goes through the same route as the Command Centre's Run button, so
+ * the server's denylist, confirm and platform rules apply; a command that
+ * needs another OS is shown disabled with the reason. Hidden when it would
+ * be empty (no quick-launch commands), so a new user never sees it. Voice
+ * commands has its own button in the top bar and is not on the dock.
  *
  * useCommandRunner is shared with Automations > Legacy commands.
  */
@@ -22,7 +17,6 @@ import type { SavedCommandView } from "@shared/types";
 import { api, ApiError } from "../api/client";
 import { ConfirmDialog } from "./ops";
 import { dockVisible, onlyNote, quickLaunchCommands } from "../lib/services-view";
-import { JARVIS_OPEN_EVENT, JARVIS_PREFS_EVENT, jarvisLauncherShown } from "../lib/jarvis";
 
 const errMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -81,7 +75,6 @@ export function useCommandRunner(): { busy: (id: string) => boolean; result: (id
 export function QuickLaunchDock() {
   const [commands, setCommands] = useState<SavedCommandView[]>([]);
   const [last, setLast] = useState<string | undefined>();
-  const [jarvisOn, setJarvisOn] = useState(() => jarvisLauncherShown());
   const navRef = useRef<HTMLElement | null>(null);
   const runner = useCommandRunner();
 
@@ -93,25 +86,16 @@ export function QuickLaunchDock() {
     };
   }, []);
 
-  // The same per-browser switch as the floating orb (Settings > JARVIS).
-  useEffect(() => {
-    const onPrefs = () => setJarvisOn(jarvisLauncherShown());
-    window.addEventListener(JARVIS_PREFS_EVENT, onPrefs);
-    return () => window.removeEventListener(JARVIS_PREFS_EVENT, onPrefs);
-  }, []);
+  const visible = dockVisible(commands);
 
-  const visible = dockVisible(commands, jarvisOn);
-
-  // Review m6: tell the floating orb the dock is here (data-vs-dock on <html>,
-  // "jarvis" when the dock carries Start JARVIS) and how tall it is
-  // (--vs-dock-h), so the orb sits above it, or, on a phone, gives way to
-  // the dock's own Start JARVIS button (styles/jarvis.css).
+  // Tell the view the dock is here (data-vs-dock on <html>) and how tall it
+  // is (--vs-dock-h), so the view reserves room for it (styles.css).
   useLayoutEffect(() => {
     const root = document.documentElement;
     const el = navRef.current;
     if (!visible || !el) return;
     const measure = () => root.style.setProperty("--vs-dock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    root.dataset["vsDock"] = jarvisOn ? "jarvis" : "1";
+    root.dataset["vsDock"] = "1";
     measure();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : undefined;
     ro?.observe(el);
@@ -120,7 +104,7 @@ export function QuickLaunchDock() {
       delete root.dataset["vsDock"];
       root.style.removeProperty("--vs-dock-h");
     };
-  }, [visible, jarvisOn]);
+  }, [visible]);
 
   if (!visible) return null;
   const status = last ? runner.result(last)?.text : undefined;
@@ -144,11 +128,6 @@ export function QuickLaunchDock() {
           {runner.busy(c.id) ? `${c.label}…` : c.label}
         </button>
       ))}
-      {jarvisOn && (
-        <button type="button" className="vs-btn" data-testid="quick-launch-jarvis" onClick={() => window.dispatchEvent(new CustomEvent(JARVIS_OPEN_EVENT))}>
-          Start Voice commands
-        </button>
-      )}
       {status && (
         <p className="vs-dock-status" role="status" data-testid="quick-launch-status">
           {status}

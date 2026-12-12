@@ -1,14 +1,71 @@
 /**
- * e2e/jarvis.spec.ts — Edition 3 (B): JARVIS in Vault Studio. The floating
- * orb opens the HUD overlay, a typed "what time is it" gets an answer, the
+ * e2e/jarvis.spec.ts — Edition 3 (B): JARVIS in Vault Studio. Voice commands
+ * is off for a new user (no button, no hotkey) until one switch in Settings
+ * turns it on; its button then sits in the top bar and covers nothing. The
+ * button opens the HUD overlay, a typed "what time is it" gets an answer, the
  * desktop agent (javas.py, Windows only) is reported offline in plain words
  * rather than as an error, a launch intent says it needs the laptop,
  * Ctrl+Alt+J toggles the overlay, a `vs:jarvis-open` event opens it, and the
  * JARVIS view and the Settings section render.
  */
+import type { Page } from "@playwright/test";
 import { test, expect, gotoApp, appUrl, openSettings, openSettingsTab, closeSettings } from "./fixtures";
 
+/** A browser where the user already turned Voice commands on (a later choice made in the page is kept). */
+async function voiceCommandsOn(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem("vault-studio.jarvis") === null) window.localStorage.setItem("vault-studio.jarvis", JSON.stringify({ orb: true, hotkey: true, voice: true }));
+    } catch {
+      /* storage unavailable: the app keeps Voice commands off */
+    }
+  });
+}
+
+test.describe("jarvis: a new user", () => {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    test(`off until Settings turns it on; then one top-bar button that covers nothing at ${vp.width} px`, async ({ page, server }) => {
+      await page.setViewportSize(vp);
+      await page.goto(appUrl(server, "intro=skip&view=home"));
+      await expect(page.getByTestId("home-view")).toBeVisible();
+      await expect(page.getByTestId("jarvis-orb")).toHaveCount(0);
+      await expect(page.getByTestId("quick-launch-dock")).toHaveCount(0);
+      await page.keyboard.press("Control+Alt+KeyJ");
+      await expect(page.getByTestId("jarvis-overlay")).toHaveCount(0);
+
+      // By link, not the menu: at 390 px the menu is a drawer.
+      await page.goto(appUrl(server, "intro=skip&view=settings"));
+      await page.getByTestId("settings-page").waitFor({ state: "visible" });
+      await openSettingsTab(page, "assistant", true);
+      const section = page.getByTestId("jarvis-settings");
+      await expect(section.getByTestId("jarvis-pref-orb")).not.toBeChecked();
+      await expect(section.getByTestId("jarvis-pref-help")).toHaveText("Adds a Voice commands button to the top bar.");
+      await expect(section.getByTestId("jarvis-pref-hotkey")).toHaveCount(0);
+      await section.getByTestId("jarvis-pref-orb").check();
+      await expect(section.getByTestId("jarvis-pref-hotkey")).toBeChecked();
+
+      // The button lies wholly inside the top bar, so it cannot sit on a page's buttons.
+      for (const view of ["home", "chat", "builds"]) {
+        await page.goto(appUrl(server, `intro=skip&view=${view}`));
+        const orb = page.getByTestId("jarvis-orb");
+        await expect(orb).toBeVisible();
+        const o = (await orb.boundingBox())!;
+        const bar = (await page.locator("header.vs-topbar").boundingBox())!;
+        expect(o.y >= bar.y && o.y + o.height <= bar.y + bar.height, `${view}: ${JSON.stringify({ o, bar })}`).toBe(true);
+        expect(o.x >= 0 && o.x + o.width <= vp.width, `${view}: ${JSON.stringify(o)}`).toBe(true);
+      }
+      await expect(page.getByTestId("quick-launch-dock")).toHaveCount(0);
+      await page.getByTestId("jarvis-orb").click();
+      await expect(page.getByTestId("jarvis-overlay")).toBeVisible();
+    });
+  }
+});
+
 test.describe("jarvis", () => {
+  test.beforeEach(async ({ page }) => {
+    await voiceCommandsOn(page);
+  });
+
   test("orb opens the HUD; a typed command answers; the desktop agent is offline in plain words", async ({ page, server }) => {
     await gotoApp(page, server);
     await page.getByTestId("jarvis-orb").click();
@@ -60,7 +117,7 @@ test.describe("jarvis", () => {
     await view.getByTestId("jarvis-input").press("Enter");
     await expect(page.getByTestId("files-view")).toBeVisible();
 
-    // Settings > JARVIS: hiding the orb takes effect at once.
+    // Settings > Assistant > Advanced: turning Voice commands off takes effect at once.
     await openSettings(page);
     await openSettingsTab(page, "assistant", true);
     const section = page.getByTestId("jarvis-settings");

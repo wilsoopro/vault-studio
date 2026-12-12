@@ -117,15 +117,15 @@
 .jarvis-hud .jh-toggle input { accent-color: var(--teal); }
 .jarvis-hud .jh-voice-note { flex-basis: 100%; font-size: 11px; color: var(--amber); }
 
-/* ---- Floating orb (bottom right, every page) ------------------------------ */
+/* ---- Voice commands button (top bar, every page) --------------------------- */
 
 .jarvis-orb-btn {
-  /* Below every modal (z-index 44-60) and the phone drawers, so a dialog always covers it. */
-  position: fixed; right: 18px; bottom: 18px; z-index: 40;
-  width: 56px; height: 56px; padding: 0; cursor: pointer;
+  /* In the top bar's own row, never floating: it cannot sit on top of a page's buttons. */
+  position: relative; flex: 0 0 auto;
+  width: 34px; height: 34px; padding: 0; cursor: pointer;
   border-radius: 50%; border: 1px solid rgba(64, 224, 208, 0.45);
   background: radial-gradient(circle, rgba(55, 230, 216, 0.55) 0%, rgba(55, 230, 216, 0.12) 38%, rgba(5, 10, 18, 0.92) 70%);
-  box-shadow: 0 0 18px rgba(55, 230, 216, 0.35);
+  box-shadow: 0 0 8px rgba(55, 230, 216, 0.35);
   display: grid; place-items: center;
 }
 .jarvis-orb-btn::before,
@@ -133,27 +133,14 @@
   content: ""; position: absolute; border-radius: 50%; pointer-events: none;
 }
 /* Static structure ring + the rotating gauge arc, as on the HUD core. */
-.jarvis-orb-btn::before { inset: 9px; border: 2px solid rgba(55, 230, 216, 0.85); }
+.jarvis-orb-btn::before { inset: 7px; border: 2px solid rgba(55, 230, 216, 0.85); }
 .jarvis-orb-btn::after {
   inset: 3px; border: 2px solid transparent;
   border-top-color: #37e6d8; border-right-color: rgba(255, 179, 71, 0.8);
   animation: jh-spin 3.2s linear infinite;
 }
-.jarvis-orb-btn:hover, .jarvis-orb-btn:focus-visible { box-shadow: 0 0 28px rgba(55, 230, 216, 0.65); outline: 2px solid #37e6d8; outline-offset: 3px; }
+.jarvis-orb-btn:hover, .jarvis-orb-btn:focus-visible { box-shadow: 0 0 14px rgba(55, 230, 216, 0.65); outline: 2px solid #37e6d8; outline-offset: 3px; }
 .jarvis-orb-btn .jh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 768px) {
-  .jarvis-orb-btn { right: 12px; bottom: 12px; width: 48px; height: 48px; }
-}
-/* Chat: the composer's Send button sits bottom-right, so the orb floats above the composer. */
-.jarvis-orb-btn[data-view="chat"] { bottom: 150px; }
-/* Review m6: the quick-launch dock (Home, Command Centre) sets data-vs-dock on
-   <html> and --vs-dock-h to its own height; the orb then sits 12px above the
-   dock (the dock itself floats max(12px, safe-area) off the bottom). */
-:root[data-vs-dock] .jarvis-orb-btn { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--vs-dock-h, 48px) + 12px); }
-@media (max-width: 600px) {
-  /* Phones: the dock's own Start JARVIS button is the launcher; no second orb over it. */
-  :root[data-vs-dock="jarvis"] .jarvis-orb-btn { display: none; }
-}
 
 /* ---- Main layout ------------------------------------------------------ */
 
