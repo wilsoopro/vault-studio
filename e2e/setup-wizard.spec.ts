@@ -126,6 +126,24 @@ test.describe("setup wizard (S7)", () => {
     await page.getByTestId("settings-run-setup").click();
     // Settings is a page now (Phase B): the wizard opens over it.
     await expect(page.getByTestId("setup-wizard")).toBeVisible();
+    // Picking AWS Bedrock shows the sign-in card in place of the plain profile / region fields.
+    // (Settings, behind the wizard, has its own copy of the card: look inside the step.)
+    const stepOne = page.getByTestId("setup-step-provider");
+    // Wait for the tool check to end: its result may move a selection the user has not made yet.
+    await expect(page.getByTestId("setup-tool-claude")).toBeVisible();
+    await expect(page.getByTestId("setup-tools-check")).toBeEnabled();
+    await page.getByTestId("setup-choice-local").click();
+    await page.getByTestId("setup-choice-bedrock").click();
+    await expect(stepOne.getByTestId("bedrock-card")).toBeVisible();
+    await expect(stepOne.getByTestId("bedrock-choice-signin")).toHaveAttribute("data-selected", "true");
+    // The wizard's card has its own radio group: picking there leaves the Settings copy alone.
+    await stepOne.getByTestId("bedrock-choice-keys").click();
+    await expect(stepOne.getByTestId("bedrock-field-accessKeyId")).toBeVisible();
+    await expect(page.getByTestId("providers-section").getByTestId("bedrock-choice-signin")).toHaveAttribute("data-selected", "true");
+    await expect(page.getByTestId("setup-provider-region")).toHaveCount(0);
+    await expect(page.getByTestId("setup-provider-test")).toHaveCount(0);
+    await page.getByTestId("setup-choice-local").click();
+    await expect(stepOne.getByTestId("bedrock-card")).toHaveCount(0);
     await page.getByTestId("setup-skip").click();
     await expect(page.getByTestId("setup-step-title")).toHaveText("Step 2 of 4: Cost");
     await page.getByTestId("setup-back").click();

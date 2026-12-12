@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { BedrockProvider, bedrockChatModels, type BedrockDeps } from "./bedrock.js";
 import type { SseEvent } from "../../shared/types.js";
+import { bedrockErrorCode } from "../../shared/bedrock.js";
 
 async function collect(it: AsyncIterable<SseEvent>): Promise<SseEvent[]> {
   const out: SseEvent[] = [];
@@ -335,6 +336,23 @@ describe("BedrockProvider credential refresh + retry (D1)", () => {
     now = 1500;
     await p.listModels();
     expect(builds()).toBe(2); // TTL elapsed
+  });
+
+  it("keeps the service error as the cause of the clear error, so its code can be read", async () => {
+    const expired = Object.assign(new Error("The security token included in the request is invalid."), { name: "UnrecognizedClientException" });
+    const control = {
+      async send() {
+        throw expired;
+      },
+    };
+    const deps = { runtime: {}, control } as unknown as BedrockDeps;
+    const p = new BedrockProvider({ type: "bedrock" }, undefined, { factory: () => deps, credsMtime: () => 0 });
+    const err = await p.listModels().then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(err?.cause).toBe(expired);
+    expect(bedrockErrorCode(err)).toBe("unrecognized");
   });
 
   it("surfaces a clear error when the retry also fails with an auth error", async () => {

@@ -2,9 +2,13 @@
  * server/providers/bedrock.ts — AWS Bedrock adapter (the default provider).
  *
  * Uses the Converse / ConverseStream API and the default AWS credential chain
- * (env, shared config/profile, SSO, container/instance roles). The pinned SDK
- * supports SigV4 credentials, not Bedrock bearer API keys. Models are listed
- * from ListInferenceProfiles + ListFoundationModels.
+ * (env, shared config/profile, SSO, `aws login` sessions, container/instance
+ * roles). Credentials pasted into the Bedrock card come first when present:
+ * access keys are used as static SigV4 credentials, and a Bedrock API key is
+ * sent as a bearer token (the pinned SDK takes `token` plus
+ * `authSchemePreference: ["httpBearerAuth"]` on both clients; bearer support
+ * arrived in 3.840.0). Models are listed from ListInferenceProfiles +
+ * ListFoundationModels.
  *
  * The SDK clients are injectable so tests can drive the adapter with a scripted
  * fake and never touch real credentials or the network.
@@ -29,6 +33,9 @@ import type { Model, ProviderMessage, SseEvent } from "../../shared/types.js";
 import type { Provider, StreamRequest, ToolSpec } from "./base.js";
 import { toTokenUsage } from "./base.js";
 import type { ProviderConfig } from "../../shared/types.js";
+import type { BedrockAuthMode } from "../../shared/bedrock.js";
+import type { BedrockCredentials } from "../secrets.js";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -225,12 +232,22 @@ type AwsCredentials = {
  * are never reached by tests (which inject fake SDK clients). Resolution is
  * lazy, so merely constructing the provider requires no credentials.
  */
-function makeCredentialsProvider(cfg: ProviderConfig): (() => Promise<AwsCredentials>) | undefined {
-  if (!cfg.profile && !cfg.roleArn) return undefined;
+function makeCredentialsProvider(
+  cfg: ProviderConfig,
+  stored?: Extract<BedrockCredentials, { mode: "keys" }>,
+): (() => Promise<AwsCredentials>) | undefined {
+  if (!stored && !cfg.profile && !cfg.roleArn) return undefined;
   return async (): Promise<AwsCredentials> => {
-    // Base credentials: a named profile, else the default node chain.
-    let base;
-    if (cfg.profile) {
+    // Base credentials: pasted access keys, else a named profile, else the default node chain.
+    let base: () => Promise<AwsCredentials>;
+    if (stored) {
+      const fixed: AwsCredentials = {
+        accessKeyId: stored.accessKeyId,
+        secretAccessKey: stored.secretAccessKey,
+        ...(stored.sessionToken ? { sessionToken: stored.sessionToken } : {}),
+      };
+      base = () => Promise.resolve(fixed);
+    } else if (cfg.profile) {
       const { fromIni } = await import("@aws-sdk/credential-provider-ini");
       // ignoreCache busts @smithy/shared-ini-file-loader's process-wide parsed
       // -file cache, so a profile whose session credentials were re-vended
@@ -262,14 +279,46 @@ function makeCredentialsProvider(cfg: ProviderConfig): (() => Promise<AwsCredent
   };
 }
 
-/** Assemble the Bedrock client config from a provider config. */
-function buildBedrockClientConfig(cfg: ProviderConfig): BedrockClientConfig {
+/** Which sign-in a set of stored credentials selects (none stored = the AWS chain). */
+export function bedrockAuthMode(stored: BedrockCredentials | undefined): BedrockAuthMode {
+  return stored?.mode ?? "chain";
+}
+
+/**
+ * Assemble the Bedrock client config from a provider config and the
+ * credentials stored for it, in this order:
+ *  1. a stored Bedrock API key: bearer token, no SigV4 credentials at all;
+ *  2. stored access keys: static credentials (then AssumeRole, if a role is set);
+ *  3. neither: the profile / role / default chain, as before.
+ */
+export function buildBedrockClientConfig(cfg: ProviderConfig, stored?: BedrockCredentials): BedrockClientConfig {
   const clientConfig: BedrockClientConfig = {};
   if (cfg.region) clientConfig.region = cfg.region;
   if (cfg.endpoint) clientConfig.endpoint = cfg.endpoint;
-  const credentials = makeCredentialsProvider(cfg);
+  if (stored?.mode === "bearer") {
+    clientConfig.token = { token: stored.apiKey };
+    // Without this preference SigV4 is listed first and wins.
+    clientConfig.authSchemePreference = ["httpBearerAuth"];
+    return clientConfig;
+  }
+  const credentials = makeCredentialsProvider(cfg, stored?.mode === "keys" ? stored : undefined);
   if (credentials) clientConfig.credentials = credentials;
   return clientConfig;
+}
+
+/** Per-process key for credentialsStamp(): the stamp is useless outside this process. */
+const STAMP_KEY = crypto.randomBytes(32);
+
+/**
+ * A short stamp that changes when the stored credentials change, for the
+ * client cache key. It names the mode and a keyed hash of the values, never
+ * the values themselves.
+ */
+export function credentialsStamp(stored: BedrockCredentials | undefined): string {
+  if (!stored) return "chain";
+  const material = stored.mode === "bearer" ? [stored.apiKey] : [stored.accessKeyId, stored.secretAccessKey, stored.sessionToken ?? ""];
+  const mac = crypto.createHmac("sha256", STAMP_KEY).update(material.join("\u0000")).digest("hex").slice(0, 16);
+  return `${stored.mode}:${mac}`;
 }
 
 /** Default: rebuild the clients (and re-resolve credentials) at least this often. */
@@ -283,7 +332,12 @@ const DEFAULT_CRED_TTL_MS = 5 * 60 * 1000;
  */
 export interface BedrockRefreshOptions {
   /** Build a fresh clients bundle (re-resolving credentials). */
-  factory?: (cfg: ProviderConfig) => BedrockDeps;
+  factory?: (cfg: ProviderConfig, stored?: BedrockCredentials) => BedrockDeps;
+  /**
+   * The credentials stored for this provider (the private secrets store), read
+   * on every call so a paste, replace or remove in the card applies at once.
+   */
+  credentials?: () => BedrockCredentials | undefined;
   /** Newest mtime (ms) of the shared credentials/config files, or 0 if none. */
   credsMtime?: () => number;
   /** Clock, for TTL comparisons. */
@@ -293,8 +347,8 @@ export interface BedrockRefreshOptions {
 }
 
 /** The real client factory: construct live Bedrock runtime + control clients. */
-function defaultClientFactory(cfg: ProviderConfig): BedrockDeps {
-  const clientConfig = buildBedrockClientConfig(cfg);
+function defaultClientFactory(cfg: ProviderConfig, stored?: BedrockCredentials): BedrockDeps {
+  const clientConfig = buildBedrockClientConfig(cfg, stored);
   return {
     runtime: new BedrockRuntimeClient(clientConfig),
     control: new BedrockClient(clientConfig),
@@ -351,8 +405,11 @@ export function isAuthRefreshableError(err: unknown): boolean {
 function asClearBedrockError(err: unknown): Error {
   const e = err instanceof Error ? err : new Error(String(err));
   if (isAuthRefreshableError(e)) {
+    // The service's own error rides along as `cause`, so the test route can
+    // still tell an expired sign-in from keys AWS does not recognise.
     return new Error(
       `Bedrock credentials were refreshed but the request still failed — the profile/role credentials appear expired or lack permission. ${e.message}`,
+      { cause: e },
     );
   }
   return e;
@@ -361,7 +418,8 @@ function asClearBedrockError(err: unknown): Error {
 export class BedrockProvider implements Provider {
   readonly name = "bedrock";
   private cfg: ProviderConfig;
-  private factory: (cfg: ProviderConfig) => BedrockDeps;
+  private factory: (cfg: ProviderConfig, stored?: BedrockCredentials) => BedrockDeps;
+  private readStored: () => BedrockCredentials | undefined;
   private readMtime: () => number;
   private now: () => number;
   private ttlMs: number;
@@ -375,6 +433,7 @@ export class BedrockProvider implements Provider {
   ) {
     this.cfg = cfg;
     this.now = refresh.now ?? Date.now;
+    this.readStored = refresh.credentials ?? (() => undefined);
     if (deps) {
       // Injected (test/legacy) clients: use them directly. No file watching or
       // TTL expiry — the caller owns the (fake) clients. A refresh.factory can
@@ -391,10 +450,15 @@ export class BedrockProvider implements Provider {
     }
   }
 
-  /** Signature of the credential-relevant settings (region/profile/role/endpoint). */
-  private configSig(): string {
+  /**
+   * Signature of the credential-relevant settings (region/profile/role/endpoint)
+   * plus the stored-credentials stamp: the sign-in mode and a keyed hash, so a
+   * pasted or removed key rebuilds the clients without the key sitting in the
+   * cache key.
+   */
+  private configSig(stored: BedrockCredentials | undefined): string {
     const c = this.cfg;
-    return JSON.stringify([c.region ?? "", c.profile ?? "", c.roleArn ?? "", c.endpoint ?? ""]);
+    return JSON.stringify([c.region ?? "", c.profile ?? "", c.roleArn ?? "", c.endpoint ?? "", credentialsStamp(stored)]);
   }
 
   /**
@@ -408,7 +472,8 @@ export class BedrockProvider implements Provider {
   private clients(): BedrockDeps {
     const now = this.now();
     const mtime = this.readMtime();
-    const sig = this.configSig();
+    const stored = this.readStored();
+    const sig = this.configSig(stored);
     const c = this.cached;
     const stale =
       !c ||
@@ -416,7 +481,7 @@ export class BedrockProvider implements Provider {
       (mtime > 0 && mtime !== c.mtime) ||
       (Number.isFinite(this.ttlMs) && now - c.builtAt >= this.ttlMs);
     if (stale) {
-      this.cached = { deps: this.factory(this.cfg), builtAt: now, mtime, sig };
+      this.cached = { deps: this.factory(this.cfg, stored), builtAt: now, mtime, sig };
     }
     return this.cached!.deps;
   }

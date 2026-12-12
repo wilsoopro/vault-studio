@@ -123,6 +123,7 @@ import type { InboxSetupView, SetupAction, SetupActionResult } from "@shared/inb
 import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, HubPendingSend, HubRemindersView, HubRuleInput, HubSourceStatus, HubSyncResponse, HubView } from "@shared/calendar-hub";
 import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
 import { SseEnvelopeSchema } from "@shared/types";
+import type { BedrockAuthMode, BedrockErrorCode } from "@shared/bedrock";
 import { splitCaptureImport, sumImportResults } from "../lib/capture";
 import { readNdjson } from "../lib/wave6";
 
@@ -135,6 +136,8 @@ export interface ProviderPublic {
   baseURL?: string;
   /** True when an API key is stored for this provider (the value is never sent). */
   hasApiKey: boolean;
+  /** type "bedrock": which sign-in is in use (a mode word; credentials are never sent). */
+  bedrockAuth?: BedrockAuthMode;
   /** type "cli": which agent CLI serves this provider. */
   cli?: string;
   /** W1-B: "cli-toggle" when Settings > Agent CLIs "Use for chat" created this entry. */
@@ -346,7 +349,14 @@ export interface TestConnectionResult {
   error?: string;
   /** A cli entry: the install + sign-in probe result for THIS entry's program / config folder. */
   detail?: string;
+  /** A failed Bedrock test: why, as a code the sign-in card turns into one line and one fix. */
+  code?: BedrockErrorCode;
 }
+
+/** What the Bedrock sign-in card sends to store (PUT /api/providers/:name/bedrock-credentials). */
+export type BedrockCredentialsInput =
+  | { mode: "keys"; accessKeyId: string; secretAccessKey: string; sessionToken?: string }
+  | { mode: "bearer"; apiKey: string };
 
 /** POST /api/providers/test-chat (server/tools-status.ts chatProbe). */
 export interface ChatProbeResult {
@@ -355,6 +365,8 @@ export interface ChatProbeResult {
   usage?: { in: number; out: number };
   error?: string;
   ms: number;
+  /** A failed prompt through a Bedrock provider: why, as a code. */
+  code?: BedrockErrorCode;
 }
 
 /** GET /api/tools/aws (server/tools-status.ts awsStatus). */
@@ -528,8 +540,18 @@ export const api = {
   saveLicence: (key: string) => req<LicenceView>("/api/licence", { method: "POST", body: JSON.stringify({ key }) }),
   checkUpdate: () => req<UpdateView>("/api/update"),
   /** Opens the AWS sign-in (aws sso login or aws configure) in a window on this computer. Sends no credentials. */
-  awsLogin: (profile?: string) =>
-    req<{ ok: boolean; command?: string }>("/api/tools/aws/login", { method: "POST", body: JSON.stringify(profile ? { profile } : {}) }),
+  awsLogin: (profile?: string, browser = false) =>
+    req<{ ok: boolean; command?: string }>("/api/tools/aws/login", {
+      method: "POST",
+      // `browser`: ask for the browser sign-in (aws login) rather than aws configure.
+      body: JSON.stringify({ ...(profile ? { profile } : {}), ...(browser ? { browser: true } : {}) }),
+    }),
+  /** Bedrock card: store pasted access keys or a Bedrock API key (private secrets file; never echoed back). */
+  saveBedrockCredentials: (name: string, creds: BedrockCredentialsInput) =>
+    req<{ ok: boolean; config: PublicConfig }>(`/api/providers/${encodeURIComponent(name)}/bedrock-credentials`, { method: "PUT", body: JSON.stringify(creds) }),
+  /** Bedrock card: remove the stored keys, back to the AWS sign-in. */
+  removeBedrockCredentials: (name: string) =>
+    req<{ ok: boolean; config: PublicConfig }>(`/api/providers/${encodeURIComponent(name)}/bedrock-credentials`, { method: "DELETE" }),
   getAgents: () => req<{ agents: AgentSpec[] }>("/api/agents").then((r) => r.agents),
   saveAgent: (spec: AgentSpec) =>
     req<{ agent: AgentSpec }>("/api/agents", { method: "POST", body: JSON.stringify(spec) }).then((r) => r.agent),

@@ -55,8 +55,17 @@ export interface AwsSignInCommand {
   args: string[];
 }
 
-/** The sign-in command for an AWS profile on this computer: aws sso login (an SSO profile) or aws configure. */
-export function awsSignInCommand(env: NodeJS.ProcessEnv, profile: string | undefined): AwsSignInCommand | undefined {
+/**
+ * The sign-in command for an AWS profile on this computer: aws sso login (an
+ * SSO profile) or aws configure. With `browserLogin`, a profile that is not
+ * SSO gets `aws login` instead: the browser sign-in, which asks for no keys
+ * (the caller checks the AWS CLI is new enough for it).
+ */
+export function awsSignInCommand(
+  env: NodeJS.ProcessEnv,
+  profile: string | undefined,
+  opts: { browserLogin?: boolean } = {},
+): AwsSignInCommand | undefined {
   const aws = resolveBinary("aws", env);
   if (!aws) return undefined;
   const name = profile && AWS_PROFILE_NAME_RE.test(profile) ? profile : undefined;
@@ -68,7 +77,8 @@ export function awsSignInCommand(env: NodeJS.ProcessEnv, profile: string | undef
     /* no config file: aws configure creates one */
   }
   const withProfile = name ? ["--profile", name] : [];
-  return sso ? { binary: aws, args: ["sso", "login", ...withProfile] } : { binary: aws, args: ["configure", ...withProfile] };
+  if (sso) return { binary: aws, args: ["sso", "login", ...withProfile] };
+  return { binary: aws, args: [opts.browserLogin ? "login" : "configure", ...withProfile] };
 }
 
 /** `region = x` per profile section from AWS config text; anything that is not a region name is skipped. */
