@@ -52,7 +52,7 @@ describe("railEntries: Show all tools", () => {
 });
 
 describe("unavailableViews: tools this computer cannot run", () => {
-  const all = { pluginCount: 2, siteDecoder: true, desktopApps: true };
+  const all = { pluginCount: 2, siteDecoder: true, desktopApps: true, voiceCommands: true };
 
   it("offers everything when every tool can run", () => {
     expect(unavailableViews(all)).toEqual([]);
@@ -62,7 +62,8 @@ describe("unavailableViews: tools this computer cannot run", () => {
     ["Panels with no plugin", { ...all, pluginCount: 0 }, ["panels"]],
     ["Site Decoder without its program", { ...all, siteDecoder: false }, ["slacker"]],
     ["Desktop apps off Windows", { ...all, desktopApps: false }, ["desktop-apps"]],
-    ["nothing known yet", { pluginCount: undefined, siteDecoder: undefined, desktopApps: undefined }, ["panels", "slacker", "desktop-apps"]],
+    ["Voice commands while it is turned off", { ...all, voiceCommands: false }, ["jarvis"]],
+    ["nothing known yet", { pluginCount: undefined, siteDecoder: undefined, desktopApps: undefined, voiceCommands: undefined }, ["panels", "slacker", "desktop-apps", "jarvis"]],
   ] as const)("leaves out %s", (_name, facts, expected) => {
     expect(unavailableViews(facts)).toEqual(expected);
   });
@@ -80,13 +81,20 @@ describe("unavailableViews: tools this computer cannot run", () => {
     ["missing", false],
     ["not known yet", undefined],
   ] as const)("the command palette does not offer Go to Site Decoder when the program is %s", (_name, fact) => {
-    const ids = paletteViews(APP_VIEWS, fact).map((v) => v.id);
+    const ids = paletteViews(APP_VIEWS, fact, true).map((v) => v.id);
     expect(ids).not.toContain("slacker");
     expect(ids).toHaveLength(APP_VIEWS.length - 1);
   });
 
-  it("the command palette offers every page when the Site Decoder program is here", () => {
-    expect(paletteViews(APP_VIEWS, true)).toEqual([...APP_VIEWS]);
+  it("the command palette offers every page when the Site Decoder program is here and Voice commands is on", () => {
+    expect(paletteViews(APP_VIEWS, true, true)).toEqual([...APP_VIEWS]);
+  });
+
+  it("the command palette does not offer Go to Voice commands while it is turned off", () => {
+    const ids = paletteViews(APP_VIEWS, true, false).map((v) => v.id);
+
+    expect(ids).not.toContain("jarvis");
+    expect(ids).toHaveLength(APP_VIEWS.length - 1);
   });
 
   it("the Site Decoder program counts as found when detected or when the saved command runs", () => {

@@ -85,6 +85,7 @@ import { useToolFacts } from "../lib/tool-facts";
 import { useStore } from "../store";
 import { AppIcon, useApps } from "./Apps";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import { useJarvisPrefs } from "./useJarvisPrefs";
 
 const VIEW_ICONS: Record<AppView, ReactNode> = {
   home: <House />,
@@ -151,7 +152,8 @@ export function NavRail() {
   const showAll = useShowAllTools();
   const toolFacts = useToolFacts();
   // Pages that cannot be used on this computer are not offered (lib/views.ts unavailableViews).
-  const unavailable = unavailableViews({ pluginCount, ...toolFacts });
+  const voiceCommands = useJarvisPrefs().orb;
+  const unavailable = unavailableViews({ pluginCount, ...toolFacts, voiceCommands });
   const entries = railEntries(showAll, view, unavailable);
   // All tools: what a destination leaves out. Simple view draws `entries` flat instead.
   const hidden: AppView[] = unavailable.filter((v) => !entries.some((e) => e.view === v));

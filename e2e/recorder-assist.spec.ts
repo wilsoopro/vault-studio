@@ -11,7 +11,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, appUrl } from "./fixtures";
+import { test, expect, appUrl, voiceCommandsOn } from "./fixtures";
 import { makeRepo, registerProject } from "./builds-helpers";
 import { rebasedFixture } from "../server/capture/testing";
 
@@ -126,6 +126,7 @@ test.describe("jarvis understands", () => {
     // for a laptop command when the agent answers its handshake (GET / with
     // the X-Jarvis header, then GET /intents). It records the body of every
     // /command, so a failure shows what would have run.
+    await voiceCommandsOn(page);
     const commands: string[] = [];
     const agent = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
@@ -162,7 +163,7 @@ test.describe("jarvis understands", () => {
       await input.fill("could you bring up notepad for me");
       await input.press("Enter");
       await expect(view.getByTestId("jarvis-understood").last()).toContainText("open notepad");
-      await expect(view.getByTestId("jarvis-feed")).toContainText("runs on your Windows laptop");
+      await expect(view.getByTestId("jarvis-feed")).toContainText("runs on your Windows computer");
       await expect(view.getByTestId("jarvis-confirm")).toHaveCount(0);
 
       // With the desktop agent online, the same command is never run on a guess:

@@ -11,27 +11,19 @@
  *    focuses the command box instead. It works only while Voice commands is
  *    on, and Settings can turn it off by itself;
  *  - a `vs:jarvis-open` window CustomEvent opens it, so another package's
- *    dock can (window.dispatchEvent(new CustomEvent("vs:jarvis-open"))).
+ *    dock can (window.dispatchEvent(new CustomEvent("vs:jarvis-open"))). It
+ *    does nothing while Voice commands is off.
  *
  * The overlay is a modal dialog: Escape, the backdrop and CLOSE all close it
  * (Escape is consumed here, so the app's own one-layer-per-Escape handler
  * does not also close what is under it), and focus goes back where it was.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { JARVIS_OPEN_EVENT, JARVIS_PREFS_EVENT, isJarvisHotkey, jarvisHotkeyActive, readJarvisPrefs } from "../lib/jarvis";
+import { JARVIS_OPEN_EVENT, isJarvisHotkey, jarvisHotkeyActive } from "../lib/jarvis";
 import { useStore } from "../store";
+import { useJarvisPrefs } from "./useJarvisPrefs";
 import { JarvisHud } from "../pages/Jarvis";
 
-/** This browser's Voice commands switches, kept current when Settings changes them. */
-function useJarvisPrefs() {
-  const [prefs, setPrefs] = useState(readJarvisPrefs);
-  useEffect(() => {
-    const onPrefs = () => setPrefs(readJarvisPrefs());
-    window.addEventListener(JARVIS_PREFS_EVENT, onPrefs);
-    return () => window.removeEventListener(JARVIS_PREFS_EVENT, onPrefs);
-  }, []);
-  return prefs;
-}
 
 /** The top-bar launcher. It only sends `vs:jarvis-open`; JarvisHost owns the overlay. */
 export function VoiceCommandsButton() {
@@ -75,11 +67,18 @@ export function JarvisHost() {
     if (el && el.isConnected) setTimeout(() => el.focus(), 0);
   }, []);
 
+  // Off means off: while Voice commands is turned off the open event is not
+  // listened for, and an overlay that was open closes.
+  const on = prefs.orb;
   useEffect(() => {
+    if (!on) {
+      setOpen(false);
+      return;
+    }
     const onOpen = () => show();
     window.addEventListener(JARVIS_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(JARVIS_OPEN_EVENT, onOpen);
-  }, [show]);
+  }, [on, show]);
 
   const hotkeyOn = jarvisHotkeyActive(prefs);
   useEffect(() => {

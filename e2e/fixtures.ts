@@ -222,6 +222,21 @@ export async function openSettingsSection(page: import("@playwright/test").Page,
 }
 
 /** Leave Settings for the chat view (the page unmounts, so a reopen re-reads saved state). */
+/**
+ * A browser where the user already turned Voice commands on (a later choice
+ * made in the page is kept). While it is off its page, menu entry, overlay
+ * and hotkey are all off, so a spec that drives it calls this before goto.
+ */
+export async function voiceCommandsOn(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem("vault-studio.jarvis") === null) window.localStorage.setItem("vault-studio.jarvis", JSON.stringify({ orb: true, hotkey: true, voice: true }));
+    } catch {
+      /* storage unavailable: the app keeps Voice commands off */
+    }
+  });
+}
+
 export async function closeSettings(page: import("@playwright/test").Page): Promise<void> {
   await page.getByTestId("view-chat").click();
   await page.getByTestId("chat-view").waitFor({ state: "visible" });

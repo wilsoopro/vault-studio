@@ -235,6 +235,8 @@ export interface ToolFacts {
   siteDecoder: boolean | undefined;
   /** Desktop apps can be opened from here (the server runs on Windows). */
   desktopApps: boolean | undefined;
+  /** Voice commands is turned on in this browser (lib/jarvis.ts; off for a new user). */
+  voiceCommands: boolean | undefined;
 }
 
 /**
@@ -248,6 +250,8 @@ export function unavailableViews(facts: ToolFacts): AppView[] {
     ...(facts.pluginCount ? [] : (["panels"] as const)),
     ...(facts.siteDecoder ? [] : (["slacker"] as const)),
     ...(facts.desktopApps ? [] : (["desktop-apps"] as const)),
+    // Off means off: the page is not offered until it is turned on in Settings.
+    ...(facts.voiceCommands ? [] : (["jarvis"] as const)),
   ];
 }
 
@@ -256,8 +260,9 @@ export function unavailableViews(facts: ToolFacts): AppView[] {
  * unless its program is known to be here (unknown counts as missing, as in
  * the menu). Its direct link still opens the one-line page.
  */
-export function paletteViews<T extends { id: AppView }>(views: readonly T[], siteDecoder: boolean | undefined): T[] {
-  return views.filter((v) => v.id !== "slacker" || siteDecoder === true);
+export function paletteViews<T extends { id: AppView }>(views: readonly T[], siteDecoder: boolean | undefined, voiceCommands: boolean): T[] {
+  // Voice commands is offered only while it is turned on in this browser.
+  return views.filter((v) => (v.id !== "slacker" || siteDecoder === true) && (v.id !== "jarvis" || voiceCommands));
 }
 
 /**

@@ -8,7 +8,8 @@
  * The import path must sit inside one of your workspace roots (Settings >
  * Folders); hidden and credential folders are refused.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useSettingsFocus } from "./useSettingsFocus";
 import { api, type JarvisStatus } from "../api/client";
 import { readJarvisPrefs, writeJarvisPrefs, type JarvisPrefs } from "../lib/jarvis";
 import { useStore } from "../store";
@@ -22,6 +23,10 @@ export function JarvisSettingsSection() {
   const setView = useStore((s) => s.setView);
   const setSettings = useStore((s) => s.setSettings);
   const pathId = useId();
+
+  // The Voice commands page links here while it is turned off.
+  const sectionRef = useRef<HTMLElement>(null);
+  useSettingsFocus("voice", sectionRef);
 
   const on = prefs.orb;
   // The status line is only drawn while Voice commands is on, so only then is it read.
@@ -41,7 +46,7 @@ export function JarvisSettingsSection() {
     setMsg(null);
     try {
       const r = await api.jarvisImport(importPath.trim());
-      const desk = r.desktopOnly ? ` ${r.desktopOnly} of them run only on your Windows laptop (desktop agent).` : "";
+      const desk = r.desktopOnly ? ` ${r.desktopOnly} of them run only on your Windows computer (desktop agent).` : "";
       setMsg({ ok: true, text: `Imported ${r.imported} commands.${desk}` });
       setStatus(await api.jarvisStatus().catch(() => null));
     } catch (err) {
@@ -59,7 +64,7 @@ export function JarvisSettingsSection() {
   );
 
   return (
-    <section data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
+    <section ref={sectionRef} data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>Voice commands</h3>
       {row("orb", "Turn on Voice commands")}
       <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-pref-help">
@@ -71,7 +76,7 @@ export function JarvisSettingsSection() {
       {row("voice", "Speak commands and hear replies (Chrome, Edge or Safari)")}
       <p style={{ margin: "6px 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-settings-status">
         {status
-          ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows laptop"}.`
+          ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows computer"}.`
           : "Checking Voice commands…"}
         {status?.problem ? ` ${status.problem}` : ""}
       </p>
@@ -107,7 +112,7 @@ export function JarvisSettingsSection() {
         </div>
       )}
       <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
-        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows laptop, when the desktop agent is online.
+        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows computer, when the desktop agent is online.
       </p>
         </>
       )}

@@ -94,6 +94,7 @@ import { Brief } from "./pages/Brief";
 import { Brain } from "./pages/Brain";
 import { JarvisPage } from "./pages/Jarvis";
 import { JarvisHost, VoiceCommandsButton } from "./components/JarvisHost";
+import { useJarvisPrefs } from "./components/useJarvisPrefs";
 import { useShowAllTools } from "./lib/rail-mode";
 import { CalendarHubNotifier } from "./components/CalendarHubNotifier";
 import { VaultIntro } from "./components/VaultIntro";
@@ -134,6 +135,26 @@ function SiteDecoderGate() {
   }
   // "Set its location" opens the Site Decoder settings, which the menu and the board hide while the program is missing.
   return siteDecoder ? <Slacker /> : <ToolMissing name="Site Decoder" onSetLocation={() => openSettingsAt("slacker")} />;
+}
+
+/**
+ * Voice commands is off until it is turned on in Settings. While it is off a
+ * direct link shows one line and a way to Settings; the page is not mounted,
+ * so nothing asks the server for its status.
+ */
+function VoiceCommandsGate() {
+  const on = useJarvisPrefs().orb;
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
+  if (on) return <JarvisPage />;
+  return (
+    <section aria-label="Voice commands" data-testid="voice-off" className="vs-tool-missing">
+      <h2>Voice commands</h2>
+      <p>Voice commands is turned off.</p>
+      <button type="button" className="vs-btn" data-testid="voice-off-settings" onClick={() => openSettingsAt("voice")}>
+        Open Settings
+      </button>
+    </section>
+  );
 }
 
 export function App() {
@@ -416,7 +437,7 @@ export function App() {
           {view === "cli" && <Cli />}
           {view === "files" && <Files />}
           {view === "artifacts" && <Artifacts />}
-          {view === "jarvis" && <JarvisPage />}
+          {view === "jarvis" && <VoiceCommandsGate />}
           {/* Site Decoder needs an outside program: without it a direct link shows one line, not the page. */}
           {view === "slacker" && <SiteDecoderGate />}
         </main>
