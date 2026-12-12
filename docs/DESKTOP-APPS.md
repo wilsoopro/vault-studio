@@ -1,5 +1,7 @@
 # Desktop apps (Windows)
 
+This page is under **Show all tools**, and only when Vault Studio runs on Windows. On other systems it is hidden.
+
 **Work → Desktop apps** opens Claude desktop, the Antigravity IDE and Google Chrome from Studio: in their
 own window, inside the view (**Open inside**), or docked over it (**Dock over this area**). Either way
 you get the whole app (its sign-in, chats, projects, agents, editor and settings), because it is the app
@@ -18,7 +20,7 @@ inside existed and show docking; an app that is inside looks the same, without i
 
 ## Requirements
 
-- Studio runs on Windows (the desktop launcher, `START-DESKTOP.cmd`), and you use it in a Studio
+- Studio runs on Windows (started with `START.cmd`), and you use it in a Studio
   window on that same computer. On any other host the view says so and offers nothing. On another
   device, such as a paired phone, the view says it works only on this computer, and the server
   refuses its requests (see [This computer only](#this-computer-only)).

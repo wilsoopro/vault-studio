@@ -5,14 +5,29 @@ Vault Studio reads a single `config.json` from the data home
 the repo's `config.example.json` defaults. The file is validated on load; an
 invalid value fails fast with a message.
 
+Three things to know when reading this page:
+
+- If you start the app with the one start command (`npm start`, `START.cmd`,
+  `start.sh`), the data home is the `.desktop-data` folder inside the Vault
+  Studio folder, not `~/.vault-studio`. See [DESKTOP.md](DESKTOP.md).
+- Most settings here can be changed in **Settings**, so few people need to
+  edit the file. Settings has four groups: Tools & connections, Workspace,
+  Assistant, and Look & devices. Where this page says "Settings → MCP" read
+  Apps, for "Settings → Providers" read Your AI and its Advanced part, and for
+  "Settings → Home" read Home and notes.
+- Config keys keep their older names. On screen, `jarvis` is Voice commands,
+  `slacker` is Site Decoder, a `mock` provider is the Demo AI, builds live on
+  the Projects page, and the approval modes are the safety levels. Section
+  titles that end in "(wave N)" only record the order the features were added.
+
 ## Fields
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `providers` | object | `{}` | Map of provider name → provider config (see below). |
-| `defaultProvider` | string | `"mock"` | Provider a new session uses. |
+| `defaultProvider` | string | `"bedrock"` | Provider a new session uses. |
 | `defaultModel` | string | *(unset)* | Optional. If unset, the UI lists the provider's models and asks you to pick. Never hardcoded. |
-| `approvalDefault` | enum | `"ask"` | `ask` \| `trust-reads` \| `trust` \| `yolo`. |
+| `approvalDefault` | enum | `"ask"` | The safety level: `ask` (on screen: Ask me) \| `trust-reads` (Ask before changes) \| `trust` (Don't ask) \| `yolo` (No limits, timed). |
 | `bindHost` | string | `"127.0.0.1"` | Interface to bind. |
 | `port` | number | `5480` | Port to bind. `VAULT_STUDIO_PORT` overrides it. |
 | `allowRemote` | boolean | `false` | Required to bind a non-loopback host. |
@@ -85,6 +100,9 @@ file — see below).
   your profile's configured region; if none is set, pick one in the UI.
 - `profile` — **Bedrock.** A named AWS profile for the SDK credential chain.
   Blank uses the default chain (env vars, default profile, SSO, container/instance role).
+  Access keys or a Bedrock API key pasted in the AWS Bedrock sign-in card are
+  kept in the private secrets file, never in config.json, and are used ahead
+  of a profile.
 - `roleArn` — **Bedrock (optional).** A cross-account IAM role ARN to assume
   before calling Bedrock. The base credentials (profile / default chain) are
   used to `sts:AssumeRole` into this ARN.
@@ -1912,14 +1930,13 @@ by default); the theme's colours stay.
 
 ### Navigation
 
-The views are grouped in a left rail: **Overview** (Home, Brief, Calendar,
-Brain), **Workspace** (Chat, Command Centre, Pipeline, CI Engine, Builds,
-Userscripts, Panels) and **System** (Sessions, Insights, Memory, Health,
-Services, CLI, then the Automations, Lessons, Usage and Settings dialogs).
-Each view is a link to `?view=<id>` and the address bar follows the view, so
-any URL deep-links. Alt+1…9, Alt+0 still select the first ten views in their
-original order (Home, Chat, Command Centre, Builds, Panels, Brief, Brain, CI
-Engine, Userscripts, Insights). The collapse button at the bottom shrinks the
+The menu starts in **Simple view** with six pages: Home, Chat, Projects, Vault
+Brain, Connections and Settings. **Show all tools** switches to eight
+destinations (Home, Chat, Work, Inbox, Knowledge, Activity, Connections,
+Settings) that hold every page; [FEATURES.md](FEATURES.md#the-menu) lists
+them. The choice is remembered per browser in `vault-studio.show-all-tools`.
+Each page is a link to `?view=<id>` and the address bar follows the page, so
+any URL deep-links. The collapse button at the bottom shrinks the
 rail to icons (remembered per browser in `vault-studio.nav-collapsed`). At
 768 px and below the rail is a drawer behind **Menu**: a modal dialog that
 keeps focus inside and returns it to Menu on close. The More menu is gone.
@@ -2141,8 +2158,8 @@ export default {
   action its own plugin exposes but never reach any other route or host. The
   page also sends `{ type: "theme", vars }` with the
   current theme colours.
-- Site-specific or private integrations (an installer for your
-  organisation's agent pack, an internal dashboard) belong in
+- Private integrations of your own (an installer for your own agent pack, a
+  private dashboard) belong in
   `<home>/plugins/<id>/`, never in this repo.
 
 ## Environment variable overrides
@@ -2156,7 +2173,7 @@ export default {
 | `VAULT_STUDIO_DEV_ORIGINS` | `1` adds the Vite dev server's origins, `http://localhost:5173` and `http://127.0.0.1:5173`, to the Origin allowlist (same as starting the server with `--dev-origins`). Ignored when `NODE_ENV=production`. Default: off. `npm run dev` passes `--dev-origins` for you; see [Developing](#developing). |
 | `AWS_REGION` | Default Bedrock region when a provider has none (the JS SDK does not read `AWS_DEFAULT_REGION`). |
 | `AWS_PROFILE` | Default AWS profile for the credential chain. |
-| `AWS_BEARER_TOKEN_BEDROCK` | Not supported by the pinned SDK in this build. Use temporary AWS role/profile credentials. |
+| `AWS_BEARER_TOKEN_BEDROCK` | Vault Studio does not read this itself. To use a Bedrock API key, paste it in the AWS Bedrock sign-in card. |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` | Credentials picked up by the default chain; temporary credentials require all three. Prefer short-lived roles over long-lived keys. |
 | `ANTHROPIC_API_KEY` | Anthropic key when no key is configured. |
 
@@ -2239,8 +2256,7 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
     the shell tool can still read* below). Stop the server, delete
     `$VAULT_STUDIO_HOME/token`, start again (a new token is made and every
     paired phone is dropped), then pair your phones again.
-- **Log out.** The navigation rail's footer and the Settings header have
-  **Log out**. It calls `POST /logout`, which expires this port's sign-in
+- **Log out.** The menu's footer has **Log out**. It calls `POST /logout`, which expires this port's sign-in
   cookie and the old `vault_token` one and, when the browser is a paired phone,
   revokes that phone. Signing a computer out never changes the master token.
   `GET /logout` does the same for a plain link (and the dev server's proxy);
@@ -2290,24 +2306,26 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
 Vault Studio ships with **no** AWS account, region, profile, or model baked in.
 To use Bedrock with your own account:
 
-1. Set up AWS credentials the usual way — a shared `~/.aws/credentials` /
+1. Open the **AWS Bedrock sign-in** card (setup step 2, or **Settings → Your
+   AI**) and pick one way to sign in: **Sign in with AWS** (needs the AWS
+   CLI), **Paste access keys**, or **Paste a Bedrock API key**. With none of
+   these, the AWS SDK's usual chain is used: a shared `~/.aws/credentials` /
    `~/.aws/config` profile, an SSO profile, environment variables, or an
    instance/container role.
-2. In **Settings → Providers → bedrock**, set your **region**, optionally a
-   **profile** name, an optional **assume-role ARN** for cross-account access,
-   and an optional **custom endpoint**.
-3. Click **Load models**, pick a default model (or type an inference-profile /
-   model id), then **Save**.
-4. Click **Test connection** to list models. This is not an inference test. A real chat is a separate check and may incur charges.
+2. Set your **region**. In the provider's full editor (Settings → Tools &
+   connections → Advanced) you can also set a **profile** name, an
+   **assume-role ARN** for cross-account access and a **custom endpoint**.
+3. Press **Test connection** to list models, then tick a default model. This
+   does not send a prompt. A real chat is a separate check and may cost money.
 
-Follow [the connection guide](CONNECTIONS.md) for official login instructions, account
-creation prerequisites and the distinction between CLI subscription login and API credentials.
-This pinned SDK build does not support Bedrock bearer API keys.
+Follow [the connection guide](CONNECTIONS.md) for sign-in steps, what an AWS
+account needs, and the difference between an AI tool's subscription and an API
+account.
 
 Make sure your IAM principal is allowed to call `bedrock:ListFoundationModels`,
 `bedrock:ListInferenceProfiles`, and `bedrock:InvokeModelWithResponseStream` (via
 Converse) for the models you intend to use. No AWS credentials are needed to run
-the tests — they use the deterministic `mock` provider.
+the tests — they use the built-in Demo AI (provider type `mock`).
 
 ## Agents
 

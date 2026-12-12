@@ -1,8 +1,9 @@
 # Automations
 
+This page is under **Show all tools**: open **Work**, then **Automations**.
+
 Vault Studio can run agents **unattended** — on a schedule, or when an external
-service calls a webhook. Open **Automations** in the navigation rail's System
-group (or press <kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> → "Open automations"). Its
+service calls a webhook. Open **Automations** under **Work** (or press <kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> → "Open automations"). Its
 **Templates** card lists the built-in jobs (the Morning brief and the five
 digests); each creates a disabled job you review and enable.
 
@@ -13,7 +14,9 @@ kept.
 
 ## Unattended approvals
 
-Because no human is present, automations may use only these approval modes:
+Because no human is present, automations may use only these approval modes
+(the config names of the safety levels Ask me, Ask before changes and Don't
+ask):
 
 - **ask** — any tool that would need approval is **auto-denied** and logged.
 - **trust-reads** (default) — read-only tools auto-approve; anything else is
@@ -48,6 +51,9 @@ already running, 429 when the concurrency cap is full).
 
 Create a webhook to get a one-time **secret** (shown once — copy it then) and a
 trigger URL. Fire it with an HTTP POST carrying the secret as a bearer token:
+
+The port is 5480 when you run the server yourself. The start command picks a
+free port each time, so use the port in your browser's address bar.
 
 ```bash
 curl -X POST http://127.0.0.1:5480/api/hooks/<id> \
