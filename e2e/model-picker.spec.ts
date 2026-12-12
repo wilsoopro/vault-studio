@@ -175,7 +175,7 @@ test.describe("model picker", () => {
     await chip.click();
     await expect(page.locator("[data-testid=approval-panel] .vs-approval-label")).toHaveText(["Ask me", "Ask before changes", "Don't ask"]);
     await expect(page.getByTestId("approval-ask")).toContainText("Studio asks before every action.");
-    await expect(page.getByTestId("approval-trust")).toContainText("only before it runs a shell command");
+    await expect(page.getByTestId("approval-trust")).toContainText("only before shell commands, sends and memory saves");
     await expect(page.getByTestId("approval-ask")).toHaveAttribute("aria-checked", "true");
     // The timed fourth mode is behind More, with its warning.
     await expect(page.getByTestId("approval-yolo")).toHaveCount(0);

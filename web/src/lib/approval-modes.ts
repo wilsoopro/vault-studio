@@ -5,9 +5,10 @@
  * name on every screen.
  *
  * What each mode does is server/approval/engine.ts: the denylist blocks in
- * every mode, a memory write asks in every mode but the timed one, "trust"
- * approves everything but shell, and the timed mode ("yolo") is one app-wide
- * timer. An agent CLI chat does not use these modes at all.
+ * every mode, a tool that sends asks in every mode, a memory write asks in
+ * every mode but the timed one, "trust" approves everything else but shell,
+ * and the timed mode ("yolo") is one app-wide timer. An agent CLI chat does
+ * not use these modes at all.
  */
 import type { ApprovalMode } from "@shared/types";
 
@@ -29,9 +30,21 @@ export const SAFETY_HELP_MAX_WORDS = 12;
 export const SAFETY_WORDS: Readonly<Record<ApprovalMode, { label: string; help: string }>> = {
   ask: { label: "Ask me", help: "Studio asks before every action." },
   "trust-reads": { label: "Ask before changes", help: "Reading is free. Studio asks before it changes anything." },
-  trust: { label: "Don't ask", help: "Studio asks only before it runs a shell command." },
-  yolo: { label: "No limits (timed)", help: "Studio never asks, not even before shell commands. Risky." },
+  // Engine steps 2b, 2c and 3: a send and a memory save ask in this mode too.
+  trust: { label: "Don't ask", help: "Studio asks only before shell commands, sends and memory saves." },
+  // Engine step 2b: a send asks in every mode, this one included.
+  yolo: { label: "No limits (timed)", help: "Studio asks only before it sends anything. Risky." },
 };
+
+/**
+ * The fourth mode's name where no timer runs: an agent's own setting, or the
+ * Settings default. The engine treats a saved "yolo" the same as the timed
+ * grant, with no end time, so the word "timed" would be false there.
+ */
+export const UNTIMED_MODE_LABEL = `${TIMED_MODE_SHORT}: never asks (risky)`;
+
+/** The fourth mode's row in the chat menu when it is on with no timer. */
+export const UNTIMED_MODE_NOTE = `${SAFETY_WORDS[TIMED_MODE].help} No timer runs: pick another level to end it for this chat.`;
 
 /**
  * The timed mode's warning in the chat menu, kept in full: it changes every

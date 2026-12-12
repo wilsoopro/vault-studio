@@ -503,7 +503,7 @@ function JobForm({ existing, onDone }: { existing?: AutomationJob; onDone: () =>
           </div>
         )}
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Approval mode</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Safety level</label>
           <select className="vs-select" data-testid="job-approval" value={approvalMode} onChange={(e) => setApprovalMode(e.target.value as UnattendedApprovalMode)}>
             {UNATTENDED_MODES.map((m) => (
               <option key={m} value={m}>{m}</option>
@@ -747,7 +747,7 @@ function WebhookForm({ existing, onDone, onSecret }: { existing?: Webhook; onDon
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Approval mode</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Safety level</label>
           <select className="vs-select" data-testid="webhook-approval" value={approvalMode} onChange={(e) => setApprovalMode(e.target.value as UnattendedApprovalMode)}>
             {UNATTENDED_MODES.map((m) => (
               <option key={m} value={m}>{m}</option>

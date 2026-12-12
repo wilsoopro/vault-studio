@@ -51,7 +51,7 @@ import { BedrockSignInCard } from "../components/BedrockSignInCard";
 import { fillAwsProfiles, mainFormFromConfig, mergeMainForm, type MainFormValues } from "../lib/main-form";
 import { createSaveRegistry } from "../lib/settings-save";
 import { SettingsSaveContext, useSettingsSave } from "../components/useSettingsSave";
-import { SafetyLevelView, SafetyYoloView } from "../components/SafetyLevel";
+import { AgentSafetyView, SafetyLevelView, SafetyYoloView } from "../components/SafetyLevel";
 import { CliSignInRows } from "../components/CliSignInRows";
 import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
@@ -73,8 +73,7 @@ import {
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
-import { APPROVAL_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_SHORT } from "../lib/approval-modes";
-import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_MODEL_NAME, demoAiName, demoModelName, isDemoAi, providerTypeWord } from "../lib/demo-ai";
+import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, demoModelFieldLabel, isDemoAi, providerTypeWord } from "../lib/demo-ai";
 
 function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
@@ -169,13 +168,8 @@ export function AgentEditor() {
             MCP servers it may use (add-ons with extra tools; comma-separated IDs; blank = none, * = all)
           </label>
           <input id="agent-mcp-input" className="vs-input mono" data-testid="agent-mcp" placeholder="e.g. ms365-outlook" value={mcpText} onChange={(e) => setMcpText(e.target.value)} />
-          <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Approval mode (how often Studio asks before this agent acts)</label>
-          <select className="vs-select" data-testid="agent-approval" value={draft.approvalMode} onChange={(e) => setDraft({ ...draft, approvalMode: e.target.value as AgentSpec["approvalMode"] })}>
-            {/* Plain words only: the raw mode id is not shown. */}
-            {APPROVAL_MODES.map((m) => (
-              <option key={m} value={m} title={SAFETY_WORDS[m].help}>{m === TIMED_MODE ? TIMED_MODE_SHORT : SAFETY_WORDS[m].label}</option>
-            ))}
-          </select>
+          {/* The select, and the chosen level's help line as visible text (components/SafetyLevel.tsx). */}
+          <AgentSafetyView value={draft.approvalMode} onChange={(approvalMode) => setDraft({ ...draft, approvalMode })} />
           {err && <div style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             {/* Inside Settings the one sticky Save sends this form. */}
@@ -596,10 +590,10 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         </div>
         <div>
         <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          {/* The demo AI: the field below holds its id; the label gives the plain name and what it does (no extra row). */}
+          {/* The demo AI: the field below holds its id, so the label still says "Model", then the plain name and what it does (no extra row). */}
           {isDemoAi(drafts[defaultProvider]) ? (
             <span data-testid="demo-ai-help">
-              {demoModelName(defaultModel) ?? DEMO_MODEL_NAME}. <span style={{ color: "var(--text-faint)" }}>{DEMO_AI_HELP}</span>
+              {demoModelFieldLabel(defaultModel)} <span style={{ color: "var(--text-faint)" }}>{DEMO_AI_HELP}</span>
             </span>
           ) : (
             <>
@@ -1172,9 +1166,14 @@ function SettingsBody({ page }: { page: boolean }) {
   // Adjusted while rendering (not in an effect) so the target is on screen
   // before its own section scrolls to itself.
   const [seenFocus, setSeenFocus] = useState(settingsFocus);
+  // The Site Decoder section is hidden while its program is missing, unless
+  // the user asked for it ("Set its location" on the not-installed page): it
+  // then stays for as long as this Settings is open, so the path can be typed.
+  const [decoderAsked, setDecoderAsked] = useState(settingsFocus === "slacker");
   if (settingsFocus !== seenFocus) {
     setSeenFocus(settingsFocus);
     if (settingsFocus) show(focusPlace(settingsFocus));
+    if (settingsFocus === "slacker") setDecoderAsked(true);
   }
   const [seenPair, setSeenPair] = useState(phonePairPending);
   if (phonePairPending !== seenPair) {
@@ -1323,8 +1322,8 @@ function SettingsBody({ page }: { page: boolean }) {
             <div ref={setAdvancedSlot} />
             <CliToolsSection />
             {/* Edition 3 (package A): the Slacker tab's CLI (env values go to secrets.json). */}
-            {/* Shown only when the Site Decoder program is on this computer (lib/tool-facts.ts). */}
-            {siteDecoder === true && <SlackerSettingsSection />}
+            {/* Shown when the Site Decoder program is on this computer (lib/tool-facts.ts), or when the user came here to say where it is. */}
+            {(siteDecoder === true || decoderAsked) && <SlackerSettingsSection />}
             {/* Import my skills: accepted skills (list, enable, delete) and the import review. */}
             <SkillsSection />
           </>

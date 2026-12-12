@@ -14,7 +14,7 @@ import { BookOpen, CaretDown, Check, Lightning, Lock, ShieldCheck, Shield } from
 import type { ApprovalMode } from "@shared/types";
 import { useStore, type Pane } from "../store";
 import { Popover, type PopoverCloseReason } from "./Popover";
-import { PLAIN_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_WARNING, cliChatPermissions, formatYoloLeft, timedChipText } from "../lib/approval-modes";
+import { PLAIN_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_SHORT, TIMED_MODE_WARNING, UNTIMED_MODE_NOTE, cliChatPermissions, formatYoloLeft, timedChipText } from "../lib/approval-modes";
 import { providerDisplayName } from "../lib/model-picker";
 import { runsOwnTools } from "../lib/agent-fit";
 
@@ -54,7 +54,9 @@ export function ApprovalPicker({
   const pc = pane.provider ? config?.providers[pane.provider] : undefined;
   const cli = runsOwnTools(pc) ? cliChatPermissions(providerDisplayName(pane.provider!, pc)) : undefined;
   const mode: ApprovalMode = yolo.active ? "yolo" : pane.approvalMode;
-  const text = cli ? cli.chip : yolo.active ? timedChipText(yolo.remainingSec) : SAFETY_WORDS[mode].label;
+  // A pane can hold the fourth mode with no timer (the Settings default, "No
+  // limits: never ask"): the chip then must not say "(timed)".
+  const text = cli ? cli.chip : yolo.active ? timedChipText(yolo.remainingSec) : mode === TIMED_MODE ? TIMED_MODE_SHORT : SAFETY_WORDS[mode].label;
   return (
     <>
       <button
@@ -67,8 +69,8 @@ export function ApprovalPicker({
         data-compact={compact ? "true" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Approval: ${text}. Change how tools are approved`}
-        title={cli ? cli.note : `Approval: ${text}`}
+        aria-label={`Safety level: ${text}. Change how tools are approved`}
+        title={cli ? cli.note : `Safety level: ${text}`}
         onPointerDown={onPressStart}
         onClick={onToggle}
       >
@@ -76,7 +78,7 @@ export function ApprovalPicker({
         {!compact && <span className="vs-chip-approval">{text}</span>}
         <CaretDown className="vs-chip-caret" size={12} aria-hidden="true" />
       </button>
-      <Popover open={open} onClose={onClose} anchor={anchorRef} label="Approval mode" sheetTitle="Approval" testId="approval-panel" width={420}>
+      <Popover open={open} onClose={onClose} anchor={anchorRef} label="Safety level" sheetTitle="Safety level" testId="approval-panel" width={420}>
         <ApprovalMenu pane={pane} cliNote={cli?.note} onChoose={onChoose} onYolo={onYolo} />
       </Popover>
     </>
@@ -90,8 +92,17 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
   const current: ApprovalMode = yolo.active ? "yolo" : pane.approvalMode;
   const timed = SAFETY_WORDS[TIMED_MODE];
   const [more, setMore] = useState(false);
-  // While the timed mode runs its row always shows (its timer and Restart live there).
-  const moreOpen = more || current === "yolo";
+  // While the fourth mode is on its row always shows (its timer and Restart live there).
+  const rowPinned = current === "yolo";
+  const moreOpen = more || rowPinned;
+  // On with no timer (a saved default): say so, not "for the time you pick".
+  const untimed = rowPinned && !yolo.active;
+  const rowLabel = untimed ? TIMED_MODE_SHORT : timed.label;
+  const rowNote = yolo.active
+    ? `On for every chat: ${formatYoloLeft(yolo.remainingSec)} left. Pick another level to end it now.`
+    : untimed
+      ? UNTIMED_MODE_NOTE
+      : TIMED_MODE_WARNING;
 
   // Up / Down move between the modes; Enter or Space picks (native for buttons).
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -106,9 +117,9 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
   }
 
   return (
-    <div className="vs-approval-panel" role="menu" aria-label="Approval mode" onKeyDown={onKeyDown}>
+    <div className="vs-approval-panel" role="menu" aria-label="Safety level" onKeyDown={onKeyDown}>
       <div className="vs-approval-head">
-        <span>Approval</span>
+        <span>Safety level</span>
         {providerName && <span>This chat runs on {providerName}</span>}
       </div>
       {PLAIN_MODES.map((m) => {
@@ -138,18 +149,26 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
         );
       })}
       {/* The timed fourth mode is not an everyday choice: it sits behind More (open while it runs). */}
-      <button type="button" className="vs-approval-more" data-testid="approval-more" data-approval-item aria-expanded={moreOpen} title="Show the timed mode that never asks" onClick={() => setMore(!moreOpen)}>
+      {/* While the row is pinned open "Less" could not close it, so the button is off, not a dead control. */}
+      <button
+        type="button"
+        className="vs-approval-more"
+        data-testid="approval-more"
+        data-approval-item={rowPinned ? undefined : ""}
+        aria-expanded={moreOpen}
+        disabled={rowPinned}
+        title={rowPinned ? "Shown while No limits is on" : "Show the timed mode with no limits"}
+        onClick={() => setMore(!moreOpen)}
+      >
         <CaretDown size={12} aria-hidden="true" style={moreOpen ? { transform: "rotate(180deg)" } : undefined} />
         {moreOpen ? "Less" : "More"}
       </button>
       {moreOpen && (
-        <div className="vs-approval-item" data-testid="approval-yolo" data-mode="yolo" role="menuitemradio" aria-checked={current === "yolo"} aria-label={`${timed.label}: ${TIMED_MODE_WARNING}`}>
+        <div className="vs-approval-item" data-testid="approval-yolo" data-mode="yolo" data-untimed={untimed ? "true" : undefined} role="menuitemradio" aria-checked={current === "yolo"} aria-label={`${rowLabel}: ${untimed ? UNTIMED_MODE_NOTE : TIMED_MODE_WARNING}`}>
           <span className="vs-approval-icon">{ICONS.yolo}</span>
           <span className="vs-approval-text">
-            <span className="vs-approval-label">{timed.label}</span>
-            <span className="vs-approval-desc">
-              {yolo.active ? `On for every chat: ${formatYoloLeft(yolo.remainingSec)} left. Pick another mode to end it now.` : TIMED_MODE_WARNING}
-            </span>
+            <span className="vs-approval-label">{rowLabel}</span>
+            <span className="vs-approval-desc">{rowNote}</span>
             <span className="vs-approval-durations">
               {durations.map((d, k) => (
                 <button key={d} type="button" className="vs-yolo-duration" data-testid={`yolo-${d}`} data-approval-item data-autofocus={current === "yolo" && k === 0 ? "" : undefined} onClick={() => onYolo(d)}>

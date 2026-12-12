@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ApprovalModeSchema } from "@shared/types";
-import { APPROVAL_MODES, PLAIN_MODES, SAFETY_HELP_MAX_WORDS, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_WARNING, cliChatPermissions, formatYoloLeft, timedChipText } from "./approval-modes";
+import { APPROVAL_MODES, PLAIN_MODES, SAFETY_HELP_MAX_WORDS, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_WARNING, UNTIMED_MODE_LABEL, UNTIMED_MODE_NOTE, cliChatPermissions, formatYoloLeft, timedChipText } from "./approval-modes";
 
 const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
 
@@ -36,9 +36,17 @@ describe("safety words", () => {
   it("each help line matches the engine's rule", () => {
     expect(SAFETY_WORDS.ask.help).toBe("Studio asks before every action.");
     expect(SAFETY_WORDS["trust-reads"].help).toMatch(/^Reading is free\./);
-    // trust: everything but shell is approved on its own.
-    expect(SAFETY_WORDS.trust.help).toMatch(/only before it runs a shell command/);
-    expect(SAFETY_WORDS.yolo.help).toMatch(/never asks/);
+    // trust: shell (step 3), a send (2b) and a memory save (2c) still ask.
+    expect(SAFETY_WORDS.trust.help).toBe("Studio asks only before shell commands, sends and memory saves.");
+    // yolo: a send still asks (2b), so "never asks" would be false.
+    expect(SAFETY_WORDS.yolo.help).toBe("Studio asks only before it sends anything. Risky.");
+    expect(SAFETY_WORDS.yolo.help).not.toMatch(/never asks/);
+  });
+
+  it("the fourth mode with no timer is not called timed, and keeps its warning", () => {
+    expect(UNTIMED_MODE_LABEL).toBe("No limits: never asks (risky)");
+    expect(UNTIMED_MODE_LABEL).not.toMatch(/timed/i);
+    expect(UNTIMED_MODE_NOTE).toBe("Studio asks only before it sends anything. Risky. No timer runs: pick another level to end it for this chat.");
   });
 
   it("the timed mode keeps its full warning: every chat, and the denylist still wins", () => {
