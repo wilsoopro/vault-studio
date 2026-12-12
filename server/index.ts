@@ -2808,8 +2808,9 @@ export function createApp(opts: CreateAppOptions): AppContext {
 
   // One project list: Vault Brain projects and Builds projects joined on the folder's real path (read-only).
   registerProjectRoutes(api, {
-    brain: brainRoutes.snapshot,
+    brain: brainRoutes.located,
     buildProjects: () => builds.store.listProjects(),
+    log,
     brainRoots: () => ({ roots: config.brain.roots, vaultRoot: config.vault?.root }),
   });
 

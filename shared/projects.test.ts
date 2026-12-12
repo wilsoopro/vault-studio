@@ -137,7 +137,9 @@ describe("mergeProjects", () => {
       brainPath: () => undefined,
     });
     expect(list.map((p) => p.key)).toEqual(["/work/demo", "brain:demo"]);
-    expect(list[1]).toMatchObject({ path: "work/demo", git: false });
+    expect(list[1]).toMatchObject({ path: "work/demo", git: false, pathKnown: false });
+    // Every other row says nothing: its path is a real one.
+    expect(list[0]).not.toHaveProperty("pathKnown");
   });
 
   it("the same folder under two Brain folders is one row", () => {

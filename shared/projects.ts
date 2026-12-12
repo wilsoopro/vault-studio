@@ -18,6 +18,12 @@ export interface StudioProject {
   path: string;
   /** The folder is the top of a git checkout (builds need that). */
   git: boolean;
+  /**
+   * False when the folder's full path could not be worked out: `path` is
+   * then only the Brain's short label, and nothing is known about git.
+   * Absent on every other row.
+   */
+  pathKnown?: false;
   /** Present when Vault Brain reads notes in the folder. */
   brain?: BrainProject;
   /** Present when builds are set up for the folder. */
@@ -85,7 +91,7 @@ export function mergeProjects(input: MergeProjectsInput): StudioProject[] {
     const full = input.brainPath(brain);
     if (full === undefined) {
       // No full path: the row still shows (by its label), but can match nothing and take no builds.
-      rows.set(`brain:${brain.id}`, { key: `brain:${brain.id}`, name: brain.name, path: brainProjectPath(brain), git: false, brain });
+      rows.set(`brain:${brain.id}`, { key: `brain:${brain.id}`, name: brain.name, path: brainProjectPath(brain), git: false, pathKnown: false, brain });
       continue;
     }
     const path = real(full);
