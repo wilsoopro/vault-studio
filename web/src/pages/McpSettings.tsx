@@ -870,7 +870,7 @@ export async function runImportPlan(
  * and keeps the others mounted). Nothing is read until it is first shown:
  * the two import scans, the preset list and the server list all wait.
  */
-export function McpSection({ active = true }: { active?: boolean } = {}) {
+export function McpSection({ active = true, onChanged }: { active?: boolean; /** A server was connected, switched, added or removed (Settings re-reads its ticks). */ onChanged?: () => void } = {}) {
   const [servers, setServers] = useState<McpServerPublic[] | undefined>();
   // Undefined until the list arrives, so the cards never flash "Coming soon" while loading.
   const [presets, setPresets] = useState<McpPreset[] | undefined>();
@@ -885,9 +885,18 @@ export function McpSection({ active = true }: { active?: boolean } = {}) {
   const scanned = useRef<McpImportResult[]>([]);
   const presetsId = useId();
   const searchId = useId();
-  const load = useCallback(() => {
+  const read = useCallback(() => {
     api.listMcpServers().then((s) => { setServers(s); setErr(undefined); }).catch((e) => setErr(errMessage(e)));
   }, []);
+  // After a change made here: read the list again and tell the host.
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+  const load = useCallback(() => {
+    read();
+    changed.current?.();
+  }, [read]);
   // The scan on open: a dry run of both tools' settings. Nothing is added and nothing is started.
   const rescan = useCallback(() => {
     setScan({ kind: "loading" });
@@ -905,10 +914,10 @@ export function McpSection({ active = true }: { active?: boolean } = {}) {
   }, [active]);
   useEffect(() => {
     if (!started) return;
-    load();
+    read();
     rescan();
     api.listMcpPresets().then(setPresets).catch(() => setPresets([]));
-  }, [started, load, rescan]);
+  }, [started, read, rescan]);
   // One Connect state per preset id, shared by the cards that use the same preset.
   const [ops, setOps] = useState<Record<string, CardOp | undefined>>({});
   const opProps = (presetId: string) => ({ op: ops[presetId], onOp: (op: CardOp | undefined) => setOps((cur) => ({ ...cur, [presetId]: op })) });

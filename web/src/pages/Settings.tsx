@@ -26,11 +26,11 @@
  * Edition 3 (B) adds JARVIS (../components/JarvisSettingsSection.tsx): the
  * orb, hotkey and voice switches (per browser) and Import actions.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AgentSpec, CliId, CliStatus, ModelPrice } from "@shared/types";
 import { CLI_CONFIG_DIR_VAR } from "@shared/cli-engines";
-import { useStore } from "../store";
+import { SETTINGS_LEAVE_QUESTION, useStore } from "../store";
 import { useModalFocus } from "../lib/modalFocus";
 import { api, logOut, type CliSaveBody } from "../api/client";
 import { CliEngineRow } from "../components/CliEngineRow";
@@ -48,7 +48,11 @@ import { SlackerSettingsSection } from "../components/SlackerSettingsSection";
 import { ConfirmDialog } from "../components/ops";
 import { ToolsBoard } from "../components/ToolsBoard";
 import { BedrockSignInCard } from "../components/BedrockSignInCard";
-import { providerDraftsFrom } from "../lib/provider-drafts";
+import { fillAwsProfiles, mainFormFromConfig, mergeMainForm, type MainFormValues } from "../lib/main-form";
+import { createSaveRegistry } from "../lib/settings-save";
+import { SettingsSaveContext, useSettingsSave } from "../components/useSettingsSave";
+import { SafetyLevelView, SafetyYoloView } from "../components/SafetyLevel";
+import { CliSignInRows } from "../components/CliSignInRows";
 import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
@@ -73,6 +77,11 @@ function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
 }
 
+/** The agent form's values as one comparable string (the editable fields only). */
+export function agentFormKey(a: AgentSpec, toolsText: string, mcpText: string): string {
+  return JSON.stringify([a.name, a.description, a.systemPrompt, a.approvalMode, toolsText, mcpText]);
+}
+
 export function AgentEditor() {
   const agents = useStore((s) => s.agents);
   const saveAgent = useStore((s) => s.saveAgent);
@@ -86,29 +95,48 @@ export function AgentEditor() {
   const sectionRef = useRef<HTMLElement>(null);
   useSettingsFocus("agents", sectionRef);
 
+  // What the form showed when it was last loaded or saved: "unsaved" is measured from here.
+  const [stored, setStored] = useState(() => agentFormKey(emptyAgent(), "", ""));
+
   function load(a: AgentSpec) {
+    const tools = (a.tools ?? []).join(", ");
+    const mcp = (a.mcpServers ?? []).join(", ");
     setDraft({ ...a });
-    setToolsText((a.tools ?? []).join(", "));
-    setMcpText((a.mcpServers ?? []).join(", "));
+    setToolsText(tools);
+    setMcpText(mcp);
     setErr(undefined);
+    setStored(agentFormKey(a, tools, mcp));
   }
 
-  async function save(duplicate = false) {
+  /** Save the form. Answers undefined when saved, else the reason (also shown under the form). */
+  async function save(duplicate = false): Promise<string | undefined> {
     try {
       const tools = toolsText.split(",").map((t) => t.trim()).filter(Boolean);
       const mcpServers = mcpText.split(",").map((t) => t.trim()).filter(Boolean);
       const spec: AgentSpec = { ...draft, name: duplicate ? `${draft.name}-copy` : draft.name, tools, mcpServers };
       if (!spec.name) {
         setErr("name is required");
-        return;
+        return "Agents: give the agent a name first.";
       }
       await saveAgent(spec);
       setErr(undefined);
       if (duplicate) setDraft(spec);
+      // The form now matches what is stored.
+      setStored(agentFormKey(duplicate ? spec : draft, toolsText, mcpText));
+      return undefined;
     } catch (e) {
       setErr((e as Error).message);
+      return `Agents: ${(e as Error).message}`;
     }
   }
+
+  // Inside Settings the sticky Save sends this form too (and the leave guard
+  // sees its edits); on the Connections page it keeps its own Save button.
+  const dirty = agentFormKey(draft, toolsText, mcpText) !== stored;
+  const hosted = useSettingsSave("agents", dirty, async () => {
+    const problem = await save(false);
+    if (problem) throw new Error(problem);
+  });
 
   return (
     <section data-testid="agent-editor" style={{ marginTop: 18 }} ref={sectionRef}>
@@ -140,13 +168,15 @@ export function AgentEditor() {
           <input id="agent-mcp-input" className="vs-input mono" data-testid="agent-mcp" placeholder="e.g. ms365-outlook" value={mcpText} onChange={(e) => setMcpText(e.target.value)} />
           <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Approval mode (how often Studio asks before this agent acts)</label>
           <select className="vs-select" data-testid="agent-approval" value={draft.approvalMode} onChange={(e) => setDraft({ ...draft, approvalMode: e.target.value as AgentSpec["approvalMode"] })}>
+            {/* Plain words only: the raw mode id is not shown. */}
             {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
-              <option key={m} value={m}>{words} ({m})</option>
+              <option key={m} value={m}>{words}</option>
             ))}
           </select>
           {err && <div style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" className="vs-btn" data-testid="agent-save" onClick={() => void save(false)}>Save</button>
+            {/* Inside Settings the one sticky Save sends this form. */}
+            {!hosted && <button type="button" className="vs-btn" data-testid="agent-save" onClick={() => void save(false)}>Save</button>}
             <button type="button" className="vs-btn-ghost vs-btn" data-testid="agent-duplicate" onClick={() => void save(true)}>Duplicate</button>
             <button type="button" className="vs-btn-danger vs-btn" data-testid="agent-delete" onClick={() => draft.name && void deleteAgent(draft.name)}>Delete</button>
           </div>
@@ -192,13 +222,18 @@ const BEDROCK_FIELDS: { key: keyof ProviderDraft; label: string; placeholder: st
 
 /**
  * Set when Settings hosts the editor: where the safety level and the
- * Advanced blocks are drawn, and how the sticky Save reaches this form.
+ * Advanced blocks are drawn. The sticky Save reaches this form through the
+ * save registry (components/useSettingsSave.ts), like the other forms.
  */
 export interface MainFormHost {
   safetySlot: HTMLElement | null;
+  /** Assistant > Advanced: the YOLO tick. */
+  yoloSlot: HTMLElement | null;
   advancedSlot: HTMLElement | null;
-  onDirty: (dirty: boolean) => void;
-  saveRef: MutableRefObject<(() => Promise<void>) | undefined>;
+  /** Open an agent tool's full row (Tools & connections > Advanced). */
+  onOpenCli: (id: CliId) => void;
+  /** A connection test ended: the ticks in the left list are read again. */
+  onTested: () => void;
 }
 
 export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
@@ -223,7 +258,11 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   const priceFileRef = useRef<HTMLInputElement>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [saveMsg, setSaveMsg] = useState<string | undefined>();
-  const [seededFor, setSeededFor] = useState<typeof config>();
+  // What "unsaved changes" is measured from: the stored config as this form
+  // shows it (with the AWS profile autofill applied, see below).
+  const [baseline, setBaseline] = useState<MainFormValues | undefined>();
+  // The form's current values and baseline, for the seed effect below (set after each render).
+  const formRef = useRef<{ values: MainFormValues; baseline: MainFormValues | undefined } | undefined>(undefined);
   // Fix3 (review W2 NEW 1): the shell's OS sandbox on this host, for the approval-mode help line.
   const [shellSandbox, setShellSandbox] = useState<"bwrap" | "none" | undefined>();
   useEffect(() => {
@@ -250,18 +289,29 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
     clearOverlayFocus();
   }, [settingsFocus, config, clearOverlayFocus]);
 
-  // Seed the editable drafts from the loaded config whenever it changes.
+  useEffect(() => {
+    formRef.current = { values: { providers: drafts, defaultProvider, defaultModel, approvalDefault, modelPrices }, baseline };
+  });
+  // Fill the form from the stored config whenever it changes. With unsaved
+  // edits in the form (a sibling section saved: the AWS Bedrock card, the
+  // setup wizard) the edits are KEPT: every field the user did not touch
+  // follows the new config, every field they changed keeps their value
+  // (lib/main-form.ts). Without edits this is a plain re-seed.
   useEffect(() => {
     if (!config) return;
-    // The same entries the model picker's "Use for new chats" sends (lib/provider-drafts.ts).
-    setDrafts(providerDraftsFrom(config));
-    setDefaultProvider(config.defaultProvider);
-    setDefaultModel(config.defaultModel ?? "");
-    setApprovalDefault(config.approvalDefault);
-    setModelPrices(config.modelPrices ?? {});
-    // The form now matches this config: "unsaved changes" is measured from here.
-    setSeededFor(config);
+    const next = mainFormFromConfig(config);
+    const cur = formRef.current;
+    showForm(cur?.baseline ? mergeMainForm(cur.baseline, cur.values, next) : next, next);
   }, [config]);
+  /** Put `form` in the fields; "unsaved changes" is measured from `stored` from here on. */
+  function showForm(form: MainFormValues, stored: MainFormValues): void {
+    setDrafts(form.providers);
+    setDefaultProvider(form.defaultProvider);
+    setDefaultModel(form.defaultModel);
+    setApprovalDefault(form.approvalDefault);
+    setModelPrices(form.modelPrices);
+    setBaseline(stored);
+  }
 
   function patch(name: string, field: keyof ProviderDraft, value: string) {
     setDrafts((d) => ({ ...d, [name]: { ...d[name]!, [field]: value } }));
@@ -360,6 +410,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
     } catch (e) {
       setTestResult((r) => ({ ...r, [name]: { ok: false, text: (e as Error).message } }));
     }
+    // The "signed in" tick follows a test, passed or not.
+    host?.onTested();
   }
 
   // Tools & connections (D): one REAL short prompt through the SAVED provider,
@@ -421,21 +473,12 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   // A Bedrock provider with no profile cannot list models (the cause of an
   // empty model picker), so fill blank fields from the AWS config file.
   useEffect(() => {
-    if (awsProfiles.length === 0) return;
-    const pick = awsProfiles.find((p) => /bedrock/i.test(p)) ?? (awsProfiles.includes("default") ? "default" : awsProfiles[0]!);
-    const filled: string[] = [];
-    const next = { ...drafts };
-    for (const [name, d] of Object.entries(drafts)) {
-      if (d.type !== "bedrock") continue;
-      const profile = d.profile?.trim() ? d.profile : pick;
-      const region = d.region?.trim() ? d.region : awsRegions[profile];
-      if (profile !== d.profile || (region && region !== d.region)) {
-        next[name] = { ...d, profile, ...(region ? { region } : {}) };
-        filled.push(name);
-      }
-    }
+    const { providers, filled } = fillAwsProfiles(drafts, awsProfiles, awsRegions);
     if (filled.length === 0) return;
-    setDrafts(next);
+    setDrafts(providers);
+    // The same fill goes into the baseline: values Studio filled in are not
+    // the user's edits, so a Settings nobody touched never opens as "unsaved".
+    setBaseline((b) => (b ? { ...b, providers: fillAwsProfiles(b.providers, awsProfiles, awsRegions).providers } : b));
     setAwsFilled((f) => ({ ...f, ...Object.fromEntries(filled.map((n) => [n, true])) }));
   }, [awsProfiles, awsRegions, drafts]);
 
@@ -471,6 +514,13 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         approvalDefault,
         modelPrices,
       });
+      // After this form's own save the stored config IS the form: show it
+      // whole (a typed key is cleared from its field), not merged with it.
+      const stored = useStore.getState().config;
+      if (stored) {
+        const next = mainFormFromConfig(stored);
+        showForm(next, next);
+      }
       setSaveMsg("Saved. It works now, no restart needed.");
     } catch (e) {
       setSaveMsg(`Error: ${(e as Error).message}`);
@@ -480,30 +530,28 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   }
 
   // The one sticky Save (Settings) reads these; a stand-alone editor keeps its own button.
-  const dirty = config !== undefined && seededFor === config && mainFormDirty(
-    { providers: providerDraftsFrom(config), defaultProvider: config.defaultProvider, defaultModel: config.defaultModel ?? "", approvalDefault: config.approvalDefault, modelPrices: config.modelPrices ?? {} },
-    { providers: drafts, defaultProvider, defaultModel, approvalDefault, modelPrices },
-  );
-  const onDirty = host?.onDirty;
-  useEffect(() => {
-    onDirty?.(dirty);
-  }, [dirty, onDirty]);
-  useEffect(() => () => onDirty?.(false), [onDirty]);
-  if (host) host.saveRef.current = save;
+  const dirty = baseline !== undefined && mainFormDirty(baseline, { providers: drafts, defaultProvider, defaultModel, approvalDefault, modelPrices });
+  useSettingsSave("main", dirty, save);
 
   if (!config) return null;
   const models = modelsByProvider[defaultProvider] ?? [];
 
-  /* Safety level: shown in Assistant > Basics when Settings hosts the editor. */
+  /*
+   * Safety level: shown in Assistant > Basics when Settings hosts the editor.
+   * Three plain choices; YOLO is a separate tick under Advanced (the host's
+   * Assistant > Advanced fold, or a fold right here when stand-alone).
+   */
+  const yolo = <SafetyYoloView value={approvalDefault} onChange={setApprovalDefault} />;
   const safety = (
     <div data-testid="safety-section" style={{ marginBottom: 14 }}>
-      <label htmlFor="vs-approval-default" style={{ fontSize: 12, color: "var(--text-dim)" }}>How often Studio asks before an agent acts</label>
-      <select id="vs-approval-default" className="vs-select" data-testid="approval-default" value={approvalDefault} onChange={(e) => setApprovalDefault(e.target.value)}>
-        {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
-          <option key={m} value={m}>{words} ({m})</option>
-        ))}
-      </select>
+      <SafetyLevelView value={approvalDefault} onChange={setApprovalDefault} />
       <ShellIsolationNote mode={shellSandbox} approval={approvalDefault} />
+      {!host && (
+        <details data-testid="safety-advanced" style={{ marginTop: 6 }}>
+          <summary style={{ fontSize: 13, cursor: "pointer" }}>Advanced</summary>
+          {yolo}
+        </details>
+      )}
     </div>
   );
 
@@ -517,7 +565,12 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
 
   return (
     <section data-testid="providers-section" ref={sectionRef}>
-      <h3 style={{ fontSize: 15, marginTop: 0, marginBottom: 4 }}>Your AI</h3>
+      {/* The heading and, beside it, the agent tools found on this computer (signed in or not; a press opens
+          the tool's full row under Advanced). One line on a wide screen, so the first screen still fits. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 16px", alignItems: "baseline", marginBottom: 4 }}>
+        <h3 style={{ fontSize: 15, margin: 0 }}>Your AI</h3>
+        {host && <CliSignInRows onOpen={host.onOpenCli} />}
+      </div>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>The AI service and model new chats use.</p>
 
       {/* Global defaults */}
@@ -584,9 +637,10 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       </div>
 
       {place(host?.safetySlot, safety)}
+      {host && place(host.yoloSlot, yolo)}
 
       {/* AWS Bedrock sign-in: adds the Bedrock provider when there is none, edits it when there is. */}
-      <BedrockSignInCard {...(Object.values(config.providers).some((p) => p.type === "bedrock") ? {} : { heading: "Add AWS Bedrock" })} />
+      <BedrockSignInCard {...(Object.values(config.providers).some((p) => p.type === "bedrock") ? {} : { heading: "Add AWS Bedrock" })} {...(host ? { onTested: host.onTested } : {})} />
 
       {/* Provider cards, add a provider, model prices: under Advanced when Settings hosts the editor. */}
       {place(host?.advancedSlot, (
@@ -1074,6 +1128,9 @@ function SettingsBody({ page }: { page: boolean }) {
   const settingsFocus = useStore((s) => s.settingsFocus);
   const phonePairPending = useStore((s) => s.phonePairPending);
   const setSettingsDirty = useStore((s) => s.setSettingsDirty);
+  const settingsLeave = useStore((s) => s.settingsLeave);
+  const leaveSettings = useStore((s) => s.leaveSettings);
+  const answerSettingsLeave = useStore((s) => s.answerSettingsLeave);
 
   // Real tabs: one panel shown at a time. A focus target (openSettingsAt, the
   // phone-pair shortcut) picks its tab and opens Advanced when it lives there.
@@ -1117,21 +1174,25 @@ function SettingsBody({ page }: { page: boolean }) {
   const { facts, refresh: refreshFacts } = useSetupFacts();
   const done = sectionsDone(facts);
 
-  // The main form (ProvidersEditor) draws two of its blocks in these slots.
+  // The main form (ProvidersEditor) draws three of its blocks in these slots.
   const [safetySlot, setSafetySlot] = useState<HTMLElement | null>(null);
+  const [yoloSlot, setYoloSlot] = useState<HTMLElement | null>(null);
   const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
-  const saveRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  // The one sticky Save: every form it covers (the main form, the agent
+  // editor, Home and notes) reports its unsaved state and its save here.
+  const [registry] = useState(createSaveRegistry);
   const [dirty, setDirty] = useState(false);
+  useEffect(() => registry.subscribe(() => setDirty(registry.dirty())), [registry]);
   const [saveNote, setSaveNote] = useState<{ kind: "saving" | "saved" | "error"; error?: string } | undefined>();
   const savedTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(savedTimer.current), []);
   const saveState: SaveBarState = saveNote?.kind === "saving" ? "saving" : dirty ? (saveNote?.kind === "error" ? "error" : "dirty") : saveNote?.kind === "saved" ? "saved" : "clean";
   async function saveAll() {
-    if (!saveRef.current) return;
+    if (!registry.dirty()) return;
     window.clearTimeout(savedTimer.current);
     setSaveNote({ kind: "saving" });
     try {
-      await saveRef.current();
+      await registry.saveAll();
       setSaveNote({ kind: "saved" });
       savedTimer.current = window.setTimeout(() => setSaveNote(undefined), SAVED_NOTE_MS);
       refreshFacts();
@@ -1152,18 +1213,22 @@ function SettingsBody({ page }: { page: boolean }) {
   }, [dirty, setSettingsDirty]);
   useEffect(() => () => setSettingsDirty(false), [setSettingsDirty]);
 
+  // Moving between tabs and sections reads nothing: the ticks are re-read
+  // only when something that can change them happened (a save, a connect).
   function pickTab(next: SettingsTabId) {
     setTab(next);
-    refreshFacts();
   }
   function pickSection(next: SettingsTabId, section: SettingsSectionId) {
     show({ tab: next, section, advanced: false });
-    refreshFacts();
   }
   function openToolTarget(t: ToolTarget) {
     if (t.kind === "userscripts") {
-      setSettings(false);
-      setView("userscripts");
+      // Two steps (close the dialog, change the view) but ONE question when
+      // there are unsaved changes; refused, neither step happens.
+      leaveSettings(() => {
+        setSettings(false);
+        setView("userscripts");
+      });
       return;
     }
     // "Import from Kiro" on the MCP tile: the MCP section opens its import panel on this focus.
@@ -1181,12 +1246,23 @@ function SettingsBody({ page }: { page: boolean }) {
       window.setTimeout(() => el.classList.remove("vs-flash-target"), 1600);
     });
   }
-  // Stable identity: ProvidersEditor reports "unsaved" from an effect keyed on onDirty.
-  const mainFormHost = useMemo<MainFormHost>(() => ({ safetySlot, advancedSlot, onDirty: setDirty, saveRef }), [safetySlot, advancedSlot]);
+  const mainFormHost: MainFormHost = { safetySlot, yoloSlot, advancedSlot, onOpenCli: (id) => openToolTarget({ kind: "cli", id }), onTested: refreshFacts };
   const toggleAdvanced = (id: SettingsTabId) => (open: boolean) => setAdvancedOpen((cur) => (cur[id] === open ? cur : { ...cur, [id]: open }));
   const title = (id: SettingsTabId) => SETTINGS_TABS.find((t) => t.id === id)!.title;
   return (
-    <>
+    <SettingsSaveContext.Provider value={registry}>
+      {/* Asked once before a move away drops unsaved edits (the app's own dialog; a reload or close asks natively). */}
+      <ConfirmDialog
+        open={settingsLeave !== undefined}
+        testId="settings-leave-confirm"
+        title="Leave without saving?"
+        confirmLabel="Leave without saving"
+        tone="danger"
+        onConfirm={() => answerSettingsLeave(true)}
+        onCancel={() => answerSettingsLeave(false)}
+      >
+        {SETTINGS_LEAVE_QUESTION}
+      </ConfirmDialog>
       <div className="vs-settings-head">
         {page ? <h1 style={{ margin: 0, flex: 1, fontSize: 20 }}>Settings</h1> : <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>Settings</h2>}
         {/* S7: the first-run setup wizard, again (each step shows what is set now). */}
@@ -1223,7 +1299,7 @@ function SettingsBody({ page }: { page: boolean }) {
             </SettingsSectionPanel>
             <SettingsSectionPanel id="apps" current={sections.tools}>
               {/* Its scans and lists are read when Apps is first shown, not on every Settings open. */}
-              <McpSection active={tab === "tools" && sections.tools === "apps"} />
+              <McpSection active={tab === "tools" && sections.tools === "apps"} onChanged={refreshFacts} />
             </SettingsSectionPanel>
           </>
         }
@@ -1291,6 +1367,8 @@ function SettingsBody({ page }: { page: boolean }) {
         }
         advanced={
           <>
+            {/* YOLO (never ask): out of Basics, drawn here by ProvidersEditor; the sticky Save sends it. */}
+            <div ref={setYoloSlot} data-testid="safety-yolo-host" />
             {/* Edition 3 (B): JARVIS orb / hotkey / voice (per browser) and Import actions. */}
             <JarvisSettingsSection />
             <PluginPanelHost />
@@ -1336,9 +1414,9 @@ function SettingsBody({ page }: { page: boolean }) {
       </div>
       </div>
 
-      {/* The one Save for the main form (AI defaults, safety level, providers, prices). */}
+      {/* The one Save: AI defaults, safety level, providers, prices, the agent editor, Home and notes. */}
       <SettingsSaveBarView state={saveState} error={saveNote?.error} onSave={() => void saveAll()} />
-    </>
+    </SettingsSaveContext.Provider>
   );
 }
 

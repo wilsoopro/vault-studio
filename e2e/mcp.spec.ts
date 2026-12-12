@@ -131,7 +131,9 @@ test.describe("mcp manager", () => {
     await openSettingsSection(page, "agents");
     await page.getByTestId("agent-load-general").click();
     await page.getByTestId("agent-mcp").fill("echo");
-    await page.getByTestId("agent-save").click();
+    // The agent editor is saved by the one sticky Save.
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
     await closeSettings(page);
     await page.getByTestId("composer-input").fill('CALL:mcp__echo__echo:{"text":"from chat"}');
     await page.getByTestId("send-button").click();

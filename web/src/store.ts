@@ -330,6 +330,19 @@ export interface StoreState {
   /** Settings has edits the sticky Save has not sent yet (leaving asks first). */
   settingsDirty: boolean;
   setSettingsDirty: (dirty: boolean) => void;
+  /**
+   * A move away from Settings that waits for the user's answer to "Leave
+   * without saving?" (Settings shows the question). Undefined = nothing asked.
+   */
+  settingsLeave: { run: () => void } | undefined;
+  /**
+   * Leave Settings: run `go` at once when nothing is unsaved, else ask ONCE
+   * and run it only if the user agrees. `go` may close the dialog and change
+   * the view: nothing inside it asks a second time.
+   */
+  leaveSettings: (go: () => void) => void;
+  /** The user's answer: true = leave (the edits are dropped), false = stay. */
+  answerSettingsLeave: (leave: boolean) => void;
   /** qr-pair: open Settings and make a phone-pairing code (Cmd-K entry). */
   openPhonePair: () => void;
   /** qr-pair: the phone section took the pending request. */
@@ -671,16 +684,21 @@ function usageFromTurns(
   return undefined;
 }
 
-/**
- * Settings holds unsaved edits and the user is moving away: ask once.
- * True = go ahead (nothing unsaved, the user agreed, or no window to ask in).
- */
-function confirmLeaveSettings(dirty: boolean): boolean {
-  if (!dirty || typeof window === "undefined" || typeof window.confirm !== "function") return true;
-  return window.confirm("You have unsaved settings. Leave without saving?");
-}
+/** The question Settings asks before a move away drops unsaved edits. */
+export const SETTINGS_LEAVE_QUESTION = "You have unsaved settings. Leave without saving?";
 
 export const useStore = create<StoreState>((set, get) => {
+  /**
+   * Settings holds unsaved edits and the user is moving away: hold the move
+   * (`run`) until they answer the question Settings shows. True = held; false
+   * = nothing is unsaved, go ahead. A second move while the question is open
+   * does not ask again: it replaces what "Leave" will do.
+   */
+  function holdForUnsaved(run: () => void): boolean {
+    if (!get().settingsDirty) return false;
+    set({ settingsLeave: { run } });
+    return true;
+  }
   const overlayRequests = { automations: 0, lessons: 0, usage: 0 };
   function setOverlayError(key: "automations" | "lessons" | "usage", error?: unknown): void {
     set((state) => ({ overlayErrors: { ...state.overlayErrors, [key]: error === undefined ? undefined : error instanceof Error ? error.message : String(error) } }));
@@ -1218,11 +1236,27 @@ export const useStore = create<StoreState>((set, get) => {
     setSettings(open) {
       // Closing the dialog with unsaved changes: ask first.
       // (On the Settings page the dialog flag is only dropped, nothing is left, so no question.)
-      if (!open && get().settingsOpen && get().view !== "settings" && !confirmLeaveSettings(get().settingsDirty)) return;
+      if (!open && get().settingsOpen && get().view !== "settings" && holdForUnsaved(() => get().setSettings(false))) return;
       set({ settingsOpen: open });
     },
     setSettingsDirty(dirty) {
-      if (get().settingsDirty !== dirty) set({ settingsDirty: dirty });
+      // Nothing unsaved any more (saved, or Settings is gone): an open question has nothing to ask.
+      if (get().settingsDirty !== dirty) set(dirty ? { settingsDirty: true } : { settingsDirty: false, settingsLeave: undefined });
+    },
+    settingsLeave: undefined,
+    leaveSettings(go) {
+      if (!holdForUnsaved(go)) go();
+    },
+    answerSettingsLeave(leave) {
+      const pending = get().settingsLeave;
+      if (!pending) return;
+      if (!leave) {
+        set({ settingsLeave: undefined });
+        return;
+      }
+      // The user agreed to drop the edits: the move itself must not ask again.
+      set({ settingsLeave: undefined, settingsDirty: false });
+      pending.run();
     },
     openPhonePair() {
       set({ settingsOpen: true, phonePairPending: true });
@@ -1264,7 +1298,7 @@ export const useStore = create<StoreState>((set, get) => {
     },
     openSetup() {
       // The wizard closes the Settings dialog: ask first when it holds unsaved changes.
-      if (get().settingsOpen && get().view !== "settings" && !confirmLeaveSettings(get().settingsDirty)) return;
+      if (get().settingsOpen && get().view !== "settings" && holdForUnsaved(() => get().openSetup())) return;
       set({ setupOpen: true, settingsOpen: false });
     },
     closeSetup(later = false) {
@@ -1309,7 +1343,7 @@ export const useStore = create<StoreState>((set, get) => {
 
     setView(v) {
       // Leaving the Settings page with unsaved changes: ask first.
-      if (v !== get().view && !confirmLeaveSettings(get().settingsDirty)) return;
+      if (v !== get().view && holdForUnsaved(() => get().setView(v))) return;
       // Remembered per TAB (sessionStorage): a reload returns here, a new tab opens Home.
       rememberView(browserStorage("session"), v);
       // Wave 7: the address bar follows the view (`?view=<id>`, other

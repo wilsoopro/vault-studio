@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, closeSettings } from "./fixtures";
+import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings } from "./fixtures";
 
 test.describe("settings — editable providers", () => {
   test("edit a Bedrock provider's fields, save, and see them persist", async ({ page, server }) => {
@@ -274,22 +274,142 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("default-model").fill("mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
 
-    // Stay: the page and the edit are kept.
-    page.once("dialog", (d) => {
-      expect(d.message()).toBe("You have unsaved settings. Leave without saving?");
+    // The question is the app's own dialog, never a native browser box.
+    const native: string[] = [];
+    page.on("dialog", (d) => {
+      native.push(d.message());
       void d.dismiss();
     });
+    const ask = page.getByTestId("settings-leave-confirm");
+
+    // Stay: the page and the edit are kept.
     await page.getByTestId("view-chat").click();
+    await expect(ask).toContainText("You have unsaved settings. Leave without saving?");
+    await page.getByTestId("settings-leave-confirm-cancel").click();
+    await expect(ask).toHaveCount(0);
     await expect(page.getByTestId("settings-page")).toBeVisible();
     await expect(page.getByTestId("default-model")).toHaveValue("mock-large");
 
     // Leave: the view changes and the edit is dropped.
-    page.once("dialog", (d) => void d.accept());
     await page.getByTestId("view-chat").click();
+    await page.getByTestId("settings-leave-confirm-confirm").click();
     await expect(page.getByTestId("chat-view")).toBeVisible();
     await openSettings(page);
     await expect(page.getByTestId("default-model")).toHaveValue("mock-small");
     await expect(page.getByTestId("settings-save")).toBeDisabled();
+    expect(native).toEqual([]);
+  });
+
+  test("a move that closes the dialog and changes the view asks once; refused, nothing moves", async ({ page, server }) => {
+    await bootPlain(page, server);
+    // The Settings DIALOG (over another view), as the Vault Brain page's Open Settings shows it.
+    await openView(page, "brain");
+    await page.getByTestId("brain-open-settings").click();
+    await expect(page.getByTestId("settings-page")).toHaveAttribute("role", "dialog");
+    await openSettingsSection(page, "ai");
+    await page.getByTestId("default-model").fill("mock-large");
+    await openSettingsTab(page, "tools", true);
+    const ask = page.getByTestId("settings-leave-confirm");
+
+    // The Userscripts tile closes Settings and opens another view: one question for both steps.
+    await page.getByTestId("tool-open-userscripts").click();
+    await expect(ask).toHaveCount(1);
+    await page.getByTestId("settings-leave-confirm-cancel").click();
+    // Refused: no second question, Settings is still open on the same view with the edit.
+    await expect(ask).toHaveCount(0);
+    await expect(page.getByTestId("settings-page")).toBeVisible();
+    await expect(page.getByTestId("userscripts-view")).toHaveCount(0);
+    await expect(page.getByTestId("settings-save")).toBeEnabled();
+
+    // Agreed: both steps happen, and nothing asks again.
+    await page.getByTestId("tool-open-userscripts").click();
+    await page.getByTestId("settings-leave-confirm-confirm").click();
+    await expect(ask).toHaveCount(0);
+    await expect(page.getByTestId("settings-page")).toHaveCount(0);
+    await expect(page.getByTestId("userscripts-view")).toBeVisible();
+  });
+
+  test("the agent editor and Home are part of the one Save, and the leave question sees their edits", async ({ page, server }) => {
+    await bootPlain(page, server);
+    await openSettings(page);
+    const save = page.getByTestId("settings-save");
+    await expect(save).toBeDisabled();
+    // Neither form has a Save button of its own inside Settings.
+    await expect(page.getByTestId("agent-save")).toHaveCount(0);
+    await expect(page.getByTestId("home-settings-save")).toHaveCount(0);
+
+    // An edit in the agent editor alone makes Settings unsaved, and leaving asks.
+    await openSettingsTab(page, "assistant");
+    await openSettingsSection(page, "agents");
+    await page.getByTestId("agent-load-general").click();
+    await expect(save).toBeDisabled();
+    await page.getByTestId("agent-description").fill("Edited in the one-Save test");
+    await expect(save).toBeEnabled();
+    await page.getByTestId("view-chat").click();
+    await expect(page.getByTestId("settings-leave-confirm")).toBeVisible();
+    await page.getByTestId("settings-leave-confirm-cancel").click();
+    await expect(page.getByTestId("settings-page")).toBeVisible();
+
+    // An edit in Home and notes too; one press saves both forms.
+    await openSettingsTab(page, "workspace");
+    await openSettingsSection(page, "notes");
+    await page.getByTestId("home-display-name").fill("One Save");
+    await save.click();
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(save).toBeDisabled();
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    expect((JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { displayName: string }).displayName).toBe("One Save");
+    const agents = (await page.evaluate(() => fetch("/api/agents", { credentials: "include" }).then((r) => r.json()))) as { agents: { name: string; description: string }[] };
+    expect(agents.agents.find((a) => a.name === "general")?.description).toBe("Edited in the one-Save test");
+
+    // Nothing unsaved now: leaving does not ask.
+    await page.getByTestId("view-chat").click();
+    await expect(page.getByTestId("chat-view")).toBeVisible();
+    await expect(page.getByTestId("settings-leave-confirm")).toHaveCount(0);
+  });
+
+  test("a save that fails in one form says why and keeps the Save live", async ({ page, server }) => {
+    await bootPlain(page, server);
+    await openSettings(page);
+    await openSettingsTab(page, "workspace");
+    await openSettingsSection(page, "notes");
+    await page.getByTestId("home-timezone").fill("Mars/Olympus");
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("settings-save-result")).toContainText("Home and notes:");
+    await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
+    await expect(page.getByTestId("settings-save")).toBeEnabled();
+  });
+
+  test("safety level: three plain choices in Basics, YOLO only under Advanced", async ({ page, server }) => {
+    await bootPlain(page, server);
+    await openSettings(page);
+    await openSettingsTab(page, "assistant");
+    const level = page.getByTestId("approval-default");
+    await expect(level.locator("option")).toHaveText(["Ask me", "Ask before changes", "Don't ask"]);
+    await expect(level).toHaveValue("ask");
+    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks before every action.");
+    // YOLO is not on the first screen.
+    await expect(page.getByTestId("approval-yolo")).toBeHidden();
+    await level.selectOption("trust");
+    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks only before it runs a shell command.");
+
+    // Under Advanced: the YOLO tick. It is sent by the same Save.
+    await openSettingsTab(page, "assistant", true);
+    await page.getByTestId("approval-yolo").check();
+    await expect(page.getByTestId("approval-help")).toHaveText("YOLO is on: Studio never asks. Switch it off under Advanced.");
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const read = () => (JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { approvalDefault: string }).approvalDefault;
+    expect(read()).toBe("yolo");
+    // Unticking goes back to the safest choice.
+    await page.getByTestId("approval-yolo").uncheck();
+    await expect(level).toHaveValue("ask");
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    expect(read()).toBe("ask");
   });
 
   test("moving inside Settings with unsaved changes never asks, and keeps the edit", async ({ page, server }) => {
@@ -310,6 +430,83 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await expect(page.getByTestId("default-model")).toHaveValue("mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
     expect(asked).toEqual([]);
+    await expect(page.getByTestId("settings-leave-confirm")).toHaveCount(0);
+  });
+
+  test("a fresh open is clean when Studio fills the AWS profile in by itself", async ({ page, server }) => {
+    // The e2e server reads its AWS config from this file; with it, a blank Bedrock profile is filled in.
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    fs.writeFileSync(path.join(server.home, "no-aws-config"), "[default]\nregion = us-west-2\n");
+    fs.writeFileSync(
+      path.join(server.home, "config.json"),
+      JSON.stringify({ providers: { mock: { type: "mock" }, bedrock: { type: "bedrock" } }, defaultProvider: "mock", defaultModel: "mock-small", approvalDefault: "ask", workspaceRoots: [server.root] }),
+    );
+    const next = await server.restart();
+    await page.goto(appUrl(next));
+    await page.getByTestId("sidebar").waitFor({ state: "visible" });
+    await openSettings(page);
+    await openSettingsTab(page, "tools", true);
+    // The fill happened ...
+    await expect(page.getByTestId("provider-bedrock-profile")).toHaveValue("default");
+    await expect(page.getByTestId("provider-bedrock-region")).toHaveValue("us-west-2");
+    // ... and nobody touched anything: no "unsaved" line, Save off, and leaving does not ask.
+    await expect(page.getByTestId("settings-save")).toBeDisabled();
+    await expect(page.getByTestId("settings-save-result")).not.toContainText("unsaved");
+    await page.getByTestId("view-chat").click();
+    await expect(page.getByTestId("chat-view")).toBeVisible();
+    await expect(page.getByTestId("settings-leave-confirm")).toHaveCount(0);
+    // A real edit still counts.
+    await openSettings(page);
+    await page.getByTestId("default-model").fill("mock-large");
+    await expect(page.getByTestId("settings-save")).toBeEnabled();
+  });
+
+  test("a sibling section saving while the form is dirty keeps the unsaved edits", async ({ page, server }) => {
+    // Bedrock points at a closed local port: its test fails at once and nothing leaves this computer.
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    fs.writeFileSync(
+      path.join(server.home, "config.json"),
+      JSON.stringify({
+        providers: { mock: { type: "mock" }, bedrock: { type: "bedrock", region: "us-east-1", endpoint: "http://127.0.0.1:9" } },
+        defaultProvider: "mock",
+        defaultModel: "mock-small",
+        approvalDefault: "ask",
+        workspaceRoots: [server.root],
+      }),
+    );
+    const next = await server.restart();
+    await page.goto(appUrl(next));
+    await page.getByTestId("sidebar").waitFor({ state: "visible" });
+    await openSettings(page);
+
+    // Unsaved edits on two tabs of the main form.
+    await page.getByTestId("default-model").fill("mock-large");
+    await openSettingsTab(page, "assistant");
+    await page.getByTestId("approval-default").selectOption("trust-reads");
+    await openSettingsTab(page, "tools");
+
+    // The AWS Bedrock card saves its own region (the stored config changes under the form).
+    await page.getByTestId("bedrock-region").selectOption("eu-west-1");
+    await page.getByTestId("bedrock-test").click();
+    await expect(page.getByTestId("bedrock-test-fail")).toBeVisible({ timeout: 30_000 });
+    const stored = () => JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultModel: string; approvalDefault: string; providers: { bedrock: { region: string } } };
+    expect(stored().providers.bedrock.region).toBe("eu-west-1");
+    expect(stored().defaultModel).toBe("mock-small");
+
+    // The edits are still in the form and still unsaved; the untouched field follows the card's save.
+    await expect(page.getByTestId("default-model")).toHaveValue("mock-large");
+    await expect(page.getByTestId("settings-save")).toBeEnabled();
+    await openSettingsTab(page, "assistant");
+    await expect(page.getByTestId("approval-default")).toHaveValue("trust-reads");
+    await openSettingsTab(page, "tools", true);
+    await expect(page.getByTestId("provider-bedrock-region")).toHaveValue("eu-west-1");
+
+    // One Save sends the edits and keeps the card's region.
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    expect(stored()).toMatchObject({ defaultModel: "mock-large", approvalDefault: "trust-reads", providers: { bedrock: { region: "eu-west-1" } } });
   });
 });
 
