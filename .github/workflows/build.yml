@@ -9,10 +9,11 @@ on:
 permissions:
   contents: read
 
-# A newer commit on the same branch or pull request replaces the older run.
+# A newer commit on the same pull request replaces the older run. Runs on main
+# are never cancelled, so every commit there gets its own result.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   linux:
@@ -39,6 +40,9 @@ jobs:
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
           PLAYWRIGHT_HTML_OPEN: never
+      # This upload holds traces and screenshots from pull requests, forks
+      # included, and anyone can download it. Only made-up test tokens are in
+      # it. Never give this job a real secret: it would end up in the upload.
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
