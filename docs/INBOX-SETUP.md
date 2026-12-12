@@ -1,5 +1,7 @@
 # Inbox set up
 
+The Inbox page is under **Show all tools**.
+
 **Inbox → Set up** makes a small notes vault and schedules the Daily brief, one click per step.
 
 Studio never signs in for you and never installs anything.

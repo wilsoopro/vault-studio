@@ -1,5 +1,7 @@
 # Calendar Hub
 
+This page is under **Show all tools**: open **Inbox**, then **Calendar Hub**.
+
 The Calendar Hub is one agenda built from read-only sources: your work
 calendar, a personal calendar feed, your team's birthdays and work
 anniversaries, the Daily brief's tasks and your site's repeating rhythm

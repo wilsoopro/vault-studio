@@ -1,5 +1,7 @@
 # Specs
 
+This page is under **Show all tools**.
+
 1. Open **Work > Specs**. You need a project with builds set up in Projects first; the spec files are saved in that project's folder under `.kiro/specs/<name>/`.
 2. Under **New spec**, pick the project, name the change in a few words, and choose a type: Feature (new), Bug (broken) or Quick (small, no design).
 3. Describe the idea in plain words (what should change, and for whom), then press **Create**. A chat with the spec agent opens on the left.
