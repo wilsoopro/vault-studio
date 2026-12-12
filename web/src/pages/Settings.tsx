@@ -1,6 +1,14 @@
 /**
  * web/src/pages/Settings.tsx — Settings overlay.
  *
+ * Layout (2026-12-12): four real tabs (Tools & connections, Workspace,
+ * Assistant, Look & devices). Each shows one Basics section at a time, picked
+ * in the left list (a tick marks a finished section), and a closed Advanced
+ * fold. Hidden tabs and sections stay mounted, so no form loses its edits.
+ * One sticky Save at the bottom sends the main form (ProvidersEditor: AI
+ * defaults, safety level, provider cards, prices). The rules are in
+ * ../lib/settings-layout.ts, the frame in ../components/SettingsChrome.tsx.
+ *
  * Providers & defaults are fully EDITABLE here (ProvidersEditor): per-provider
  * connection fields, a 'Test connection' button, the default provider/model, and
  * the default approval mode. Saves persist to $VAULT_STUDIO_HOME/config.json
@@ -18,7 +26,8 @@
  * Edition 3 (B) adds JARVIS (../components/JarvisSettingsSection.tsx): the
  * orb, hotkey and voice switches (per browser) and Import actions.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { AgentSpec, CliId, CliStatus, ModelPrice } from "@shared/types";
 import { CLI_CONFIG_DIR_VAR } from "@shared/cli-engines";
 import { useStore } from "../store";
@@ -44,6 +53,21 @@ import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
+import {
+  SETTINGS_TABS,
+  SAVED_NOTE_MS,
+  firstSection,
+  focusPlace,
+  mainFormDirty,
+  sectionsDone,
+  toolTargetPlace,
+  type SaveBarState,
+  type SettingsPlace,
+  type SettingsSectionId,
+  type SettingsTabId,
+} from "../lib/settings-layout";
+import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
+import { useSetupFacts } from "../components/useSetupFacts";
 
 function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
@@ -166,7 +190,18 @@ const BEDROCK_FIELDS: { key: keyof ProviderDraft; label: string; placeholder: st
   { key: "endpoint", label: "Custom endpoint address (optional)", placeholder: "e.g. https://bedrock-runtime.us-east-1.amazonaws.com", hint: "Leave blank. Only needed for a private AWS network." },
 ];
 
-export function ProvidersEditor() {
+/**
+ * Set when Settings hosts the editor: where the safety level and the
+ * Advanced blocks are drawn, and how the sticky Save reaches this form.
+ */
+export interface MainFormHost {
+  safetySlot: HTMLElement | null;
+  advancedSlot: HTMLElement | null;
+  onDirty: (dirty: boolean) => void;
+  saveRef: MutableRefObject<(() => Promise<void>) | undefined>;
+}
+
+export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   const config = useStore((s) => s.config);
   const modelsByProvider = useStore((s) => s.modelsByProvider);
   const reloadModels = useStore((s) => s.reloadModels);
@@ -188,6 +223,7 @@ export function ProvidersEditor() {
   const priceFileRef = useRef<HTMLInputElement>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [saveMsg, setSaveMsg] = useState<string | undefined>();
+  const [seededFor, setSeededFor] = useState<typeof config>();
   // Fix3 (review W2 NEW 1): the shell's OS sandbox on this host, for the approval-mode help line.
   const [shellSandbox, setShellSandbox] = useState<"bwrap" | "none" | undefined>();
   useEffect(() => {
@@ -223,6 +259,8 @@ export function ProvidersEditor() {
     setDefaultModel(config.defaultModel ?? "");
     setApprovalDefault(config.approvalDefault);
     setModelPrices(config.modelPrices ?? {});
+    // The form now matches this config: "unsaved changes" is measured from here.
+    setSeededFor(config);
   }, [config]);
 
   function patch(name: string, field: keyof ProviderDraft, value: string) {
@@ -340,7 +378,7 @@ export function ProvidersEditor() {
   }
   function askChatTest(name: string) {
     if (unsavedChanges(name)) {
-      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Save settings first. The one-prompt test uses the saved settings." } }));
+      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Save first. The one-prompt test uses the saved settings." } }));
       return;
     }
     const model = chatModelFor(name);
@@ -432,25 +470,56 @@ export function ProvidersEditor() {
       setSaveMsg("Saved. It works now, no restart needed.");
     } catch (e) {
       setSaveMsg(`Error: ${(e as Error).message}`);
+      // The sticky Save bar shows the reason; a stand-alone editor shows saveMsg.
+      throw e;
     }
   }
+
+  // The one sticky Save (Settings) reads these; a stand-alone editor keeps its own button.
+  const dirty = config !== undefined && seededFor === config && mainFormDirty(
+    { providers: providerDraftsFrom(config), defaultProvider: config.defaultProvider, defaultModel: config.defaultModel ?? "", approvalDefault: config.approvalDefault, modelPrices: config.modelPrices ?? {} },
+    { providers: drafts, defaultProvider, defaultModel, approvalDefault, modelPrices },
+  );
+  const onDirty = host?.onDirty;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
+  if (host) host.saveRef.current = save;
 
   if (!config) return null;
   const models = modelsByProvider[defaultProvider] ?? [];
 
+  /* Safety level: shown in Assistant > Basics when Settings hosts the editor. */
+  const safety = (
+    <div data-testid="safety-section" style={{ marginBottom: 14 }}>
+      <label htmlFor="vs-approval-default" style={{ fontSize: 12, color: "var(--text-dim)" }}>How often Studio asks before an agent acts</label>
+      <select id="vs-approval-default" className="vs-select" data-testid="approval-default" value={approvalDefault} onChange={(e) => setApprovalDefault(e.target.value)}>
+        {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
+          <option key={m} value={m}>{words} ({m})</option>
+        ))}
+      </select>
+      <ShellIsolationNote mode={shellSandbox} approval={approvalDefault} />
+    </div>
+  );
+
+  /**
+   * Stand-alone: the block stays in place. Hosted by Settings: it is drawn in
+   * the host's slot (another tab or the Advanced fold) while its state stays
+   * here, so one Save still sends the whole form.
+   */
+  const place = (slot: HTMLElement | null | undefined, node: ReactNode): ReactNode =>
+    host ? (slot ? createPortal(node, slot) : null) : node;
+
   return (
     <section data-testid="providers-section" ref={sectionRef}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Providers &amp; defaults</h3>
-      <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-        A provider is the service that runs the AI model. Set one up below,{" "}
-        then press Save settings. Changes work at once, with no restart. They are saved to <span className="mono">$VAULT_STUDIO_HOME/config.json</span>.
-        API keys go in a separate private file and are never shown again.
-      </p>
+      <h3 style={{ fontSize: 15, marginTop: 0, marginBottom: 4 }}>Your AI</h3>
+      <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>The AI service and model new chats use.</p>
 
       {/* Global defaults */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
+      <div className="vs-settings-pair" style={{ marginBottom: 10 }}>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Default provider (used for new chats)</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>AI for new chats</label>
           <select
             className="vs-select"
             data-testid="default-provider"
@@ -466,18 +535,8 @@ export function ProvidersEditor() {
           </select>
         </div>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Default approval mode (how often Studio asks before an agent acts)</label>
-          <select className="vs-select" data-testid="approval-default" value={approvalDefault} onChange={(e) => setApprovalDefault(e.target.value)}>
-            {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
-              <option key={m} value={m}>{words} ({m})</option>
-            ))}
-          </select>
-          <ShellIsolationNote mode={shellSandbox} approval={approvalDefault} />
-        </div>
-      </div>
-      <div style={{ marginBottom: 16 }}>
         <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          Default model <span style={{ color: "var(--text-faint)" }}>(pick from the list, or type a model ID. Load models fills the list from the default provider.)</span>
+          Model <span style={{ color: "var(--text-faint)" }}>(pick one, or type its ID)</span>
         </label>
         <div style={{ display: "flex", gap: 8 }}>
           <input
@@ -517,17 +576,29 @@ export function ProvidersEditor() {
           This sends one short real prompt (&quot;Reply with the single word OK.&quot;) through the saved {chatAsk?.name} settings. It may
           cost a small amount on that account. It proves a reply works, not that every model or tool will.
         </ConfirmDialog>
+        </div>
       </div>
+
+      {place(host?.safetySlot, safety)}
 
       {/* AWS Bedrock sign-in: adds the Bedrock provider when there is none, edits it when there is. */}
       <BedrockSignInCard {...(Object.values(config.providers).some((p) => p.type === "bedrock") ? {} : { heading: "Add AWS Bedrock" })} />
 
+      {/* Provider cards, add a provider, model prices: under Advanced when Settings hosts the editor. */}
+      {place(host?.advancedSlot, (
+      <div data-testid="providers-advanced">
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Providers and prices</h3>
+      <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
+        A provider is the service that runs the AI model. Changes work at once after Save, with no restart.
+        They are saved to <span className="mono">$VAULT_STUDIO_HOME/config.json</span>.
+        API keys go in a separate private file and are never shown again.
+      </p>
       {/* Per-provider editors */}
       {Object.entries(drafts).map(([name, d]) => (
         <div key={name} data-testid={`provider-edit-${name}`} className="vs-card" style={{ padding: 12, marginBottom: 10 }}>
           {awsFilled[name] && (
             <div data-testid={`provider-${name}-autofilled`} style={{ fontSize: 12, color: "var(--accent, var(--text-dim))", marginBottom: 6 }}>
-              Filled in the AWS profile and region from your AWS config. Press Save settings, then Test connection.
+              Filled in the AWS profile and region from your AWS config. Press Save, then Test connection.
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -688,7 +759,7 @@ export function ProvidersEditor() {
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="add-provider" onClick={addProvider}>Add</button>
       </div>
       <p style={{ color: "var(--text-faint)", fontSize: 12, marginTop: -6 }}>
-        Add puts a new provider card above. Fill it in, then press Save settings.
+        Add puts a new provider card above. Fill it in, then press Save.
       </p>
       </details>
 
@@ -772,11 +843,16 @@ export function ProvidersEditor() {
           {priceImportMsg && <span role="status" data-testid="import-prices-result" style={{ fontSize: 13, color: "var(--text-dim)" }}>{priceImportMsg}</span>}
         </div>
       </section>
+      </div>
+      ))}
 
+      {/* Hosted by Settings, the one sticky Save at the bottom sends this form. */}
+      {!host && (
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button type="button" className="vs-btn" data-testid="settings-save" onClick={() => void save()}>Save settings</button>
+        <button type="button" className="vs-btn" data-testid="settings-save" onClick={() => void save().catch(() => {})}>Save</button>
         {saveMsg && <span data-testid="settings-save-result" style={{ fontSize: 13, color: "var(--text-dim)" }}>{saveMsg}</span>}
       </div>
+      )}
     </section>
   );
 }
@@ -991,6 +1067,95 @@ function SettingsBody({ page }: { page: boolean }) {
   const openSetup = useStore((s) => s.openSetup);
   const setView = useStore((s) => s.setView);
   const openSettingsAt = useStore((s) => s.openSettingsAt);
+  const settingsFocus = useStore((s) => s.settingsFocus);
+  const phonePairPending = useStore((s) => s.phonePairPending);
+  const setSettingsDirty = useStore((s) => s.setSettingsDirty);
+
+  // Real tabs: one panel shown at a time. A focus target (openSettingsAt, the
+  // phone-pair shortcut) picks its tab and opens Advanced when it lives there.
+  // Each tab shows one Basics section at a time (the left list picks it).
+  const startPlace: SettingsPlace = settingsFocus ? focusPlace(settingsFocus) : phonePairPending ? PHONE_PLACE : { tab: "tools", advanced: false };
+  const [tab, setTab] = useState<SettingsTabId>(startPlace.tab);
+  const [sections, setSections] = useState<Record<SettingsTabId, SettingsSectionId>>(() => ({
+    tools: firstSection("tools"),
+    workspace: firstSection("workspace"),
+    assistant: firstSection("assistant"),
+    look: firstSection("look"),
+    ...(startPlace.section ? { [startPlace.tab]: startPlace.section } : {}),
+  }));
+  const [advancedOpen, setAdvancedOpen] = useState<Record<SettingsTabId, boolean>>(() => ({
+    tools: false,
+    workspace: false,
+    assistant: false,
+    look: false,
+    [startPlace.tab]: startPlace.advanced,
+  }));
+  const show = useCallback((place: SettingsPlace) => {
+    setTab(place.tab);
+    const { section } = place;
+    if (section) setSections((cur) => (cur[place.tab] === section ? cur : { ...cur, [place.tab]: section }));
+    if (place.advanced) setAdvancedOpen((cur) => (cur[place.tab] ? cur : { ...cur, [place.tab]: true }));
+  }, []);
+  // Adjusted while rendering (not in an effect) so the target is on screen
+  // before its own section scrolls to itself.
+  const [seenFocus, setSeenFocus] = useState(settingsFocus);
+  if (settingsFocus !== seenFocus) {
+    setSeenFocus(settingsFocus);
+    if (settingsFocus) show(focusPlace(settingsFocus));
+  }
+  const [seenPair, setSeenPair] = useState(phonePairPending);
+  if (phonePairPending !== seenPair) {
+    setSeenPair(phonePairPending);
+    if (phonePairPending) show(PHONE_PLACE);
+  }
+
+  // Ticks in the left list, from real state.
+  const { facts, refresh: refreshFacts } = useSetupFacts();
+  const done = sectionsDone(facts);
+
+  // The main form (ProvidersEditor) draws two of its blocks in these slots.
+  const [safetySlot, setSafetySlot] = useState<HTMLElement | null>(null);
+  const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
+  const saveRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  const [dirty, setDirty] = useState(false);
+  const [saveNote, setSaveNote] = useState<{ kind: "saving" | "saved" | "error"; error?: string } | undefined>();
+  const savedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
+  const saveState: SaveBarState = saveNote?.kind === "saving" ? "saving" : dirty ? (saveNote?.kind === "error" ? "error" : "dirty") : saveNote?.kind === "saved" ? "saved" : "clean";
+  async function saveAll() {
+    if (!saveRef.current) return;
+    window.clearTimeout(savedTimer.current);
+    setSaveNote({ kind: "saving" });
+    try {
+      await saveRef.current();
+      setSaveNote({ kind: "saved" });
+      savedTimer.current = window.setTimeout(() => setSaveNote(undefined), SAVED_NOTE_MS);
+      refreshFacts();
+    } catch (e) {
+      setSaveNote({ kind: "error", error: (e as Error).message });
+    }
+  }
+  // Leaving with unsaved changes: the store asks before an in-app move, the browser before a reload or close.
+  useEffect(() => {
+    setSettingsDirty(dirty);
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, setSettingsDirty]);
+  useEffect(() => () => setSettingsDirty(false), [setSettingsDirty]);
+
+  function pickTab(next: SettingsTabId) {
+    setTab(next);
+    refreshFacts();
+  }
+  function pickSection(next: SettingsTabId, section: SettingsSectionId) {
+    show({ tab: next, section, advanced: false });
+    refreshFacts();
+  }
   function openToolTarget(t: ToolTarget) {
     if (t.kind === "userscripts") {
       setSettings(false);
@@ -999,14 +1164,23 @@ function SettingsBody({ page }: { page: boolean }) {
     }
     // "Import from Kiro" on the MCP tile: the MCP section opens its import panel on this focus.
     if (t.kind === "mcp" && t.action === "import") openSettingsAt("mcp-import");
-    const sel = toolTargetSelector(t);
-    const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-    if (!el) return;
-    el.scrollIntoView?.({ block: "start", behavior: "smooth" });
-    // A CLI row and the provider cards are plain blocks: flash a ring so the eye lands on it.
-    el.classList.add("vs-flash-target");
-    window.setTimeout(() => el.classList.remove("vs-flash-target"), 1600);
+    const place = toolTargetPlace(t);
+    if (place) show(place);
+    // Wait a frame: the editor may sit under the Advanced fold that just opened.
+    window.requestAnimationFrame(() => {
+      const sel = toolTargetSelector(t);
+      const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+      if (!el) return;
+      el.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      // A CLI row and the provider cards are plain blocks: flash a ring so the eye lands on it.
+      el.classList.add("vs-flash-target");
+      window.setTimeout(() => el.classList.remove("vs-flash-target"), 1600);
+    });
   }
+  // Stable identity: ProvidersEditor reports "unsaved" from an effect keyed on onDirty.
+  const mainFormHost = useMemo<MainFormHost>(() => ({ safetySlot, advancedSlot, onDirty: setDirty, saveRef }), [safetySlot, advancedSlot]);
+  const toggleAdvanced = (id: SettingsTabId) => (open: boolean) => setAdvancedOpen((cur) => (cur[id] === open ? cur : { ...cur, [id]: open }));
+  const title = (id: SettingsTabId) => SETTINGS_TABS.find((t) => t.id === id)!.title;
   return (
     <>
       <div className="vs-settings-head">
@@ -1020,47 +1194,115 @@ function SettingsBody({ page }: { page: boolean }) {
 
       {config?.needsSetup && (
         <div data-testid="setup-prompt" className="vs-card" style={{ padding: 12, marginBottom: 12, borderLeft: "3px solid var(--accent)" }}>
-          <strong>Welcome — let's set up a provider.</strong>
+          <strong>No AI is set up yet.</strong>
           <p style={{ margin: "6px 0 0", color: "var(--text-dim)", fontSize: 13 }}>
-            No AI provider is set up yet. Add one under Providers below, make it the default and pick a model.
-            Then press Save settings. For a guided setup, click Run setup again. Your settings live in{" "}
-            <span className="mono">$VAULT_STUDIO_HOME</span>, not in the app.
+            Sign in under Your AI, or press Run setup again.
           </p>
         </div>
       )}
 
-      <SettingsIndex />
+      <div className="vs-settings-layout">
+      <SettingsRailView active={tab} sections={sections} done={done} onTab={pickTab} onSection={pickSection} />
+      <div className="vs-settings-panels">
 
-      {/* Tools & connections: the board first, then the full editors it links to. */}
-      <SettingsGroup id="tools" title="Tools & connections">
-        <ToolsBoard autoCheck onOpen={openToolTarget} />
-        <ProvidersEditor />
-        <CliToolsSection />
-        <McpSection />
-        {/* Edition 3 (package A): the Slacker tab's CLI (env values go to secrets.json). */}
-        <SlackerSettingsSection />
-        {/* Import my skills: accepted skills (list, enable, delete) and the import review. */}
-        <SkillsSection />
-      </SettingsGroup>
+      {/* Tools & connections. Basics: the AI for new chats, AWS sign-in, apps. */}
+      <SettingsTabPanel
+        id="tools"
+        title={title("tools")}
+        active={tab === "tools"}
+        advancedOpen={advancedOpen.tools}
+        onAdvancedToggle={toggleAdvanced("tools")}
+        basics={
+          <>
+            <SettingsSectionPanel id="ai" current={sections.tools}>
+              <ProvidersEditor host={mainFormHost} />
+            </SettingsSectionPanel>
+            <SettingsSectionPanel id="apps" current={sections.tools}>
+              <McpSection />
+            </SettingsSectionPanel>
+          </>
+        }
+        advanced={
+          <>
+            {/* The board of every tool, then the full editors it links to. */}
+            <ToolsBoard autoCheck onOpen={openToolTarget} />
+            {/* Provider cards, add a provider, model prices (drawn here by ProvidersEditor). */}
+            <div ref={setAdvancedSlot} />
+            <CliToolsSection />
+            {/* Edition 3 (package A): the Slacker tab's CLI (env values go to secrets.json). */}
+            <SlackerSettingsSection />
+            {/* Import my skills: accepted skills (list, enable, delete) and the import review. */}
+            <SkillsSection />
+          </>
+        }
+      />
 
-      <SettingsGroup id="workspace" title="Workspace">
-        {/* S2: the folders Studio may use (live, no restart) and the sync repos. */}
-        <FoldersSection />
-        {/* Wave 1: greeting, timezone, notes vault, intro. */}
-        <HomeSettingsSection />
-        {/* Overhaul W3-H: session + capture retention, and where data lives. */}
-        <RetentionSection />
-        <DataPrivacySection />
-      </SettingsGroup>
+      <SettingsTabPanel
+        id="workspace"
+        title={title("workspace")}
+        active={tab === "workspace"}
+        advancedOpen={advancedOpen.workspace}
+        onAdvancedToggle={toggleAdvanced("workspace")}
+        basics={
+          <>
+            <SettingsSectionPanel id="folders" current={sections.workspace}>
+              {/* S2: the folders Studio may use (live, no restart) and the sync repos. */}
+              <FoldersSection />
+            </SettingsSectionPanel>
+            <SettingsSectionPanel id="notes" current={sections.workspace}>
+              {/* Wave 1: greeting, timezone, notes vault, intro. */}
+              <HomeSettingsSection />
+            </SettingsSectionPanel>
+          </>
+        }
+        advanced={
+          <>
+            {/* Overhaul W3-H: session + capture retention, and where data lives. */}
+            <RetentionSection />
+            <DataPrivacySection />
+          </>
+        }
+      />
 
-      <SettingsGroup id="assistant" title="Assistant">
-        <AgentEditor />
-        {/* Edition 3 (B): JARVIS orb / hotkey / voice (per browser) and Import actions. */}
-        <JarvisSettingsSection />
-        <PluginPanelHost />
-      </SettingsGroup>
+      <SettingsTabPanel
+        id="assistant"
+        title={title("assistant")}
+        active={tab === "assistant"}
+        advancedOpen={advancedOpen.assistant}
+        onAdvancedToggle={toggleAdvanced("assistant")}
+        basics={
+          <>
+            {/* Safety level (the default approval mode), drawn here by ProvidersEditor; the sticky Save sends it. */}
+            <SettingsSectionPanel id="safety" current={sections.assistant}>
+              <section data-testid="safety-host">
+                <h3 style={{ fontSize: 15, marginTop: 0, marginBottom: 8 }}>Safety level</h3>
+                <div ref={setSafetySlot} />
+              </section>
+            </SettingsSectionPanel>
+            <SettingsSectionPanel id="agents" current={sections.assistant}>
+              <AgentEditor />
+            </SettingsSectionPanel>
+          </>
+        }
+        advanced={
+          <>
+            {/* Edition 3 (B): JARVIS orb / hotkey / voice (per browser) and Import actions. */}
+            <JarvisSettingsSection />
+            <PluginPanelHost />
+          </>
+        }
+      />
 
-      <SettingsGroup id="look" title="Look & devices">
+      <SettingsTabPanel
+        id="look"
+        title={title("look")}
+        active={tab === "look"}
+        advancedOpen={advancedOpen.look}
+        onAdvancedToggle={toggleAdvanced("look")}
+        advanced={<LicenceSection />}
+        basics={
+          <>
+        <SettingsSectionPanel id="appearance" current={sections.look}>
         {/* ui-themes: Appearance. Applies instantly and is remembered by this
             browser (localStorage), not saved to config.json. */}
         <section data-testid="appearance-section" style={{ marginBottom: 16 }}>
@@ -1077,51 +1319,26 @@ function SettingsBody({ page }: { page: boolean }) {
             Stored in this browser only. First visit follows your system light/dark setting.
           </p>
         </section>
+        </SettingsSectionPanel>
+        <SettingsSectionPanel id="phone" current={sections.look}>
         {/* qr-pair: sign a phone in with a one-time QR code. */}
         <PhonePairSection />
-        <LicenceSection />
-      </SettingsGroup>
+        </SettingsSectionPanel>
+          </>
+        }
+      />
+
+      </div>
+      </div>
+
+      {/* The one Save for the main form (AI defaults, safety level, providers, prices). */}
+      <SettingsSaveBarView state={saveState} error={saveNote?.error} onSave={() => void saveAll()} />
     </>
   );
 }
 
-/** The four Settings groups, in page order (the index links to them). */
-export const SETTINGS_GROUPS = [
-  { id: "tools", title: "Tools & connections" },
-  { id: "workspace", title: "Workspace" },
-  { id: "assistant", title: "Assistant" },
-  { id: "look", title: "Look & devices" },
-] as const;
-
-function SettingsGroup({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <div className="vs-settings-group" id={`vs-set-${id}`} data-testid={`settings-group-${id}`} role="region" aria-label={title}>
-      <h2 className="vs-settings-group-title">{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-/** Jump links to each group; stays in view while the page scrolls. */
-function SettingsIndex() {
-  return (
-    <nav className="vs-settings-index" aria-label="Settings sections" data-testid="settings-index">
-      {SETTINGS_GROUPS.map((g) => (
-        <a
-          key={g.id}
-          href={`#vs-set-${g.id}`}
-          data-testid={`settings-index-${g.id}`}
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById(`vs-set-${g.id}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-          }}
-        >
-          {g.title}
-        </a>
-      ))}
-    </nav>
-  );
-}
+/** "Log in my phone" (Cmd-K) lands here. */
+const PHONE_PLACE: SettingsPlace = { tab: "look", section: "phone", advanced: false };
 
 /** Where a board tile's "Set up" lands in Settings (the existing editor, unchanged). */
 export function toolTargetSelector(t: ToolTarget): string | undefined {

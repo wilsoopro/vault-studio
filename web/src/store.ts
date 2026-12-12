@@ -314,6 +314,9 @@ export interface StoreState {
   setActivePane: (id: string) => void;
   setPalette: (open: boolean) => void;
   setSettings: (open: boolean) => void;
+  /** Settings has edits the sticky Save has not sent yet (leaving asks first). */
+  settingsDirty: boolean;
+  setSettingsDirty: (dirty: boolean) => void;
   /** qr-pair: open Settings and make a phone-pairing code (Cmd-K entry). */
   openPhonePair: () => void;
   /** qr-pair: the phone section took the pending request. */
@@ -653,6 +656,15 @@ function usageFromTurns(
     if (u) return u;
   }
   return undefined;
+}
+
+/**
+ * Settings holds unsaved edits and the user is moving away: ask once.
+ * True = go ahead (nothing unsaved, the user agreed, or no window to ask in).
+ */
+function confirmLeaveSettings(dirty: boolean): boolean {
+  if (!dirty || typeof window === "undefined" || typeof window.confirm !== "function") return true;
+  return window.confirm("You have unsaved settings. Leave without saving?");
 }
 
 export const useStore = create<StoreState>((set, get) => {
@@ -1035,6 +1047,7 @@ export const useStore = create<StoreState>((set, get) => {
     paletteOpen: false,
     settingsOpen: false,
     phonePairPending: false,
+    settingsDirty: false,
     budgetPromptDismissed: budgetPromptDismissed(browserStorage("local")),
     setupOpen: false,
     overlayErrors: {},
@@ -1187,7 +1200,13 @@ export const useStore = create<StoreState>((set, get) => {
       set({ paletteOpen: open });
     },
     setSettings(open) {
+      // Closing the dialog with unsaved changes: ask first.
+      // (On the Settings page the dialog flag is only dropped, nothing is left, so no question.)
+      if (!open && get().settingsOpen && get().view !== "settings" && !confirmLeaveSettings(get().settingsDirty)) return;
       set({ settingsOpen: open });
+    },
+    setSettingsDirty(dirty) {
+      if (get().settingsDirty !== dirty) set({ settingsDirty: dirty });
     },
     openPhonePair() {
       set({ settingsOpen: true, phonePairPending: true });
@@ -1228,6 +1247,8 @@ export const useStore = create<StoreState>((set, get) => {
       }
     },
     openSetup() {
+      // The wizard closes the Settings dialog: ask first when it holds unsaved changes.
+      if (get().settingsOpen && get().view !== "settings" && !confirmLeaveSettings(get().settingsDirty)) return;
       set({ setupOpen: true, settingsOpen: false });
     },
     closeSetup(later = false) {
@@ -1271,6 +1292,8 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     setView(v) {
+      // Leaving the Settings page with unsaved changes: ask first.
+      if (v !== get().view && !confirmLeaveSettings(get().settingsDirty)) return;
       // Remembered per TAB (sessionStorage): a reload returns here, a new tab opens Home.
       rememberView(browserStorage("session"), v);
       // Wave 7: the address bar follows the view (`?view=<id>`, other

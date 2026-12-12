@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { test, expect, appUrl, openSettings, type ServerHandle } from "./fixtures";
+import { test, expect, appUrl, openSettings, openSettingsSection, type ServerHandle } from "./fixtures";
 
 function patchConfig(server: ServerHandle, patch: Record<string, unknown>): void {
   const file = path.join(server.home, "config.json");
@@ -162,6 +162,7 @@ test.describe("wave 6", () => {
   test("#21 Settings → Home: greeting preview, a bad timezone is refused before saving, and the brief block round-trips", async ({ page, server }) => {
     await page.goto(appUrl(server, "intro=skip&view=home"));
     await openSettings(page);
+    await openSettingsSection(page, "notes");
     await expect(page.getByTestId("home-settings")).toBeVisible();
     await page.getByTestId("home-display-name").fill("Test User");
     await expect(page.getByTestId("home-greeting-preview")).toContainText("Test User.");

@@ -26,6 +26,7 @@ import { QuickNote } from "../components/QuickNote";
 import { ArrowRight, PlugsConnected } from "@phosphor-icons/react";
 import { HomeAppCard, useApps } from "../components/Apps";
 import { GetStarted } from "../components/GetStarted";
+import { SetupProgressBar } from "../components/SetupProgressBar";
 
 const SPARK_DAYS = 14;
 /** Builds that are finished one way or another (not "open"). */
@@ -242,6 +243,8 @@ export function Home() {
           <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
         </aside>
       </section>
+      {/* Setup X of 5, until the five setup steps are done; opens the setup wizard. */}
+      <SetupProgressBar />
       {sourceState["builds"] === "loaded" && <GetStarted buildsCount={builds.length} />}
       <nav className="vs-home-flow" aria-label="Workspace workflow">
         {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}

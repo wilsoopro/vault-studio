@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, gotoApp, openSettings, closeSettings } from "./fixtures";
+import { test, expect, gotoApp, openSettings, openSettingsSection, closeSettings } from "./fixtures";
 
 const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "server", "mcp", "__fixtures__", "echo-server.mjs");
 const PROFILE_SECRET = "e2e-profile-value-6621";
@@ -22,6 +22,7 @@ test.describe("mcp manager", () => {
   test("add a preset: disabled, values never shown again", async ({ page, server, request }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsSection(page, "apps");
     await expect(page.getByTestId("mcp-section")).toBeVisible();
     await expect(page.getByTestId("mcp-cli-note")).toContainText("use their own MCP configuration");
     const preset = page.getByTestId("mcp-preset-aws-account");
@@ -63,6 +64,7 @@ test.describe("mcp manager", () => {
   test("fixture stdio server: test, enable, allow-list enforced in chat, remove", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsSection(page, "apps");
     await page.getByTestId("mcp-add-open").click();
     await page.getByTestId("mcp-form-id").fill("echo");
     await page.getByTestId("mcp-form-name").fill("Echo fixture");
@@ -97,6 +99,7 @@ test.describe("mcp manager", () => {
 
     // Allow the server for that agent, then the same call runs (after approval).
     await openSettings(page);
+    await openSettingsSection(page, "agents");
     await page.getByTestId("agent-load-general").click();
     await page.getByTestId("agent-mcp").fill("echo");
     await page.getByTestId("agent-save").click();
@@ -108,6 +111,7 @@ test.describe("mcp manager", () => {
 
     // Remove, through the confirm.
     await openSettings(page);
+    await openSettingsSection(page, "apps");
     await page.getByTestId("mcp-remove-echo").click();
     await page.getByTestId("mcp-remove-confirm-echo-confirm").click();
     await expect(page.getByTestId("mcp-server-echo")).toHaveCount(0);
@@ -119,6 +123,7 @@ test.describe("mcp manager", () => {
     const KIRO_VALUE = "e2e-kiro-fixture-value-4417";
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsSection(page, "apps");
     await expect(page.getByTestId("mcp-guide")).toContainText("Pick a server");
     await expect(page.getByTestId("mcp-guide")).toContainText("Switch it on");
     // The raw form stays collapsed until asked for.

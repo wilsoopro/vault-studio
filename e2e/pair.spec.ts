@@ -11,7 +11,7 @@
  * response rather than decoding the image (the image is unit-tested).
  */
 import type { Page } from "@playwright/test";
-import { test, expect, gotoApp, openSettings } from "./fixtures";
+import { test, expect, gotoApp, openSettings, openSettingsSection } from "./fixtures";
 
 /** Click "Log in my phone" in Settings and return the pairing link the QR shows. */
 async function makeCode(page: Page): Promise<string> {
@@ -28,6 +28,7 @@ test.describe("log in my phone (QR pairing)", () => {
   test("Settings -> code -> a fresh browser opens the link and lands signed in; reuse is refused", async ({ page, server, browser }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsSection(page, "phone");
     await expect(page.getByTestId("phone-pair-section")).toBeVisible();
     const url = await makeCode(page);
 
@@ -92,9 +93,13 @@ test.describe("log in my phone (QR pairing)", () => {
   test("the QR stays dark-on-white in all seven themes", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsSection(page, "phone");
     await makeCode(page);
     for (const theme of ["dark", "light", "solarized-light", "nord", "high-contrast", "sepia", "ocean"]) {
+      // The theme picker and the QR are two sections of Look & devices: one shows at a time.
+      await openSettingsSection(page, "appearance");
       await page.getByTestId(`theme-option-${theme}`).click();
+      await openSettingsSection(page, "phone");
       const qr = page.getByTestId("pair-qr");
       expect(await qr.locator("rect").getAttribute("fill")).toBe("#ffffff");
       expect(await qr.locator("path").getAttribute("fill")).toBe("#000000");

@@ -1,4 +1,4 @@
-import { test, gotoApp, openSettings, closeSettings, openWorkView } from "./fixtures";
+import { test, gotoApp, openSettings, openSettingsSection, closeSettings, openWorkView } from "./fixtures";
 import { makeRepo, registerProject, startBuild } from "./builds-helpers";
 import { startYolo } from "./pickers";
 import path from "node:path";
@@ -50,11 +50,13 @@ test.describe("docs screenshots", () => {
     await page.screenshot({ path: shot("settings-providers.png"), fullPage: false });
 
     // 7. Agent editor (load a built-in into the editor first).
+    await openSettingsSection(page, "agents");
     await page.getByTestId("agent-load-coder").click();
     await page.getByTestId("agent-editor").scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot("agent-editor.png"), fullPage: false });
 
     // 8. Settings > MCP with a preset added (disabled; never launched here).
+    await openSettingsSection(page, "apps");
     await page.getByTestId("mcp-preset-add-aws-account").click();
     await page.getByTestId("mcp-preset-field-AWS_REGION").fill("eu-west-1");
     await page.getByTestId("mcp-preset-save-aws-account").click();

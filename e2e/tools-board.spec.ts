@@ -21,7 +21,12 @@ test("Settings opens on Tools & connections with an index and honest status", as
   });
   await page.goto(appUrl(server, "intro=skip&view=settings"));
   await expect(page.getByTestId("settings-index")).toBeVisible();
-  for (const g of ["tools", "workspace", "assistant", "look"]) await expect(page.getByTestId(`settings-group-${g}`)).toBeVisible();
+  // Real tabs: one of the four groups shows at a time, Tools & connections first.
+  await expect(page.getByTestId("settings-group-tools")).toBeVisible();
+  for (const g of ["workspace", "assistant", "look"]) await expect(page.getByTestId(`settings-group-${g}`)).toBeHidden();
+  // The board of every tool sits under Advanced; it still checks on open.
+  await expect(page.getByTestId("tools-board")).toBeHidden();
+  await page.getByTestId("settings-advanced-toggle-tools").click();
   const board = page.getByTestId("tools-board");
   await expect(board).toBeVisible();
   await expect(page.getByTestId("tools-board-status")).toContainText("Checked at", { timeout: 20_000 });
@@ -40,13 +45,14 @@ test("Settings opens on Tools & connections with an index and honest status", as
   await page.getByTestId("tool-open-kiro").click();
   await expect(page.getByTestId("cli-row-kiro")).toBeInViewport();
 
-  // The index jumps to a group.
+  // The index switches to a tab.
   await page.getByTestId("settings-index-look").click();
   await expect(page.getByTestId("appearance-section")).toBeInViewport();
 });
 
 test("Install and Sign in only show commands; the one-prompt test asks first", async ({ page, server }) => {
   await page.goto(appUrl(server, "intro=skip&view=settings"));
+  await page.getByTestId("settings-advanced-toggle-tools").click();
   await expect(page.getByTestId("tools-board-status")).toContainText("Checked at", { timeout: 20_000 });
   const tiles = ["claude", "antigravity", "kiro", "codex"];
   let opened = false;
@@ -85,13 +91,14 @@ test("Install and Sign in only show commands; the one-prompt test asks first", a
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
   } else {
-    await expect(page.getByTestId(`provider-test-result-${name}`)).toContainText(/Pick a model first|Save settings first/);
+    await expect(page.getByTestId(`provider-test-result-${name}`)).toContainText(/Pick a model first|Save first/);
   }
   expect(sent).toEqual([]);
 });
 
 test("the MCP tile's Import from Kiro opens the import panel, and the five public presets are listed", async ({ page, server }) => {
   await page.goto(appUrl(server, "intro=skip&view=settings"));
+  await page.getByTestId("settings-advanced-toggle-tools").click();
   await expect(page.getByTestId("tools-board")).toBeVisible();
   await page.getByTestId("tool-extra-mcp").click();
   // The import panel is open, on Kiro, without another click.

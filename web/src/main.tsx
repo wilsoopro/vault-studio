@@ -15,6 +15,7 @@ import "./styles/connections.css";
 import "./styles/desktop-apps.css";
 import "./styles/inbox-setup.css";
 import "./styles/tools-board.css";
+import "./styles/settings-tabs.css";
 import "./styles/calendar-hub.css";
 
 if (new URLSearchParams(window.location.search).has("e2e")) {

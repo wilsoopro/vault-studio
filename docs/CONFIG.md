@@ -1506,8 +1506,8 @@ the budget cannot stop it mid-run. **warn** never refuses. A provider save
 `modelPrices` is `{ "<model id>": { "inputPerMTok": n, "outputPerMTok": n } }`,
 USD per 1,000,000 tokens per side, keyed by the exact model id a session or
 ledger line records (cross-region prefixes such as `us.` are part of the id).
-Nothing is pre-filled. Edit prices in Settings → Providers & defaults →
-Model prices, or load a file with **Import prices (JSON)** there, which posts
+Nothing is pre-filled. Edit prices in Settings → Tools & connections →
+Advanced → Model prices, or load a file with **Import prices (JSON)** there, which posts
 it to `POST /api/usage/prices/import` (token-gated). **Load bundled prices**
 next to it fetches `docs/prices/bedrock-public.json` (public AWS Bedrock list
 prices with `asOf` / `source`) from `GET /api/usage/prices/bundled` and posts

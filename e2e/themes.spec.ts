@@ -7,7 +7,7 @@
  * The colour assertions read COMPUTED styles, so they prove the palette really
  * applied, not just that the attribute changed.
  */
-import { test, expect, gotoApp, appUrl, openSettings, closeSettings } from "./fixtures";
+import { test, expect, gotoApp, appUrl, openSettings, openSettingsTab, closeSettings } from "./fixtures";
 
 const NORD_BG = "rgb(46, 52, 64)"; // --bg in [data-theme="nord"] (#2e3440)
 const LIGHT_BG = "rgb(255, 255, 255)"; // --bg in [data-theme="light"]
@@ -18,6 +18,7 @@ test.describe("themes", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
     await openSettings(page);
+    await openSettingsTab(page, "look");
     const picker = page.getByTestId("theme-picker");
     await expect(picker).toBeVisible();
     await picker.getByTestId("theme-option-nord").click();
@@ -213,6 +214,7 @@ test.describe("escape layers", () => {
   test("Escape typed into a Settings field keeps Settings open with the draft intact", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
+    await openSettingsTab(page, "tools", true);
     // A provider API key being typed: Escape must not discard it.
     const key = page.getByTestId("provider-anthropic-apiKey");
     await key.fill("sk-draft-not-saved");
