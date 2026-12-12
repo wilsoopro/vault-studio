@@ -10,7 +10,8 @@ import type { StudioProject } from "@shared/projects";
 import { ProjectHomeView, ProjectListView } from "./ProjectViews";
 import { EMPTY_NEW_PROJECT, NewProjectFormView, type NewProjectDraftState } from "./NewProjectForm";
 import { ProjectSwitcherView } from "./ProjectSwitcher";
-import { FOLDER_ACCESS_LINE, NEEDS_GIT_LINE } from "../lib/projects";
+import { FOLDER_ACCESS_LINE as BRAIN_FOLDER_ACCESS_LINE } from "../lib/brain-folders";
+import { BRAIN_ONLY_HELP, FOLDER_ACCESS_LINE, NEEDS_GIT_LINE, NOTES_ERROR_LINE, PATH_UNKNOWN_LINE, PROJECTS_ERROR_LINE } from "../lib/projects";
 
 const noop = (): void => undefined;
 const words = (s: string): number => s.trim().split(/\s+/).length;
@@ -36,7 +37,10 @@ const withBuilds: StudioProject = { key: "/work/demo", name: "Demo", path: "/wor
 const notesGit: StudioProject = { key: "/work/notes", name: "Notes", path: "/work/notes", git: true, brain: brain() };
 const notesPlain: StudioProject = { key: "/work/plain", name: "Plain", path: "/work/plain", git: false, brain: brain({ id: "plain", state: { present: false, headline: null, lastUpdated: null }, features: { present: false, count: 0, latest: null }, backlogTop: null }) };
 
-const listProps = { activeKey: undefined, onOpen: noop, onSetUp: noop, onEdit: noop, onRemove: noop, onNew: noop };
+// Two Brain folders share a label and both hold this folder: the server cannot say which one it is.
+const notesLost: StudioProject = { key: "brain:lost", name: "Lost", path: "work/lost", git: false, pathKnown: false, brain: brain({ id: "lost", backlogTop: null, features: { present: false, count: 0, latest: null } }) };
+
+const listProps = { activeKey: undefined, onRefresh: noop, onOpen: noop, onSetUp: noop, onEdit: noop, onRemove: noop, onNew: noop };
 const homeProps = { starter: { busy: false }, onOpenBrain: noop, onStarter: noop, onSetUp: noop, onNewBuild: noop, onOpenBuild: noop };
 
 describe("ProjectListView", () => {
@@ -71,6 +75,44 @@ describe("ProjectListView", () => {
   it("a notes-only project without git says why, with the one fix, and no button", () => {
     const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={[notesPlain]} />);
     expect(html).toContain(NEEDS_GIT_LINE);
+    expect(html).not.toContain('data-testid="project-setup-builds"');
+  });
+
+  it("a failed first read is one line with Refresh, never 'No projects yet'", () => {
+    const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={undefined} error />);
+    expect(html).toContain('data-testid="projects-error"');
+    expect(html).toContain(PROJECTS_ERROR_LINE);
+    expect(html).toContain('data-testid="projects-error-refresh"');
+    expect(html).not.toContain("No projects yet");
+    expect(html).not.toContain('data-testid="projects-empty"');
+    expect(html).not.toContain("Reading your projects…");
+  });
+
+  it("a failed later read keeps the rows that were there and says so", () => {
+    const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={[withBuilds]} error />);
+    expect(html).toContain(PROJECTS_ERROR_LINE);
+    expect(html.match(/data-testid="project-row"/g)).toHaveLength(1);
+  });
+
+  it("notes that could not be read: one line with Refresh, and the build projects still show", () => {
+    const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={[withBuilds]} brainError />);
+    expect(html).toContain('data-testid="projects-notes-error"');
+    expect(html).toContain(NOTES_ERROR_LINE);
+    expect(html).toContain('data-testid="projects-error-refresh"');
+    expect(html).toContain('data-testid="ci-project-demo"');
+  });
+
+  it("notes unread and no build projects: the notes line, not an invitation to start", () => {
+    const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={[]} brainError />);
+    expect(html).toContain(NOTES_ERROR_LINE);
+    expect(html).not.toContain("No projects yet");
+  });
+
+  it("a notes project whose folder could not be found has its own line, not the git line", () => {
+    const html = renderToStaticMarkup(<ProjectListView {...listProps} projects={[notesLost]} />);
+    expect(html).toContain('data-testid="project-path-unknown"');
+    expect(html).toContain(PATH_UNKNOWN_LINE);
+    expect(html).not.toContain(NEEDS_GIT_LINE);
     expect(html).not.toContain('data-testid="project-setup-builds"');
   });
 
@@ -119,6 +161,36 @@ describe("ProjectHomeView", () => {
     expect(plain).not.toContain('data-testid="project-home-setup"');
   });
 
+  it("no tasks: one line plus a button (Open in Vault Brain with notes, Make a starter without)", () => {
+    const withNotes = renderToStaticMarkup(<ProjectHomeView {...homeProps} project={notesPlain} builds={[]} />);
+    expect(withNotes).toContain('data-testid="project-tasks-empty"');
+    expect(withNotes).toContain('data-testid="project-tasks-open-brain"');
+    const noNotes = renderToStaticMarkup(<ProjectHomeView {...homeProps} project={withBuilds} builds={[]} />);
+    expect(noNotes).toContain('data-testid="project-tasks-empty"');
+    expect(noNotes).toContain('data-testid="project-tasks-starter"');
+    // Tasks listed: no empty state.
+    const listed = renderToStaticMarkup(<ProjectHomeView {...homeProps} project={notesGit} builds={[]} />);
+    expect(listed).not.toContain('data-testid="project-tasks-empty"');
+  });
+
+  it("a folder that could not be found: its own line under Recent builds, no git line", () => {
+    const html = renderToStaticMarkup(<ProjectHomeView {...homeProps} project={notesLost} builds={[]} />);
+    expect(html).toContain(PATH_UNKNOWN_LINE);
+    expect(html).not.toContain(NEEDS_GIT_LINE);
+    expect(html).not.toContain('data-testid="project-home-setup"');
+  });
+
+  it("every empty-state line is 12 words or fewer", () => {
+    const html = [withBuilds, notesGit, notesPlain, notesLost].map((p) => renderToStaticMarkup(<ProjectHomeView {...homeProps} project={p} builds={[]} />)).join("")
+      + renderToStaticMarkup(<ProjectListView {...listProps} projects={[]} />)
+      + renderToStaticMarkup(<ProjectListView {...listProps} projects={[notesPlain, notesLost]} error />)
+      + renderToStaticMarkup(<ProjectListView {...listProps} projects={[withBuilds]} brainError />);
+    const lines = [...html.matchAll(/<(?:p|span)[^>]*>([^<]+)<\/(?:p|span)>/g)].map((m) => m[1]!).filter((l) => /\s/.test(l) && !l.startsWith("/"));
+    expect(lines.length).toBeGreaterThan(8);
+    // A sentence is one help line; a line of two short sentences is counted whole.
+    for (const line of lines.filter((l) => !/^(On track|Updated|Next:)/.test(l))) expect(words(line), line).toBeLessThanOrEqual(12);
+  });
+
   it("shows the starter's result line", () => {
     const html = renderToStaticMarkup(<ProjectHomeView {...homeProps} project={withBuilds} builds={[]} starter={{ busy: false, done: { ok: true, text: "Starter made. Vault Brain now has 1 project." } }} />);
     expect(html).toContain("Starter made. Vault Brain now has 1 project.");
@@ -127,7 +199,7 @@ describe("ProjectHomeView", () => {
 
 describe("NewProjectFormView", () => {
   const render = (draft: Partial<NewProjectDraftState>): string =>
-    renderToStaticMarkup(<NewProjectFormView draft={{ ...EMPTY_NEW_PROJECT, ...draft }} engines={[{ id: "fake", label: "Fake" }]} testId="np" busy={false} onChange={noop} onPickFolder={noop} onSubmit={noop} onCancel={noop} />);
+    renderToStaticMarkup(<NewProjectFormView draft={{ ...EMPTY_NEW_PROJECT, ...draft }} engines={[{ id: "fake", label: "Fake" }]} testId="np" busy={false} onChange={noop} onPickFolder={noop} onBrainOnly={noop} onSubmit={noop} onCancel={noop} />);
 
   it("asks for a name only; the rest has safe defaults and Advanced is closed", () => {
     const html = render({});
@@ -140,7 +212,7 @@ describe("NewProjectFormView", () => {
   });
 
   it("every help line is 12 words or fewer", () => {
-    const html = render({}) + render({ startFrom: "folder" }) + render({ startFrom: "folder", folder: "/other/x", insideRoot: false });
+    const html = render({}) + render({ startFrom: "folder" }) + render({ startFrom: "folder", folder: "/other/x", insideRoot: false }) + render({ startFrom: "folder", folder: "/other/x", insideRoot: false, gitTop: false });
     const lines = [...html.matchAll(/<p[^>]*>([^<]+)<\/p>/g)].map((m) => m[1]!);
     expect(lines.length).toBeGreaterThan(5);
     for (const line of lines) expect(words(line), line).toBeLessThanOrEqual(12);
@@ -163,20 +235,62 @@ describe("NewProjectFormView", () => {
     const html = render({ name: "Demo", startFrom: "folder", folder: "/other/demo", insideRoot: false });
     expect(html).toContain(FOLDER_ACCESS_LINE);
     expect(html).toContain("Allow and create project");
+    // The line names both things the press does.
+    expect(FOLDER_ACCESS_LINE).toContain("Vault Brain");
+  });
+
+  it("says in one line why the button is off", () => {
+    expect(render({})).toMatch(/data-testid="np-problem"[^>]*>Give the project a name\./);
+    expect(render({ name: "Demo", startFrom: "folder" })).toMatch(/data-testid="np-problem"[^>]*>Pick the folder first\./);
+    expect(render({ name: "Demo" })).not.toContain('data-testid="np-problem"');
+  });
+
+  it("a folder without git outside the allowed folders: no create, no 'Allow and create'; a separate Brain-only choice states its grant first", () => {
+    const html = render({ name: "Demo", startFrom: "folder", folder: "/other/plain", insideRoot: false, gitTop: false });
+    expect(html).toMatch(/data-testid="np-save" disabled=""/);
+    expect(html).not.toContain("Allow and create project");
+    expect(html).not.toContain('data-testid="np-access"');
+    expect(html).toContain(NEEDS_GIT_LINE);
+    expect(html).toContain("Add to Vault Brain only");
+    expect(html).toContain(BRAIN_ONLY_HELP);
+    // The grant is said BEFORE the button that gives it.
+    const grant = html.indexOf(BRAIN_FOLDER_ACCESS_LINE);
+    expect(grant).toBeGreaterThan(-1);
+    expect(grant).toBeLessThan(html.indexOf('data-testid="np-brain-only-add"'));
+  });
+
+  it("a folder without git inside an allowed folder: Brain-only is offered with no grant line (nothing is widened)", () => {
+    const html = render({ name: "Demo", startFrom: "folder", folder: "/work/plain", insideRoot: true, gitTop: false });
+    expect(html).toContain('data-testid="np-brain-only-add"');
+    expect(html).not.toContain(BRAIN_FOLDER_ACCESS_LINE);
+    expect(html).toMatch(/data-testid="np-save" disabled=""/);
+  });
+
+  it("a git folder never shows the Brain-only choice", () => {
+    expect(render({ name: "Demo", startFrom: "folder", folder: "/other/demo", insideRoot: false, gitTop: true })).not.toContain('data-testid="np-brain-only"');
   });
 });
 
 describe("ProjectSwitcherView", () => {
-  it("names the active project and offers No project", () => {
+  it("names the active project and offers All projects", () => {
     const html = renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds, notesGit]} activeKey="/work/notes" onChange={noop} />);
     expect(html).toContain('data-project="Notes"');
-    expect(html).toContain("No project");
+    expect(html).toContain(">All projects</option>");
     expect(html).toMatch(/<option value="\/work\/notes" selected="">Notes<\/option>/);
   });
 
-  it("no choice, or a project that is gone, reads No project", () => {
-    expect(renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds]} activeKey={undefined} onChange={noop} />)).toContain('data-project="No project"');
-    expect(renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds]} activeKey="/work/gone" onChange={noop} />)).toContain('data-project="No project"');
+  it("no choice, or a project that is gone, reads All projects", () => {
+    expect(renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds]} activeKey={undefined} onChange={noop} />)).toContain('data-project="All projects"');
+    expect(renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds]} activeKey="/work/gone" onChange={noop} />)).toContain('data-project="All projects"');
+  });
+
+  it("a failed read: one line with Refresh, and no 'Reading' that never ends", () => {
+    const html = renderToStaticMarkup(<ProjectSwitcherView projects={undefined} activeKey={undefined} error onChange={noop} onRefresh={noop} />);
+    expect(html).toContain('data-testid="nav-project-error"');
+    expect(html).toContain(PROJECTS_ERROR_LINE);
+    expect(html).toContain('data-testid="nav-project-refresh"');
+    expect(html).not.toContain("Reading projects…");
+    expect(renderToStaticMarkup(<ProjectSwitcherView projects={[withBuilds]} activeKey={undefined} onChange={noop} />)).not.toContain('data-testid="nav-project-error"');
   });
 
   it("waits, disabled, while the list is read", () => {

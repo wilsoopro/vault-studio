@@ -1,17 +1,32 @@
 /**
  * web/src/lib/projects.test.ts — the active project is remembered per
- * browser, the New project form's rules, "From a folder I have" (allow, then
- * register; a folder without git is refused with one fix), and what the
- * project home shows.
+ * browser, the New project form's rules, "From a folder I have" (git is
+ * checked first, then the folder is allowed, then registered; a folder
+ * without git is never widened, and a failed register puts the lists back),
+ * how Chat follows the active project, and what the project home shows.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Build, BuildProject } from "@shared/types";
 import type { StudioProject } from "@shared/projects";
+import type { AddBrainFolderResult } from "./brain-folders";
 import {
   ACTIVE_PROJECT_KEY,
+  ALL_PROJECTS_LABEL,
+  BRAIN_ONLY_HELP,
+  FOLDER_ACCESS_LINE,
+  GIT_CHECK_FAILED_LINE,
   NEEDS_GIT_LINE,
+  NOTES_ERROR_LINE,
+  PATH_UNKNOWN_LINE,
+  PROJECTS_ERROR_LINE,
+  STARTER_NOT_IN_BRAIN_LINE,
+  type FolderAccessSnapshot,
+  type ProjectFromFolderDeps,
   activeProjectOf,
   buildsForProject,
+  chatGroupLabel,
+  chatsForProject,
+  preselectedProjectId,
   isNotGitError,
   newProjectProblem,
   persistActiveProject,
@@ -97,47 +112,202 @@ describe("newProjectProblem", () => {
     [{ name: "Shift report", startFrom: "folder" as const, folder: "  " }, "Pick the folder first."],
     [{ name: "Shift report", startFrom: "blank" as const }, undefined],
     [{ name: "Shift report", startFrom: "folder" as const, folder: "/work/shift" }, undefined],
+    [{ name: "Shift report", startFrom: "folder" as const, folder: "/work/shift", gitTop: true }, undefined],
+    // A folder that cannot take builds blocks the form whatever the name is.
+    [{ name: "Shift report", startFrom: "folder" as const, folder: "/work/shift", gitTop: false }, "Builds need a git folder. Ask your chat AI to make one."],
+    [{ name: "", startFrom: "folder" as const, folder: "/work/shift", gitTop: false }, "Builds need a git folder. Ask your chat AI to make one."],
+    // Blank ignores a folder picked earlier.
+    [{ name: "Shift report", startFrom: "blank" as const, folder: "/work/shift", gitTop: false }, undefined],
   ])("%j -> %s", (draft, expected) => {
     expect(newProjectProblem(draft)).toBe(expected);
   });
 });
 
+const BEFORE: FolderAccessSnapshot = { allowedRoots: ["/work"], brainRoots: ["/work/notes"] };
+
+/**
+ * A fake of the allowed folders and the Brain's folders. `state` is what the
+ * lists hold now, `calls` the order of the calls; each step can be made to fail.
+ */
+function access(over: { git?: boolean | Error; allow?: AddBrainFolderResult; register?: Error; restore?: Error } = {}) {
+  const state: FolderAccessSnapshot = { allowedRoots: [...BEFORE.allowedRoots], brainRoots: [...BEFORE.brainRoots] };
+  const calls: string[] = [];
+  const deps: ProjectFromFolderDeps = {
+    isGitFolder: async (f) => {
+      calls.push(`git? ${f}`);
+      if (over.git instanceof Error) throw over.git;
+      return over.git ?? true;
+    },
+    accessSnapshot: async () => {
+      calls.push("snapshot");
+      return { allowedRoots: [...state.allowedRoots], brainRoots: [...state.brainRoots] };
+    },
+    allowFolder: async (f) => {
+      calls.push(`allow ${f}`);
+      if (over.allow) return over.allow;
+      state.allowedRoots.push(f);
+      state.brainRoots.push(f);
+      return { ok: true, folder: f, added: true, found: 0 };
+    },
+    restoreAccess: async (before) => {
+      calls.push("restore");
+      if (over.restore) throw over.restore;
+      state.allowedRoots = [...before.allowedRoots];
+      state.brainRoots = [...before.brainRoots];
+    },
+    register: async (b) => {
+      calls.push(`register ${b.repoPath} ${b.engine}`);
+      if (over.register) throw over.register;
+      return buildProject;
+    },
+  };
+  return { state, calls, deps };
+}
+
 describe("projectFromFolder", () => {
   it("a folder Studio may already use is registered without touching the allowed folders", async () => {
-    const allowFolder = vi.fn();
-    const register = vi.fn(async () => buildProject);
-    const r = await projectFromFolder({ name: " Demo ", folder: "/work/demo", insideRoot: true }, { allowFolder, register });
+    const d = access();
+    const r = await projectFromFolder({ name: " Demo ", folder: "/work/demo", insideRoot: true }, d.deps);
     expect(r).toEqual({ ok: true, project: buildProject });
-    expect(allowFolder).not.toHaveBeenCalled();
-    expect(register).toHaveBeenCalledWith({ name: "Demo", repoPath: "/work/demo" });
+    // Nothing about access is even read: no git check, no snapshot, no widening.
+    expect(d.calls).toEqual(["register /work/demo undefined"]);
   });
 
-  it("a folder outside the allowed folders is allowed first, then registered with the chosen engine", async () => {
-    const calls: string[] = [];
-    const r = await projectFromFolder(
-      { name: "Demo", folder: "/other/demo", insideRoot: false, engine: "fake" },
-      {
-        allowFolder: async (f) => { calls.push(`allow ${f}`); return { ok: true, folder: f, added: true, found: 0 }; },
-        register: async (b) => { calls.push(`register ${b.repoPath} ${b.engine}`); return buildProject; },
-      },
-    );
+  it("a git folder outside the allowed folders: git is checked FIRST, then it is allowed, then registered", async () => {
+    const d = access();
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false, engine: "fake" }, d.deps);
     expect(r.ok).toBe(true);
-    expect(calls).toEqual(["allow /other/demo", "register /other/demo fake"]);
+    expect(d.calls).toEqual(["git? /other/demo", "snapshot", "allow /other/demo", "register /other/demo fake"]);
+    expect(d.state).toEqual({ allowedRoots: ["/work", "/other/demo"], brainRoots: ["/work/notes", "/other/demo"] });
+  });
+
+  it("a folder without git outside the allowed folders is never widened", async () => {
+    const d = access({ git: false });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true });
+    expect(d.calls).toEqual(["git? /other/demo"]);
+    expect(d.state).toEqual(BEFORE);
+  });
+
+  it("a git check that fails is not a yes: the folder is left alone", async () => {
+    const d = access({ git: new Error("rate limit exceeded") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false });
+    expect(d.calls).toEqual(["git? /other/demo"]);
+    expect(d.state).toEqual(BEFORE);
   });
 
   it("stops when the folder cannot be allowed", async () => {
-    const register = vi.fn();
-    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, { allowFolder: async () => ({ ok: false, error: "Could not allow that folder: no. Pick a different folder." }), register });
+    const d = access({ allow: { ok: false, error: "Could not allow that folder: no. Pick a different folder." } });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
     expect(r).toEqual({ ok: false, error: "Could not allow that folder: no. Pick a different folder.", allowed: false });
-    expect(register).not.toHaveBeenCalled();
+    expect(d.calls).not.toContain("register /other/demo undefined");
+    expect(d.state).toEqual(BEFORE);
   });
 
-  it("a folder without git is refused with the one fix, and says the folder was allowed", async () => {
-    const r = await projectFromFolder(
-      { name: "Demo", folder: "/other/demo", insideRoot: false },
-      { allowFolder: async (f) => ({ ok: true, folder: f, added: true, found: 0 }), register: async () => { throw new Error("repoPath is not a git repository (or not its top level)"); } },
-    );
-    expect(r).toEqual({ ok: false, error: NEEDS_GIT_LINE, allowed: true });
+  it("registering fails after a widening: both lists are put back as they were", async () => {
+    const d = access({ register: new Error("could not detect a verify command.") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: "Could not set up builds: could not detect a verify command. Check the folder, then try again.", allowed: false });
+    expect(d.calls).toEqual(["git? /other/demo", "snapshot", "allow /other/demo", "register /other/demo undefined", "restore"]);
+    expect(d.state).toEqual(BEFORE);
+  });
+
+  it("a race (git at the check, not at the register) also puts the lists back", async () => {
+    const d = access({ register: new Error("repoPath is not a git repository (or not its top level)") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true });
+    expect(d.calls.at(-1)).toBe("restore");
+    expect(d.state).toEqual(BEFORE);
+  });
+
+  it("the Brain already had the folder: nothing was widened, so nothing is put back", async () => {
+    const d = access({ allow: { ok: true, folder: "/other/demo", added: false, found: 0 }, register: new Error("no") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toMatchObject({ ok: false, allowed: false });
+    expect(d.calls).not.toContain("restore");
+  });
+
+  it("when putting the lists back fails too, it says the folder is still allowed", async () => {
+    const d = access({ register: new Error("no"), restore: new Error("offline") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/other/demo", insideRoot: false }, d.deps);
+    expect(r).toEqual({ ok: false, error: "Could not set up builds: no. Check the folder, then try again. The folder is still allowed: remove it in Settings.", allowed: true });
+    expect(d.state.allowedRoots).toContain("/other/demo");
+  });
+
+  it("a failed register inside an allowed folder touches no list", async () => {
+    const d = access({ register: new Error("repoPath is not a git repository") });
+    const r = await projectFromFolder({ name: "Demo", folder: "/work/demo", insideRoot: true }, d.deps);
+    // The server's refusal is how the form learns it: it then offers the notes-only choice.
+    expect(r).toEqual({ ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true });
+    expect(d.calls).toEqual(["register /work/demo undefined"]);
+  });
+});
+
+describe("chat follows the active project", () => {
+  const twin: StudioProject = { ...withBuilds, key: "/other/demo", path: "/other/demo" };
+  const sessions = [{ id: "a", folder: "/work/demo" }, { id: "b", folder: "/other/demo" }, { id: "c" }, { id: "d", folder: "Old group" }];
+
+  it("the list shows the active project's chats; All chats shows every chat", () => {
+    expect(chatsForProject(sessions, "/work/demo", false).map((s) => s.id)).toEqual(["a"]);
+    expect(chatsForProject(sessions, "/work/demo", true).map((s) => s.id)).toEqual(["a", "b", "c", "d"]);
+    expect(chatsForProject(sessions, undefined, false).map((s) => s.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("two projects with one name keep their own chats (the key decides, not the name)", () => {
+    expect(chatsForProject(sessions, twin.key, false).map((s) => s.id)).toEqual(["b"]);
+    expect(chatGroupLabel("/work/demo", [withBuilds, twin])).toBe("Demo");
+    expect(chatGroupLabel("/other/demo", [withBuilds, twin])).toBe("Demo");
+  });
+
+  it("a renamed project keeps its chats and shows the new name", () => {
+    const renamed = { ...withBuilds, name: "Shift report" };
+    expect(chatsForProject(sessions, renamed.key, false).map((s) => s.id)).toEqual(["a"]);
+    expect(chatGroupLabel("/work/demo", [renamed])).toBe("Shift report");
+  });
+
+  it("a heading that is no project: shown as written, or by its last part when it is a path", () => {
+    expect(chatGroupLabel("Old group", [withBuilds])).toBe("Old group");
+    expect(chatGroupLabel("/gone/reports", [withBuilds])).toBe("reports");
+    expect(chatGroupLabel("c:/gone/reports", [withBuilds])).toBe("reports");
+    expect(chatGroupLabel("brain:notes", [withBuilds])).toBe("notes");
+  });
+});
+
+describe("a new build starts in the active project", () => {
+  it("the active project's build set-up when it has one, else the first project", () => {
+    const list = [{ id: "one" }, { id: "two" }];
+    expect(preselectedProjectId(list, "two")).toBe("two");
+    expect(preselectedProjectId(list, undefined)).toBe("one");
+    expect(preselectedProjectId(list, "gone")).toBe("one");
+    expect(preselectedProjectId([], "two")).toBe("");
+  });
+});
+
+describe("one-line copy", () => {
+  const words = (s: string): number => s.trim().split(/\s+/).length;
+  it.each([
+    ["NEEDS_GIT_LINE", NEEDS_GIT_LINE],
+    ["PATH_UNKNOWN_LINE", PATH_UNKNOWN_LINE],
+    ["GIT_CHECK_FAILED_LINE", GIT_CHECK_FAILED_LINE],
+    ["FOLDER_ACCESS_LINE", FOLDER_ACCESS_LINE],
+    ["BRAIN_ONLY_HELP", BRAIN_ONLY_HELP],
+    ["PROJECTS_ERROR_LINE", PROJECTS_ERROR_LINE],
+    ["NOTES_ERROR_LINE", NOTES_ERROR_LINE],
+    ["STARTER_NOT_IN_BRAIN_LINE", STARTER_NOT_IN_BRAIN_LINE],
+  ])("%s is 12 words or fewer", (_name, line) => {
+    expect(words(line), line).toBeLessThanOrEqual(12);
+  });
+
+  it("the git line tells no one to run a command, and the access line names Vault Brain", () => {
+    expect(NEEDS_GIT_LINE).toBe("Builds need a git folder. Ask your chat AI to make one.");
+    expect(NEEDS_GIT_LINE).not.toMatch(/git init/);
+    expect(FOLDER_ACCESS_LINE).toMatch(/read and write/);
+    expect(FOLDER_ACCESS_LINE).toMatch(/Vault Brain/);
+  });
+
+  it("one label for no active project", () => {
+    expect(ALL_PROJECTS_LABEL).toBe("All projects");
   });
 });
 

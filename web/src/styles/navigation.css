@@ -12,7 +12,11 @@
 .vs-nav-project .vs-nav-label { display: block; margin: 0 2px 2px; }
 .vs-nav-project-select { width: 100%; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .vs-nav-project-mark { display: none; }
+/* A failed read of the project list: one line and Refresh, under the select. */
+.vs-nav-project-error { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 2px 0; font-size: 12px; color: var(--danger); }
 @media (min-width: 769px) {
+  /* Collapsed rail: no room for the line; the Projects page shows it too. */
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project-error { display: none; }
   .vs-nav-shell[data-collapsed="true"] .vs-nav-project { position: relative; display: flex; justify-content: center; padding: 8px 0; }
   .vs-nav-shell[data-collapsed="true"] .vs-nav-project-mark {
     display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;

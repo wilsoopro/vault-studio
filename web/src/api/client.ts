@@ -1078,7 +1078,8 @@ export const api = {
     req<{ build: Build; started: boolean; error?: string; remedy?: string }>(`/api/builds/${encodeURIComponent(id)}/rerun`, { method: "POST" }),
   listBuildProjects: () => req<{ projects: BuildProject[] }>("/api/builds/projects").then((r) => r.projects),
   /** The one project list: Vault Brain projects and Builds projects, one row per folder. */
-  listProjects: () => req<{ projects: StudioProject[] }>("/api/projects").then((r) => r.projects),
+  /** `brainError`: the Vault Brain scan failed, so only the Builds projects are listed. */
+  listProjects: () => req<{ projects: StudioProject[]; brainError?: boolean }>("/api/projects").then((r) => ({ projects: r.projects, brainError: r.brainError === true })),
   /** S3: register a repository (id, default branch and verify command are worked out by the server when omitted). */
   /** Creates a starter git repo in the workspace and registers it as a build project. */
   newBuildProject: (p: { name: string; engine?: string; template?: string }) =>

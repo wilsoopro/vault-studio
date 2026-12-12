@@ -209,7 +209,15 @@ export interface StoreState {
   /** The one project list (Vault Brain + Builds, one row per folder); undefined until first read. */
   projects?: StudioProject[] | undefined;
   /**
-   * The active project's key (persisted per browser); undefined = No project.
+   * The last read of the project list failed. `projects` keeps what the read
+   * before it gave (or stays undefined), so a failed read never looks like
+   * "no projects yet".
+   */
+  projectsError: boolean;
+  /** The last read worked but the Vault Brain scan behind it failed: notes projects are missing. */
+  projectsBrainError: boolean;
+  /**
+   * The active project's key (persisted per browser); undefined = All projects.
    * New chats, the Projects page and Vault Brain follow it.
    */
   activeProjectKey?: string | undefined;
@@ -318,7 +326,7 @@ export interface StoreState {
   openBuild: (id: string | undefined) => void;
   /** Read the one project list again (after a project is added, set up or removed). */
   refreshProjects: () => Promise<void>;
-  /** Switch the active project (undefined = No project); remembered in this browser. */
+  /** Switch the active project (undefined = All projects); remembered in this browser. */
   setActiveProject: (key: string | undefined) => void;
   /** S4: switch to the Files view on one file of a workspace root (by root id). */
   openInFiles: (root: string, path: string) => void;
@@ -1068,6 +1076,8 @@ export const useStore = create<StoreState>((set, get) => {
     navOpen: false,
     navCollapsed: readNavCollapsed(browserStorage("local")),
     activeProjectKey: readActiveProject(browserStorage("local")),
+    projectsError: false,
+    projectsBrainError: false,
     layout: 1,
     view: initialView(typeof window === "undefined" ? "" : window.location.search, browserStorage("session")),
     // Wave 9: `?view=panels&app=<id>` opens that App full-page.
@@ -1396,10 +1406,11 @@ export const useStore = create<StoreState>((set, get) => {
     },
     async refreshProjects() {
       try {
-        set({ projects: await api.listProjects() });
+        const r = await api.listProjects();
+        set({ projects: r.projects, projectsError: false, projectsBrainError: r.brainError });
       } catch {
-        // The list could not be read: show none (the switcher then offers only No project).
-        set((state) => ({ projects: state.projects ?? [] }));
+        // The list could not be read: keep what was there and say so (never an empty list).
+        set({ projectsError: true });
       }
     },
     setActiveProject(key) {
@@ -1656,7 +1667,9 @@ export const useStore = create<StoreState>((set, get) => {
       const pane = panes.find((p) => p.id === paneId);
       const provider = pane?.provider && providers.includes(pane.provider) ? pane.provider : undefined;
       // A chat has no working folder of its own, so a new chat is filed under
-      // the active project's name (the sidebar groups chats by this field).
+      // the active project's KEY (the sidebar groups chats by this field and
+      // shows the project's name): a rename keeps the chats, and two projects
+      // with one name stay apart.
       const project = activeProjectOf(get().projects ?? [], get().activeProjectKey);
       // Chat window UX: the box is the new chat's from now on (see beginNewChat).
       const finish = beginNewChat(paneId);
@@ -1667,7 +1680,7 @@ export const useStore = create<StoreState>((set, get) => {
           ...(provider ? { provider } : {}),
           ...(provider && pane?.model ? { model: pane.model } : {}),
           ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
-          ...(project ? { folder: project.name } : {}),
+          ...(project ? { folder: project.key } : {}),
         });
         created = true;
         await get().refreshSessions();

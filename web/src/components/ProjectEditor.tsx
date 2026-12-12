@@ -225,6 +225,7 @@ export function ProjectManager({ projects, engines, prefix, onChanged }: Project
           engines={engines}
           testId={`${prefix}-project-new-form`}
           onSaved={(np, firstBuild) => { setCreating(false); saved(createdLine(np, firstBuild)); }}
+          onAddedToBrain={(line) => { setCreating(false); saved(line); }}
           onCancel={() => setCreating(false)}
         />
       ) : adding ? (

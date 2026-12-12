@@ -27,7 +27,7 @@
  * domain cards, saved commands) is merged in at the top (OperatingPicture);
  * the build controls above stay below it, unchanged.
  */
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   AUTOMATION_STREAM,
   BUILD_RUNNING_STATES,
@@ -42,6 +42,7 @@ import {
 import { nextRun } from "@shared/cron";
 import { api } from "../api/client";
 import { useStore } from "../store";
+import { activeProjectOf, preselectedProjectId } from "../lib/projects";
 import { QuickLaunchDock } from "../components/QuickLaunchDock";
 import { SectionIntro } from "../components/SectionIntro";
 import { ConfirmDialog, Field, OpsCard, StatusChip, useStreamNudges } from "../components/ops";
@@ -126,10 +127,19 @@ function NewBuildCard({ projects, engines, onQueued }: { projects: BuildProject[
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string; buildId?: string } | undefined>();
 
+  // The active project (left menu) is the one a new build starts in, when builds are set up for it.
+  const activeBuildId = useStore((s) => activeProjectOf(s.projects ?? [], s.activeProjectKey)?.build?.id);
+
   // Default the selects once data arrives (project's own engine preferred).
+  // The active project is applied once each time it arrives or changes, so
+  // a later choice in the select stays when the lists are read again.
+  const appliedActive = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!projectId && projects[0]) setProjectId(projects[0].id);
-  }, [projects, projectId]);
+    if (activeBuildId === undefined) appliedActive.current = undefined;
+    const follow = activeBuildId !== appliedActive.current && projects.some((p) => p.id === activeBuildId);
+    if (follow) appliedActive.current = activeBuildId;
+    setProjectId((current) => (follow ? activeBuildId! : current || preselectedProjectId(projects, activeBuildId)));
+  }, [projects, activeBuildId]);
   useEffect(() => {
     const preferred = projects.find((p) => p.id === projectId)?.engine;
     if (preferred && engines.some((e) => e.id === preferred)) setEngine(preferred);

@@ -10,7 +10,7 @@ import type { AddBrainFolderResult } from "./brain-folders";
 
 /* ---------------------------- active project ---------------------------- */
 
-/** localStorage key: the active project's key, per browser. Absent = No project. */
+/** localStorage key: the active project's key, per browser. Absent = All projects. */
 export const ACTIVE_PROJECT_KEY = "vault-studio.active-project";
 
 export function readActiveProject(storage: Pick<Storage, "getItem"> | undefined): string | undefined {
@@ -31,13 +31,18 @@ export function persistActiveProject(storage: Pick<Storage, "setItem" | "removeI
   }
 }
 
-/** The active project's row, or undefined for "No project" or a project that is gone. */
+/** The active project's row, or undefined for "All projects" or a project that is gone. */
 export function activeProjectOf(projects: readonly StudioProject[], key: string | undefined): StudioProject | undefined {
   return key ? projects.find((p) => p.key === key) : undefined;
 }
 
-/** The label at the top of the left menu. */
-export const NO_PROJECT_LABEL = "No project";
+/** The one name for "no active project": the left menu, the Projects filter and the chat list. */
+export const ALL_PROJECTS_LABEL = "All projects";
+
+/** The project a new build starts in: the active project's build set-up, else the first one. */
+export function preselectedProjectId(projects: readonly Pick<BuildProject, "id">[], activeBuildId: string | undefined): string {
+  return projects.find((p) => p.id === activeBuildId)?.id ?? projects[0]?.id ?? "";
+}
 
 /* ------------------------------ New project ----------------------------- */
 
@@ -48,22 +53,47 @@ export interface NewProjectDraft {
   startFrom: StartFrom;
   /** "From a folder I have": the picked folder. */
   folder?: string | undefined;
+  /** The picked folder is a git folder (false = it is not; undefined = not known yet). */
+  gitTop?: boolean | undefined;
 }
 
 /** Why the form cannot be sent yet, in one line, or undefined when it can. */
 export function newProjectProblem(d: NewProjectDraft): string | undefined {
   const name = d.name.trim();
+  // The folder comes first: a folder that cannot take builds blocks whatever the name is.
+  if (d.startFrom === "folder" && d.folder?.trim() && d.gitTop === false) return NEEDS_GIT_LINE;
   if (!name) return "Give the project a name.";
   if (name.length > 120) return "Use a shorter name (120 characters at most).";
   if (d.startFrom === "folder" && !d.folder?.trim()) return "Pick the folder first.";
   return undefined;
 }
 
-/** Shown BEFORE the user confirms a folder Studio may not use yet. */
-export { FOLDER_ACCESS_LINE } from "./brain-folders";
+/**
+ * Shown BEFORE the user confirms a folder Studio may not use yet. It names
+ * both things the press does: the folder is allowed, and it joins Vault Brain.
+ */
+export const FOLDER_ACCESS_LINE = "Studio gets read and write access. The folder also joins Vault Brain.";
 
 /** The one-line reason builds cannot be set up, with its one fix. */
-export const NEEDS_GIT_LINE = "Builds need a git folder. Run git init in the folder, then press Refresh.";
+export const NEEDS_GIT_LINE = "Builds need a git folder. Ask your chat AI to make one.";
+
+/** A notes project whose folder could not be worked out: nothing is known about git. */
+export const PATH_UNKNOWN_LINE = "Studio could not find this folder. Press Refresh in Vault Brain.";
+
+/** The git check itself failed, so the folder was left alone. */
+export const GIT_CHECK_FAILED_LINE = "Could not check the folder. Wait a moment, then try again.";
+
+/** "Make a starter" wrote the file, but the folder could not join Vault Brain after it. */
+export const STARTER_NOT_IN_BRAIN_LINE = "Starter made, but Vault Brain could not add the folder. Press Refresh.";
+
+/** Beside "Add to Vault Brain only": what that choice does, with no builds. */
+export const BRAIN_ONLY_HELP = "Keep notes here without builds.";
+
+/** The line by a project list or switcher that could not be read. */
+export const PROJECTS_ERROR_LINE = "Could not load projects.";
+
+/** The Brain scan failed while the Builds projects were read. */
+export const NOTES_ERROR_LINE = "Notes could not be read. Press Refresh.";
 
 const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/[.\s]+$/, "");
 
@@ -86,36 +116,102 @@ export interface ProjectFromFolderInput {
   engine?: string | undefined;
 }
 
+/** The allowed folders and the Brain's folders as they were before a widening. */
+export interface FolderAccessSnapshot {
+  allowedRoots: string[];
+  brainRoots: string[];
+}
+
 export interface ProjectFromFolderDeps {
+  /** Whether the folder is the top of a git checkout (the picker's listing, read from the server). */
+  isGitFolder: (folder: string) => Promise<boolean>;
+  /** The allowed folders and the Brain's folders right now, read BEFORE anything is widened. */
+  accessSnapshot: () => Promise<FolderAccessSnapshot>;
   /** Allow the folder and add it to Vault Brain (lib/brain-folders.ts addBrainFolder, bound to the app). */
   allowFolder: (folder: string) => Promise<AddBrainFolderResult>;
+  /** Put both lists back as they were (the Brain's folders first: they must lie inside the allowed ones). */
+  restoreAccess: (before: FolderAccessSnapshot) => Promise<void>;
   register: (body: { name: string; repoPath: string; engine?: string }) => Promise<BuildProject>;
 }
 
 export type ProjectFromFolderResult =
   | { ok: true; project: BuildProject }
-  /** `allowed`: the folder was added to the allowed folders and Vault Brain before the failure. */
-  | { ok: false; error: string; allowed: boolean };
+  /**
+   * `allowed`: the folder is STILL in the allowed folders and Vault Brain
+   * after the failure (only when putting the lists back failed too).
+   * `notGit`: the folder is not a git folder; nothing is left widened.
+   */
+  | { ok: false; error: string; allowed: boolean; notGit?: true };
 
 /**
- * "From a folder I have": allow the folder when Studio may not use it yet
- * (the user was told before confirming), then register it for builds. A
- * folder that is not a git folder is refused by the server; nothing runs
- * `git init` for the user.
+ * "From a folder I have": register the folder for builds. A folder Studio
+ * may not use yet is allowed first (the user was told before confirming),
+ * but ONLY once it is known to be a git folder: New project never widens
+ * access for a folder it then cannot use. If registering still fails after
+ * a widening, the allowed folders and the Brain's folders are put back as
+ * they were. Nothing runs `git init` for the user.
  */
 export async function projectFromFolder(input: ProjectFromFolderInput, deps: ProjectFromFolderDeps): Promise<ProjectFromFolderResult> {
-  let allowed = false;
+  let before: FolderAccessSnapshot | undefined;
   if (!input.insideRoot) {
+    let git: boolean;
+    try {
+      git = await deps.isGitFolder(input.folder);
+    } catch {
+      // Not knowing is not a yes: the folder is left alone.
+      return { ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false };
+    }
+    if (!git) return { ok: false, error: NEEDS_GIT_LINE, allowed: false, notGit: true };
+    let snapshot: FolderAccessSnapshot;
+    try {
+      snapshot = await deps.accessSnapshot();
+    } catch {
+      return { ok: false, error: GIT_CHECK_FAILED_LINE, allowed: false };
+    }
     const r = await deps.allowFolder(input.folder);
     if (!r.ok) return { ok: false, error: r.error, allowed: false };
-    allowed = r.added;
+    // `added: false`: the Brain already had the folder, so nothing changed and nothing is put back.
+    if (r.added) before = snapshot;
   }
   try {
     const project = await deps.register({ name: input.name.trim(), repoPath: input.folder, ...(input.engine ? { engine: input.engine } : {}) });
     return { ok: true, project };
   } catch (e) {
-    return { ok: false, error: setUpBuildsError(e), allowed };
+    const error = setUpBuildsError(e);
+    // The server's own "not a git folder" (the folder was inside an allowed
+    // folder, or changed since the check): the form offers the notes-only choice.
+    const failed: ProjectFromFolderResult = { ok: false, error, allowed: false, ...(isNotGitError(e) ? { notGit: true as const } : {}) };
+    if (!before) return failed;
+    try {
+      await deps.restoreAccess(before);
+      return failed;
+    } catch {
+      return { ok: false, error: `${error} The folder is still allowed: remove it in Settings.`, allowed: true };
+    }
   }
+}
+
+/* --------------------------------- Chat --------------------------------- */
+
+/**
+ * A chat is filed under its project's KEY (the session's `folder` field), so
+ * two projects with one name stay apart and a rename keeps its chats. The
+ * heading shows the project's name. A heading that is no known project is
+ * shown as written (older groups), or by its last part when it is a path
+ * (a project that is gone).
+ */
+export function chatGroupLabel(folder: string, projects: readonly StudioProject[]): string {
+  const project = projects.find((p) => p.key === folder);
+  if (project) return project.name;
+  if (folder.startsWith("brain:")) return folder.slice("brain:".length);
+  if (folder.startsWith("/") || /^[a-z]:\//i.test(folder)) return folder.replace(/\/+$/, "").split("/").pop() || folder;
+  return folder;
+}
+
+/** The chats the list shows: the active project's only, unless every chat was asked for. */
+export function chatsForProject<T extends { folder?: string | undefined }>(sessions: readonly T[], activeKey: string | undefined, showAll: boolean): T[] {
+  if (!activeKey || showAll) return [...sessions];
+  return sessions.filter((s) => s.folder === activeKey);
 }
 
 /* ------------------------------ Project home ---------------------------- */
@@ -130,7 +226,7 @@ export function recentBuilds(builds: readonly Build[], projectId: string | undef
     .slice(0, n);
 }
 
-/** The builds the list shows: every build with No project, else the active project's. */
+/** The builds the list shows: every build with All projects, else the active project's. */
 export function buildsForProject(builds: readonly Build[], active: StudioProject | undefined): Build[] {
   if (!active) return [...builds];
   const id = active.build?.id;

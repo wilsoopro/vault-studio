@@ -7,8 +7,11 @@
  *    passing test and registers it (POST /builds/projects/new).
  *  - From a folder I have: the folder picker, then the folder is registered
  *    as it is (POST /builds/projects). A folder Studio may not use yet is
- *    allowed first, and the form says so BEFORE the user confirms. Nothing
- *    runs `git init`: a folder without git is refused with the one fix.
+ *    allowed first, and the form says so BEFORE the user confirms; that
+ *    only happens for a git folder, and a failed create puts the allowed
+ *    folders back. Nothing runs `git init`: a folder without git is never
+ *    widened by New project. It gets the one fix and a separate choice,
+ *    "Add to Vault Brain only", which states its own grant first.
  *
  * NewProjectFormView is stateless (the tests render it in node);
  * NewProjectForm owns the state and the server calls.
@@ -21,8 +24,9 @@ import { useStore } from "../store";
 import { Field } from "./ops";
 import { FolderPicker } from "./FolderPicker";
 import { argvFromLines, argvLinesHint } from "../lib/editors";
-import { addBrainFolderLive } from "../lib/brain-folders-live";
-import { FOLDER_ACCESS_LINE, newProjectProblem, projectFromFolder, type StartFrom } from "../lib/projects";
+import { FOLDER_ACCESS_LINE as BRAIN_FOLDER_ACCESS_LINE, foundLine } from "../lib/brain-folders";
+import { addBrainFolderLive, folderAccessSnapshot, isGitFolderLive, restoreFolderAccess } from "../lib/brain-folders-live";
+import { BRAIN_ONLY_HELP, FOLDER_ACCESS_LINE, NEEDS_GIT_LINE, newProjectProblem, projectFromFolder, type StartFrom } from "../lib/projects";
 
 type Engine = { id: string; label: string };
 
@@ -43,6 +47,8 @@ export interface NewProjectDraftState {
   folder?: string | undefined;
   /** The picker's answer for `folder`: Studio may already use it. */
   insideRoot: boolean;
+  /** `folder` is a git folder (false = it is not; undefined = not known yet). */
+  gitTop?: boolean | undefined;
   engine: string;
   template: StarterId;
   branch: string;
@@ -57,17 +63,21 @@ export interface NewProjectFormViewProps {
   error?: string | undefined;
   onChange: (patch: Partial<NewProjectDraftState>) => void;
   onPickFolder: () => void;
+  /** "Add to Vault Brain only": keep notes in a folder that cannot take builds. */
+  onBrainOnly?: () => void;
   onSubmit: () => void;
   onCancel: () => void;
 }
 
-export function NewProjectFormView({ draft, engines, testId, busy, error, onChange, onPickFolder, onSubmit, onCancel }: NewProjectFormViewProps) {
+export function NewProjectFormView({ draft, engines, testId, busy, error, onChange, onPickFolder, onBrainOnly, onSubmit, onCancel }: NewProjectFormViewProps) {
   const ids = { name: useId(), engine: useId(), from: useId(), template: useId(), branch: useId(), verify: useId() };
   const fromFolder = draft.startFrom === "folder";
   const verifyHint = fromFolder ? argvLinesHint(draft.verify) : undefined;
-  const blocked = busy || newProjectProblem(draft) !== undefined || Boolean(verifyHint);
-  // A folder outside the allowed folders: the button says what pressing it does.
-  const needsAccess = fromFolder && Boolean(draft.folder) && !draft.insideRoot;
+  const problem = newProjectProblem(draft);
+  const blocked = busy || problem !== undefined || Boolean(verifyHint);
+  const notGit = fromFolder && Boolean(draft.folder) && draft.gitTop === false;
+  // A git folder outside the allowed folders: the button says what pressing it does.
+  const needsAccess = fromFolder && Boolean(draft.folder) && !draft.insideRoot && !notGit;
   return (
     <form
       onSubmit={(e: FormEvent) => {
@@ -99,6 +109,18 @@ export function NewProjectFormView({ draft, engines, testId, busy, error, onChan
           </div>
           {!draft.folder && <p style={help}>Builds need a git folder.</p>}
           {needsAccess && <p role="note" data-testid={`${testId}-access`} style={{ ...help, color: "var(--warn)" }}>{FOLDER_ACCESS_LINE}</p>}
+          {notGit && (
+            // Not a git folder: New project never widens access for it. Keeping
+            // notes there is a separate choice, and its grant is said first.
+            <div data-testid={`${testId}-brain-only`} style={{ marginTop: 6 }}>
+              <p role="note" data-testid={`${testId}-needs-git`} style={{ ...help, color: "var(--warn)" }}>{NEEDS_GIT_LINE}</p>
+              {!draft.insideRoot && <p role="note" data-testid={`${testId}-brain-only-access`} style={{ ...help, color: "var(--warn)" }}>{BRAIN_FOLDER_ACCESS_LINE}</p>}
+              <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-brain-only-add`} style={{ marginTop: 4 }} disabled={busy} onClick={onBrainOnly}>
+                Add to Vault Brain only
+              </button>
+              <p style={help}>{BRAIN_ONLY_HELP}</p>
+            </div>
+          )}
         </div>
       )}
       <Field label="Who builds it" htmlFor={ids.engine}>
@@ -139,6 +161,8 @@ export function NewProjectFormView({ draft, engines, testId, busy, error, onChan
         </button>
         <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-cancel`} onClick={onCancel}>Cancel</button>
       </div>
+      {/* Why the button is off, in one line (the git reason has its own line by the folder). */}
+      {problem && !notGit && !busy && <p style={help} data-testid={`${testId}-problem`}>{problem}</p>}
       {error && <div role="alert" className="vs-cc-err" data-testid={`${testId}-error`}>{error}</div>}
     </form>
   );
@@ -149,12 +173,14 @@ export interface NewProjectFormProps {
   testId: string;
   /** `firstBuild` is the starter's suggested first task (Blank only). */
   onSaved: (p: BuildProject, firstBuild: string | undefined) => void;
+  /** "Add to Vault Brain only" worked; `line` says what was found. */
+  onAddedToBrain: (line: string) => void;
   onCancel: () => void;
 }
 
 export const EMPTY_NEW_PROJECT: NewProjectDraftState = { name: "", startFrom: "blank", insideRoot: true, engine: "", template: "blank", branch: "", verify: "" };
 
-export function NewProjectForm({ engines, testId, onSaved, onCancel }: NewProjectFormProps) {
+export function NewProjectForm({ engines, testId, onSaved, onAddedToBrain, onCancel }: NewProjectFormProps) {
   const [draft, setDraft] = useState<NewProjectDraftState>(EMPTY_NEW_PROJECT);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -177,7 +203,10 @@ export function NewProjectForm({ engines, testId, onSaved, onCancel }: NewProjec
       const r = await projectFromFolder(
         { name: draft.name, folder: draft.folder ?? "", insideRoot: draft.insideRoot, engine },
         {
+          isGitFolder: isGitFolderLive,
+          accessSnapshot: folderAccessSnapshot,
           allowFolder: (folder) => addBrainFolderLive(folder, false),
+          restoreAccess: restoreFolderAccess,
           register: (body) => api.registerBuildProject({ ...body, ...(draft.branch.trim() ? { defaultBranch: draft.branch.trim() } : {}), ...(verify.length > 0 ? { verifyCommand: verify } : {}) }),
         },
       );
@@ -185,16 +214,49 @@ export function NewProjectForm({ engines, testId, onSaved, onCancel }: NewProjec
         onSaved(r.project, undefined);
         return;
       }
-      // The folder is allowed now, so a second press does not ask again.
+      // Not a git folder: the form now offers "Add to Vault Brain only" in place of an error.
+      if (r.notGit) {
+        setDraft((d) => ({ ...d, gitTop: false }));
+        return;
+      }
+      // Only when putting the lists back failed: the folder is allowed, so a second press does not ask again.
       if (r.allowed) setDraft((d) => ({ ...d, insideRoot: true }));
-      setErr(r.allowed ? `The folder was added to Vault Brain. ${r.error}` : r.error);
-      // A folder that was allowed may already show as a project in the list.
+      setErr(r.error);
+      // A folder that stayed allowed may already show as a project in the list.
       if (r.allowed) void useStore.getState().refreshProjects();
     } catch (e) {
       setErr(errMessage(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** "Add to Vault Brain only": the same add as the Vault Brain page, with no build set-up. */
+  async function brainOnly(): Promise<void> {
+    if (!draft.folder) return;
+    setBusy(true);
+    setErr(undefined);
+    try {
+      const r = await addBrainFolderLive(draft.folder, draft.insideRoot);
+      if (!r.ok) {
+        setErr(r.error);
+        return;
+      }
+      await useStore.getState().refreshProjects();
+      onAddedToBrain(r.added ? `Added to Vault Brain. ${foundLine(r)}` : foundLine(r));
+    } catch (e) {
+      setErr(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** After a pick: ask the server whether the folder is a git folder (unknown stays unknown). */
+  function checkGit(folder: string): void {
+    isGitFolderLive(folder).then(
+      (gitTop) => setDraft((d) => (d.folder === folder ? { ...d, gitTop } : d)),
+      () => undefined,
+    );
   }
 
   return (
@@ -207,6 +269,7 @@ export function NewProjectForm({ engines, testId, onSaved, onCancel }: NewProjec
         error={err}
         onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
         onPickFolder={() => setPicking(true)}
+        onBrainOnly={() => void brainOnly()}
         onSubmit={() => void submit()}
         onCancel={onCancel}
       />
@@ -216,8 +279,9 @@ export function NewProjectForm({ engines, testId, onSaved, onCancel }: NewProjec
           scope="home"
           {...(pickerStart ? { start: pickerStart } : {})}
           onPick={(p, info) => {
-            setDraft((d) => ({ ...d, folder: p, insideRoot: info.insideRoot }));
+            setDraft((d) => ({ ...d, folder: p, insideRoot: info.insideRoot, gitTop: undefined }));
             setErr(undefined);
+            checkGit(p);
           }}
           onClose={() => setPicking(false)}
         />

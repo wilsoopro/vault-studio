@@ -38,7 +38,7 @@ import { createdLine, NewProjectForm, ProjectForm } from "../components/ProjectE
 import { ProjectHomeView, ProjectListView, type RowMessage } from "../components/ProjectViews";
 import { starterLine } from "../lib/brain-folders";
 import { addBrainFolderLive } from "../lib/brain-folders-live";
-import { activeProjectOf, buildsForProject, recentBuilds, setUpBuildsError } from "../lib/projects";
+import { ALL_PROJECTS_LABEL, STARTER_NOT_IN_BRAIN_LINE, activeProjectOf, buildsForProject, recentBuilds, setUpBuildsError } from "../lib/projects";
 
 const muted = { color: "var(--text-dim)", fontSize: 13 } as const;
 const errText = { color: "var(--danger)", fontSize: 13 } as const;
@@ -415,6 +415,8 @@ export function Builds() {
   const activeKey = useStore((s) => s.activeProjectKey);
   const setActiveProject = useStore((s) => s.setActiveProject);
   const refreshProjects = useStore((s) => s.refreshProjects);
+  const projectsError = useStore((s) => s.projectsError);
+  const projectsBrainError = useStore((s) => s.projectsBrainError);
   const ids = { filter: useId(), project: useId(), search: useId() };
   const [builds, setBuilds] = useState<Build[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -473,8 +475,17 @@ export function Builds() {
   /** "Make a starter": a short STATE.md in the project's folder; the folder joins Vault Brain if it was not in it. */
   async function makeStarter(p: StudioProject): Promise<void> {
     setStarter({ busy: true });
+    // Step 1: write the starter. Only a failure here is "could not make the starter".
+    let made: { projects: number };
     try {
-      const r = await api.makeBrainStarter(p.path);
+      made = await api.makeBrainStarter(p.path);
+    } catch (e) {
+      setStarter({ busy: false, done: starterLine({ error: e }) });
+      return;
+    }
+    // Step 2: the folder joins Vault Brain when it does not read it yet. The
+    // starter is written by now, so a failure here says exactly that.
+    try {
       await refreshProjects();
       const seen = useStore.getState().projects?.find((x) => x.key === p.key)?.brain;
       if (!seen) {
@@ -483,9 +494,9 @@ export function Builds() {
         if (!add.ok) throw new Error(add.error);
         await refreshProjects();
       }
-      setStarter({ busy: false, done: starterLine(r) });
-    } catch (e) {
-      setStarter({ busy: false, done: starterLine({ error: e }) });
+      setStarter({ busy: false, done: starterLine(made) });
+    } catch {
+      setStarter({ busy: false, done: { ok: false, text: STARTER_NOT_IN_BRAIN_LINE } });
     }
   }
 
@@ -503,7 +514,7 @@ export function Builds() {
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.id === filter)!;
     const q = search.trim().toLowerCase();
-    // Work follows the active project: with No project every build shows.
+    // Work follows the active project: with All projects every build shows.
     return buildsForProject(builds, active).filter((b) => f.match(b.status) && (!q || b.title.toLowerCase().includes(q) || b.id.includes(q)));
   }, [builds, filter, active, search]);
   const editingProject = projects.find((p) => p.id === editing);
@@ -526,9 +537,20 @@ export function Builds() {
             </>
           }
         >
-          {creating && <NewProjectForm engines={engines} testId="ci-project-new-form" onSaved={(p, first) => void created(p, first)} onCancel={() => setCreating(false)} />}
+          {creating && (
+            <NewProjectForm
+              engines={engines}
+              testId="ci-project-new-form"
+              onSaved={(p, first) => void created(p, first)}
+              onAddedToBrain={(line) => { setCreating(false); setMsg({ ok: true, text: line }); }}
+              onCancel={() => setCreating(false)}
+            />
+          )}
           <ProjectListView
             projects={allProjects}
+            error={projectsError}
+            brainError={projectsBrainError}
+            onRefresh={() => void refreshProjects()}
             activeKey={active?.key}
             busyKey={busyKey}
             message={rowMsg}
@@ -592,7 +614,7 @@ export function Builds() {
           <Field label="Project" htmlFor={ids.project}>
             {/* The same switch as the left menu: it sets the active project. */}
             <select id={ids.project} className="vs-select" data-testid="ci-filter-project" value={active?.key ?? ""} onChange={(e) => setActiveProject(e.target.value || undefined)}>
-              <option value="">All projects</option>
+              <option value="">{ALL_PROJECTS_LABEL}</option>
               {(allProjects ?? []).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </select>
           </Field>

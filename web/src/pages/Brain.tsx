@@ -75,6 +75,12 @@ function ProjectCard({ p, current = false }: { p: BrainProject; current?: boolea
   );
 }
 
+/**
+ * The active project whose card was last scrolled to. Kept outside the
+ * component so it outlives a visit to another page (the page unmounts).
+ */
+let focusedActiveBrainId: string | undefined;
+
 export function Brain() {
   const openSettingsAt = useStore((s) => s.openSettingsAt);
   const searchId = useId();
@@ -97,10 +103,18 @@ export function Brain() {
   const activeBrainId = useStore((s) => activeProjectOf(s.projects ?? [], s.activeProjectKey)?.brain?.id);
   const activeShown = Boolean(activeBrainId && snap?.projects.some((p) => p.id === activeBrainId));
   useEffect(() => {
-    if (!activeBrainId || !activeShown) return;
+    if (!activeBrainId) {
+      focusedActiveBrainId = undefined;
+      return;
+    }
+    // Only when the active project CHANGED: coming back to this page with the
+    // same project keeps the track filter and the scroll place.
+    if (!activeShown || focusedActiveBrainId === activeBrainId) return;
     // A track filter must not hide the project the user just switched to.
     setTrack("all");
     const t = window.setTimeout(() => {
+      // Marked as done only once the scroll ran (a cancelled timer tries again).
+      focusedActiveBrainId = activeBrainId;
       document.querySelector(`[data-testid="brain-project-${CSS.escape(activeBrainId)}"]`)?.scrollIntoView({ block: "center" });
     }, 0);
     return () => window.clearTimeout(t);
