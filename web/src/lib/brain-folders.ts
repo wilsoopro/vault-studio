@@ -73,6 +73,15 @@ export async function addBrainFolder(input: AddBrainFolderInput, deps: AddBrainF
   }
 }
 
+/** Under every Brain folder picker: a synced drive is just a folder. */
+export const GOOGLE_DRIVE_HINT = "Using Google Drive? Add your G:\\My Drive folder.";
+
+/** The line under the starter button after a press, from the server's answer or its error. */
+export function starterLine(r: { projects: number } | { error: unknown }): { ok: boolean; text: string } {
+  if ("error" in r) return { ok: false, text: `Could not make the starter: ${reason(r.error)}. Pick a different folder.` };
+  return { ok: true, text: `Starter made. Vault Brain now has ${r.projects} project${r.projects === 1 ? "" : "s"}.` };
+}
+
 /** The line shown after an add: "Found 4 projects", or that there are none yet. */
 export function foundLine(r: { added: boolean; found: number }): string {
   if (!r.added) return "That folder is already in Vault Brain.";

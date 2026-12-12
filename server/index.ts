@@ -372,6 +372,8 @@ export interface AppContext {
   budget: Budget;
   /** Calendar Hub: the event store, sources and sync (server/calendar-hub/api.ts). */
   calendarHub: CalendarHub;
+  /** Close the Vault Brain's folder watchers (also done by `close`). */
+  stopBrainWatch: () => void;
   close: () => Promise<void>;
 }
 
@@ -2675,7 +2677,8 @@ export function createApp(opts: CreateAppOptions): AppContext {
   registerInboxRoutes(api, { config, dismissals: new DismissalStore(paths.dismissalsJson), briefs: brief.store });
 
   // Wave 2 (#5): Vault Brain over brain.roots (inside workspaceRoots, capped).
-  const brainRoutes = registerBrainRoutes(api, { config, inventoryFile: paths.brainInventoryJson });
+  // A note that changes under a Brain folder rebuilds the map by itself (closed in close()).
+  const brainRoutes = registerBrainRoutes(api, { config, inventoryFile: paths.brainInventoryJson, watch: true, log, ...(opts.clock ? { now: opts.clock } : {}) });
 
   // Wave 1 (#1): the intro video: the user's own from <home>/intro, else the
   // built-in one from <repo>/assets/intro (allow-listed names only).
@@ -2897,6 +2900,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
       sessionLifecycle.stop();
       money?.stop();
       waiter.close();
+      brainRoutes.close();
       desktopApps.closeAll();
       for (const run of activeChats.values()) run.controller.abort();
       await Promise.allSettled([...activeChats.values()].map((run) => run.done));
@@ -2906,7 +2910,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     })();
     return closePromise;
   };
-  return { app, config, paths, token, registry, scheduler: automations.scheduler, evolveScheduler: evolve.scheduler, briefKeeper, sessionLifecycle, builds, mcp, pluginsReady, sessions, toolCtx: baseToolCtx, budget, calendarHub, close };
+  return { app, config, paths, token, registry, scheduler: automations.scheduler, evolveScheduler: evolve.scheduler, briefKeeper, sessionLifecycle, builds, mcp, pluginsReady, sessions, toolCtx: baseToolCtx, budget, calendarHub, stopBrainWatch: brainRoutes.close, close };
 }
 
 /**
@@ -3050,7 +3054,7 @@ function main(): void {
   // listener instead of dying mid-run.
   installShutdownHandlers({
     server,
-    scheduler: { stop: () => { ctx.scheduler.stop(); ctx.briefKeeper.stop(); ctx.calendarHub.stop(); ctx.evolveScheduler.stop(); ctx.sessionLifecycle.stop(); retention?.stop(); void ctx.mcp.closeAll(); } },
+    scheduler: { stop: () => { ctx.scheduler.stop(); ctx.briefKeeper.stop(); ctx.calendarHub.stop(); ctx.evolveScheduler.stop(); ctx.sessionLifecycle.stop(); retention?.stop(); ctx.stopBrainWatch(); void ctx.mcp.closeAll(); } },
     // Fix round F1 (M4): cancel running builds, stop every agent CLI / setup /
     // verify process group (chat runs included), then wait (bounded) for the
     // builds to settle so their records say "cancelled" and temp files go.

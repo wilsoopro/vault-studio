@@ -4,7 +4,7 @@
  * failure is one line that ends with the fix.
  */
 import { describe, expect, it } from "vitest";
-import { addBrainFolder, foundLine, type AddBrainFolderDeps } from "./brain-folders";
+import { addBrainFolder, foundLine, GOOGLE_DRIVE_HINT, starterLine, type AddBrainFolderDeps } from "./brain-folders";
 
 function fakes(over: Partial<AddBrainFolderDeps> = {}) {
   const calls: string[] = [];
@@ -85,6 +85,21 @@ describe("addBrainFolder", () => {
   it("never reports a negative count", async () => {
     const { deps } = fakes({ rebuild: async () => ({ projects: 1 }) });
     expect(await addBrainFolder(input, deps)).toMatchObject({ ok: true, found: 0 });
+  });
+});
+
+describe("starterLine", () => {
+  it("says how many projects the Brain has now, or one line with the fix", () => {
+    expect(starterLine({ projects: 1 })).toEqual({ ok: true, text: "Starter made. Vault Brain now has 1 project." });
+    expect(starterLine({ projects: 3 })).toEqual({ ok: true, text: "Starter made. Vault Brain now has 3 projects." });
+    expect(starterLine({ error: new Error("that folder already has a STATE.md; it was left as it is") })).toEqual({
+      ok: false,
+      text: "Could not make the starter: that folder already has a STATE.md; it was left as it is. Pick a different folder.",
+    });
+  });
+
+  it("the Google Drive hint is the brief's sentence", () => {
+    expect(GOOGLE_DRIVE_HINT).toBe("Using Google Drive? Add your G:\\My Drive folder.");
   });
 });
 

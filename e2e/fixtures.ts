@@ -108,7 +108,7 @@ function stopChild(child: ChildProcess): Promise<void> {
  * never lists a hidden folder under $HOME, so a TMPDIR such as ~/.cache/… or
  * ~/.kiro/… would make the Folders step unpickable; fall back to /tmp then.
  */
-function e2eTmpBase(): string {
+export function e2eTmpBase(): string {
   const t = os.tmpdir();
   const home = os.homedir();
   const rel = path.relative(home, t);

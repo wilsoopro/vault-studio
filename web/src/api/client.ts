@@ -680,6 +680,8 @@ export const api = {
   /** Wave 2 (#5). */
   getBrain: () => req<BrainSnapshot>("/api/brain"),
   rebuildBrain: () => req<{ ok: boolean; projects: number; generatedAt: number; truncated: boolean }>("/api/brain/rebuild", { method: "POST", body: "{}" }),
+  /** Write a short starter STATE.md into `folder` (inside the allowed folders; never over an existing one), then rescan. */
+  makeBrainStarter: (folder: string) => req<{ ok: boolean; file: string; projects: number }>("/api/brain/starter", { method: "POST", body: JSON.stringify({ folder }) }),
   searchBrain: (q: string) => req<{ q: string; hits: BrainSearchHit[]; total: number }>(`/api/brain/search?q=${encodeURIComponent(q)}`),
 
   /* ---------------- wave 3: capture / CI Engine / userscripts / insights ---------------- */

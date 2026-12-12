@@ -6,9 +6,12 @@
  *   POST /brain/rebuild     rescan now -> {ok, projects, generatedAt, truncated}
  *   GET  /brain/search?q=   full-text search over the indexed files
  *
+ *   POST /brain/starter     write a short STATE.md into an allowed folder
+ *
  * A project is a folder directly inside one of `brain.roots` that holds any
  * of STATE.md, FEATURES.md, BACKLOG.md or a journal/ folder of YYYY-MM-DD.md
- * entries. Names, tracks and tags come from the OPTIONAL
+ * entries. A root that holds those files itself is a project too (a single
+ * notes folder can be added as it is). Names, tracks and tags come from the OPTIONAL
  * <home>/brain/inventory.json (the user's own inventory lives in their data
  * home, never in the repo); without it every project is "untracked".
  * Overhaul W2-D: a project's imports/ folder (.md/.txt, written by the Files
@@ -40,6 +43,8 @@ import type { Response, Router } from "express";
 import { z } from "zod/v3";
 import type { BrainConnection, BrainProject, BrainSearchHit, BrainSnapshot, Config } from "../shared/types.js";
 import { isWithin, lstatOrUndefined, realpathOrUndefined } from "./fs-guard.js";
+import { STARTER_FILE, writeStarter } from "./brain-starter.js";
+import { createBrainWatcher } from "./brain-watch.js";
 
 export const BRAIN_LIMITS = {
   maxProjects: 300,
@@ -60,6 +65,8 @@ const JOURNAL_RE = /^\d{4}-\d{2}-\d{2}\.md$/;
  * indexed for search (same per-file and total budgets as everything else).
  */
 export const BRAIN_IMPORTS_DIR = "imports";
+/** A project's `dir` when the project is the Brain folder itself, not a sub-folder. */
+export const ROOT_PROJECT_DIR = ".";
 const IMPORT_RE = /^[^.].*\.(md|txt)$/i;
 const SEARCH_LIMIT = 50;
 const SNIPPET_MAX = 200;
@@ -307,23 +314,28 @@ export async function scanBrain(opts: ScanOptions): Promise<{ snapshot: BrainSna
       rootsOut[rootsOut.length - 1] = { root, ok: false, error: `could not read the folder (${(err as NodeJS.ErrnoException).code ?? "error"})` };
       continue;
     }
-    for (const ent of entries) {
-      if (ent.name.startsWith(".")) continue;
+    // `null` is the root folder ITSELF: a folder picked with its own STATE.md
+    // (or journal/) is one project, then each of its sub-folders is tried.
+    for (const ent of [null, ...entries]) {
+      if (ent?.name.startsWith(".")) continue;
       if (projects.length >= limits.maxProjects) {
         truncated = true;
         break;
       }
-      const abs = path.join(realRoot, ent.name);
-      if (ent.isSymbolicLink()) {
+      const abs = ent ? path.join(realRoot, ent.name) : realRoot;
+      if (ent?.isSymbolicLink()) {
         const ok = inside(abs);
         if ("skip" in ok) {
           skipped.push({ reason: ok.skip, path: shownPath(root, ent.name) });
           continue;
         }
         if (!fs.statSync(ok.real).isDirectory()) continue;
-      } else if (!ent.isDirectory()) continue;
+      } else if (ent && !ent.isDirectory()) continue;
 
-      const dir = ent.name;
+      // "." keeps every shown path right for the root itself (posix join drops it).
+      const dir = ent ? ent.name : ROOT_PROJECT_DIR;
+      // The folder's own name: the project's id, default name and inventory key.
+      const folderName = ent ? ent.name : path.basename(realRoot) || "root";
       const texts = new Map<string, string | null>();
       let any = false;
       let stateTooBig = false;
@@ -367,10 +379,10 @@ export async function scanBrain(opts: ScanOptions): Promise<{ snapshot: BrainSna
       }
       if (!any) continue;
 
-      let id = dir;
-      for (let n = 2; ids.has(id); n++) id = `${dir}~${n}`;
+      let id = folderName;
+      for (let n = 2; ids.has(id); n++) id = `${folderName}~${n}`;
       ids.add(id);
-      const meta = inv.projects[dir];
+      const meta = inv.projects[folderName];
       const state = parseState(texts.get("STATE.md") ?? null);
       // A STATE.md that exists but was not read (too large, or the budget ran out) still counts as present.
       if (!state.present && stateTooBig) state.present = true;
@@ -380,7 +392,7 @@ export async function scanBrain(opts: ScanOptions): Promise<{ snapshot: BrainSna
       const ageDays = daysSince(latestActivity, now);
       projects.push({
         id,
-        name: meta?.name ?? dir,
+        name: meta?.name ?? folderName,
         dir,
         root,
         track: meta?.track ?? "untracked",
@@ -481,8 +493,36 @@ export function searchBrain(index: BrainIndex, q: string, limit = SEARCH_LIMIT):
   return { hits: hits.slice(0, limit), total: hits.length };
 }
 
-export function registerBrainRoutes(api: Router, deps: { config: Config; inventoryFile: string }): { refresh: () => Promise<{ projects: number; truncated: boolean }> } {
+export interface BrainRouteDeps {
+  config: Config;
+  inventoryFile: string;
+  /**
+   * Rebuild by itself when a note changes under a Brain folder (see
+   * brain-watch.ts). Off unless set, so a caller that never calls `close`
+   * (a unit test of one route) opens no watcher.
+   */
+  watch?: boolean;
+  log?: (msg: string) => void;
+  now?: () => Date;
+}
+
+export function registerBrainRoutes(
+  api: Router,
+  deps: BrainRouteDeps,
+): { refresh: () => Promise<{ projects: number; truncated: boolean }>; close: () => void } {
+  const log = deps.log ?? (() => undefined);
+  let closed = false;
   let cache: { key: string; snapshot: BrainSnapshot; index: BrainIndex } | undefined;
+  // Auto rebuild: the watcher follows the folders of the latest scan, so a
+  // changed folder list closes the old watchers at the next scan.
+  const watcher = deps.watch
+    ? createBrainWatcher({
+        log,
+        onChange: () => {
+          refresh().catch((err: unknown) => log(`[brain] the automatic rescan failed (${(err as Error).name})`));
+        },
+      })
+    : undefined;
   // Review MINOR 8: one scan at a time. A rebuild (or first use) while a scan
   // runs joins it rather than starting another, so concurrent requests cannot
   // multiply the I/O.
@@ -491,6 +531,9 @@ export function registerBrainRoutes(api: Router, deps: { config: Config; invento
   const rebuild = (): Promise<{ snapshot: BrainSnapshot; index: BrainIndex }> => {
     const k = key();
     if (inflight && inflight.key === k) return inflight.p;
+    // Only folders the scan itself would read are watched (inside the allowed folders).
+    // After close() (shutdown) a late scan must not open them again.
+    if (!closed) watcher?.sync(deps.config.brain.roots.filter((r) => brainRootsProblem([r], deps.config.workspaceRoots) === null));
     const p = scanBrain({
       roots: deps.config.brain.roots,
       workspaceRoots: deps.config.workspaceRoots,
@@ -541,5 +584,27 @@ export function registerBrainRoutes(api: Router, deps: { config: Config; invento
     const { snapshot } = await rebuild();
     return { projects: snapshot.stats.projectCount, truncated: snapshot.truncated };
   };
-  return { refresh };
+
+  // "No notes yet? Make a starter": a short STATE.md in a folder inside the
+  // allowed folders (never over an existing one), then a rescan.
+  api.post("/brain/starter", (req, res) => {
+    const made = writeStarter((req.body as { folder?: unknown } | undefined)?.folder, deps.config.workspaceRoots, deps.now?.() ?? new Date());
+    if (!made.ok) {
+      res.status(made.status).json({ error: made.error });
+      return;
+    }
+    log("[brain] a starter STATE.md was created");
+    refresh().then(
+      (r) => res.json({ ok: true, file: STARTER_FILE, projects: r.projects }),
+      (err: unknown) => fail(res, err),
+    );
+  });
+
+  return {
+    refresh,
+    close: () => {
+      closed = true;
+      watcher?.close();
+    },
+  };
 }

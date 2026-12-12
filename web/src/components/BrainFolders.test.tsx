@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BrainAddResultView, BrainEmptyView } from "./BrainFolders";
+import { BrainAddResultView, BrainEmptyView, BrainPathRow } from "./BrainFolders";
 
 describe("BrainEmptyView", () => {
   it("offers Add a folder right there, with Open Settings as the second choice", () => {
@@ -23,6 +23,27 @@ describe("BrainEmptyView", () => {
   });
 });
 
+describe("BrainPathRow", () => {
+  it("has a labelled path field, an Add button that waits for text, and the Google Drive hint", () => {
+    const empty = renderToStaticMarkup(<BrainPathRow value="" busy={false} onChange={() => {}} onAdd={() => {}} />);
+    expect(empty).toContain("Or paste a folder path");
+    expect(empty).toMatch(/data-testid="brain-path-add" disabled="">Add</);
+    expect(empty).toContain("Using Google Drive? Add your G:\\My Drive folder.");
+    const typed = renderToStaticMarkup(<BrainPathRow value="G:\My Drive" busy={false} onChange={() => {}} onAdd={() => {}} />);
+    expect(typed).toMatch(/data-testid="brain-path-add">Add</);
+    expect(renderToStaticMarkup(<BrainPathRow value="G:\My Drive" busy onChange={() => {}} onAdd={() => {}} />)).toMatch(/data-testid="brain-path-add" disabled=""/);
+  });
+
+  it("sits inside the empty state when it is given as its child", () => {
+    const html = renderToStaticMarkup(
+      <BrainEmptyView busy={false} onAdd={() => {}} onOpenSettings={() => {}}>
+        <BrainPathRow value="" busy={false} onChange={() => {}} onAdd={() => {}} />
+      </BrainEmptyView>,
+    );
+    expect(html.indexOf("brain-path-row")).toBeGreaterThan(html.indexOf("brain-add-folder"));
+  });
+});
+
 describe("BrainAddResultView", () => {
   it("shows nothing before an add", () => {
     expect(renderToStaticMarkup(<BrainAddResultView result={undefined} />)).toBe("");
@@ -32,8 +53,36 @@ describe("BrainAddResultView", () => {
     const html = renderToStaticMarkup(<BrainAddResultView result={{ ok: true, folder: "/notes", added: true, found: 4 }} />);
     expect(html).toContain('role="status"');
     expect(html).toContain("Found 4 projects.");
+    // Adding a folder also allows it, and the page says so.
+    expect(html).toContain("Studio can now read and write in that folder.");
+    expect(renderToStaticMarkup(<BrainAddResultView result={{ ok: true, folder: "/notes", added: false, found: 0 }} />)).not.toContain("brain-add-allowed");
     expect(html).toContain("<svg");
     expect(html).not.toContain("var(--danger)");
+  });
+
+  it("a folder with no notes yet gets the starter offer; a folder with projects does not", () => {
+    const none = { ok: true as const, folder: "/notes", added: true, found: 0 };
+    const html = renderToStaticMarkup(<BrainAddResultView result={none} starter={{ busy: false }} onStarter={() => {}} />);
+    expect(html).toContain("Found no projects yet.");
+    expect(html).toContain("No notes yet?");
+    expect(html).toMatch(/data-testid="brain-starter">Make a starter</);
+    // No tick for "nothing found".
+    expect(html).not.toContain("<svg");
+    expect(renderToStaticMarkup(<BrainAddResultView result={{ ...none, found: 2 }} starter={{ busy: false }} onStarter={() => {}} />)).not.toContain("brain-starter");
+    expect(renderToStaticMarkup(<BrainAddResultView result={{ ...none, added: false }} starter={{ busy: false }} onStarter={() => {}} />)).not.toContain("brain-starter");
+    // While it runs the button waits.
+    expect(renderToStaticMarkup(<BrainAddResultView result={none} starter={{ busy: true }} onStarter={() => {}} />)).toMatch(/data-testid="brain-starter" disabled="">Making…</);
+  });
+
+  it("after the starter: a tick and the count, and the offer is gone; a failure is one red line and the offer stays", () => {
+    const none = { ok: true as const, folder: "/notes", added: true, found: 0 };
+    const ok = renderToStaticMarkup(<BrainAddResultView result={none} starter={{ busy: false, done: { ok: true, text: "Starter made. Vault Brain now has 1 project." } }} onStarter={() => {}} />);
+    expect(ok).toContain("Starter made. Vault Brain now has 1 project.");
+    expect(ok).toContain("<svg");
+    expect(ok).not.toContain('data-testid="brain-starter"');
+    const bad = renderToStaticMarkup(<BrainAddResultView result={none} starter={{ busy: false, done: { ok: false, text: "Could not make the starter: no. Pick a different folder." } }} onStarter={() => {}} />);
+    expect(bad).toMatch(/role="alert" data-testid="brain-starter-result" style="[^"]*color:var\(--danger\)/);
+    expect(bad).toContain('data-testid="brain-starter"');
   });
 
   it("a failed add is one red line", () => {

@@ -13,10 +13,10 @@ import type { BrainProject, BrainSearchHit, BrainSnapshot } from "@shared/types"
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
-import { BrainAddResultView, BrainEmptyView } from "../components/BrainFolders";
+import { BrainAddResultView, BrainEmptyView, BrainPathRow, type BrainStarterState } from "../components/BrainFolders";
 import { FolderPicker } from "../components/FolderPicker";
 import { ageLabel, highlightParts } from "../lib/brain";
-import { addBrainFolder, type AddBrainFolderResult } from "../lib/brain-folders";
+import { addBrainFolder, starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
 
 function Highlighted({ text, q }: { text: string; q: string }) {
   return (
@@ -64,7 +64,8 @@ function ProjectCard({ p }: { p: BrainProject }) {
           ))}
         </div>
       )}
-      <div className="vs-home-dim mono vs-brain-path">{`${p.root.replace(/\/+$/, "")}/${p.dir}`}</div>
+      {/* dir "." is the Brain folder itself: show the folder, not "folder/." */}
+      <div className="vs-home-dim mono vs-brain-path">{p.dir === "." ? p.root.replace(/\/+$/, "") : `${p.root.replace(/\/+$/, "")}/${p.dir}`}</div>
     </li>
   );
 }
@@ -76,6 +77,9 @@ export function Brain() {
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<AddBrainFolderResult | undefined>();
+  // A folder the picker cannot walk to (another drive) is pasted as a path.
+  const [typedPath, setTypedPath] = useState("");
+  const [starter, setStarter] = useState<BrainStarterState>({ busy: false });
   const [snap, setSnap] = useState<BrainSnapshot | undefined>();
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -85,6 +89,13 @@ export function Brain() {
 
   useEffect(() => {
     api.getBrain().then(setSnap).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+    // The server rebuilds by itself when a note changes; coming back to this
+    // window (after editing a note elsewhere) shows the newer map.
+    const onFocus = (): void => {
+      api.getBrain().then(setSnap).catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, []);
 
   async function rebuild(): Promise<void> {
@@ -119,9 +130,32 @@ export function Brain() {
       },
     );
     setAdded(r);
+    setStarter({ busy: false });
+    if (r.ok) setTypedPath("");
     // Whatever happened, show what the server has now.
     await api.getBrain().then(setSnap).catch(() => undefined);
     setAdding(false);
+  }
+
+  /** A pasted path: ask the server whether it is already inside an allowed folder, then add it the same way. */
+  async function addTyped(): Promise<void> {
+    const folder = typedPath.trim();
+    if (!folder) return;
+    // A folder the picker may not walk (another drive) answers with an error: not inside yet.
+    const insideRoot = await api.listDirs(folder, "home").then((d) => d.insideRoot, () => false);
+    await addFolder(folder, insideRoot);
+  }
+
+  /** "Make a starter": a short STATE.md in the folder just added, so it becomes a project. */
+  async function makeStarter(folder: string): Promise<void> {
+    setStarter({ busy: true });
+    try {
+      const r = await api.makeBrainStarter(folder);
+      setStarter({ busy: false, done: starterLine(r) });
+      setSnap(await api.getBrain());
+    } catch (e) {
+      setStarter({ busy: false, done: starterLine({ error: e }) });
+    }
   }
 
   async function search(e: FormEvent): Promise<void> {
@@ -147,20 +181,30 @@ export function Brain() {
       <header className="vs-page-head">
         <div>
           <h2>Vault Brain</h2>
-          {snap && <p className="vs-home-dim">Built {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(snap.generatedAt)}{snap.truncated ? " · stopped at a size limit" : ""}</p>}
+          {snap && <p className="vs-home-dim" data-testid="brain-built">Last built {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(snap.generatedAt)}{snap.truncated ? " · stopped at a size limit" : ""}</p>}
         </div>
         <span className="vs-topbar-spacer" />
+        {snap && snap.roots.length > 0 && (
+          <button type="button" className="vs-btn" data-testid="brain-add-folder" disabled={adding} onClick={() => setPicking(true)}>
+            {adding ? "Adding…" : "Add a folder"}
+          </button>
+        )}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="brain-rebuild" disabled={busy} onClick={() => void rebuild()}>
-          {busy ? "Rebuilding…" : "Rebuild"}
+          {busy ? "Refreshing…" : "Refresh"}
         </button>
       </header>
       <SectionIntro view="brain" />
       {err && <div role="alert" className="vs-brief-warn">{err}</div>}
 
       {!snap && !err && <p className="vs-home-dim" data-testid="brain-loading">Reading your folders…</p>}
-      <BrainAddResultView result={added} />
+      <BrainAddResultView result={added} starter={starter} {...(added?.ok ? { onStarter: () => void makeStarter(added.folder) } : {})} />
 
-      {snap && snap.roots.length === 0 && <BrainEmptyView busy={adding} onAdd={() => setPicking(true)} onOpenSettings={() => openSettingsAt("brain")} />}
+      {snap && snap.roots.length === 0 && (
+        <BrainEmptyView busy={adding} onAdd={() => setPicking(true)} onOpenSettings={() => openSettingsAt("brain")}>
+          <BrainPathRow value={typedPath} busy={adding} onChange={setTypedPath} onAdd={() => void addTyped()} />
+        </BrainEmptyView>
+      )}
+      {snap && snap.roots.length > 0 && <BrainPathRow value={typedPath} busy={adding} onChange={setTypedPath} onAdd={() => void addTyped()} />}
       {picking && (
         <FolderPicker title="Add a folder to Vault Brain" scope="home" onPick={(p, info) => void addFolder(p, info.insideRoot)} onClose={() => setPicking(false)} />
       )}

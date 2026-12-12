@@ -604,8 +604,22 @@ sub-folder holding any of `STATE.md`, `FEATURES.md`, `BACKLOG.md` or a
 `journal/` of `YYYY-MM-DD.md` entries. The view shows, per project, the first
 bold line of STATE.md (and its `**Last updated:**`), the feature count, the
 top numbered BACKLOG item, the journal count and newest entry, and an
-*active* flag (activity in the last 7 days).
+*active* flag (activity in the last 7 days). A folder in `brain.roots` that
+holds those files itself is a project too, so one notes folder can be added
+as it is.
 
+- **Add a folder** on the Vault Brain page does both saves in one step: it
+  adds the folder to `workspaceRoots` (unless it is already inside one) and to
+  `brain.roots`, rescans, and says how many projects it found. A folder on
+  another drive (a Google Drive letter such as `G:\My Drive`) is pasted as a
+  path. A folder with no notes gets **Make a starter**:
+  `POST /api/brain/starter` `{ folder }` writes a short `STATE.md` there. It
+  refuses a folder outside `workspaceRoots` (403), a hidden folder (403) and a
+  folder that already has a `STATE.md` (409).
+- The map rebuilds by itself about 2 seconds after a `*.md` file or anything
+  under a `journal/` folder changes in a Brain folder (one watcher per
+  folder; dot folders and `node_modules` are ignored). **Refresh** still
+  rescans on demand.
 - `GET /api/brain` returns the map (built on first use, cached in memory);
   `POST /api/brain/rebuild` rescans and returns `{ ok, projects, generatedAt,
   truncated }`; `GET /api/brain/search?q=` (2–200 characters, matched
