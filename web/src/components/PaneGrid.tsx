@@ -46,13 +46,14 @@ const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
       {headShown && (
       <header className="vs-pane-head" data-testid="pane-head">
         <span className="vs-pane-title">{title}</span>
-        {tabIndex >= 0 && (
+        {/* Simple view keeps the title and End chat only: the tab chip and the Deck are for "Show all tools". */}
+        {!simple && tabIndex >= 0 && (
           <span className="vs-chip vs-pane-tab-chip" data-testid="pane-tab-chip" title="The tab this pane shows">
             tab {tabIndex + 1}
           </span>
         )}
         {activeChipShown({ simple, paneCount, active }) && <span className="vs-chip" data-testid="pane-active-chip">active</span>}
-        {pane.sessionId && (
+        {!simple && pane.sessionId && (
           <button
             type="button"
             className="vs-btn-ghost vs-btn"
@@ -77,7 +78,7 @@ const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
         )}
       </header>
       )}
-      {deckOpen && pane.sessionId ? (
+      {deckOpen && !simple && pane.sessionId ? (
         <div className="vs-pane-body-split">
           <Transcript sessionId={pane.sessionId} paneId={pane.id} />
           <DeckPanel key={pane.sessionId} sessionId={pane.sessionId} onClose={() => setDeckOpen(false)} />

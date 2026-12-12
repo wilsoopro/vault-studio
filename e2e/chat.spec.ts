@@ -39,6 +39,12 @@ test.describe("chat in Simple view", () => {
     await expect(page.getByTestId("pane-head")).toBeVisible();
     await expect(page.getByTestId("pane-active-chip")).toHaveCount(0);
     await expect(page.getByTestId("end-session-button")).toHaveText("End chat");
+    // The "tab 1" chip and the Deck button are for Show all tools.
+    await expect(page.getByTestId("pane-tab-chip")).toHaveCount(0);
+    await expect(page.getByTestId("deck-toggle")).toHaveCount(0);
+    await page.getByTestId("nav-show-all").click();
+    await expect(page.getByTestId("pane-tab-chip")).toHaveText("tab 1");
+    await expect(page.getByTestId("deck-toggle")).toBeVisible();
     await ctx.close();
   });
 
