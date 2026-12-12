@@ -174,7 +174,7 @@ describe("routes", () => {
       ["vault", "todo", "create-vault"],
       ["schedule", "blocked", undefined],
     ]);
-    expect(stepOf(v, "schedule").detail).toContain("API provider");
+    expect(stepOf(v, "schedule").detail).toContain("The Daily brief needs an AI service with a key, such as AWS Bedrock.");
   });
 
   it("create-vault: a small vault in the workspace, saved as the vault; a second press changes nothing", async () => {

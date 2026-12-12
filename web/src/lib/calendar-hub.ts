@@ -10,6 +10,7 @@
  */
 import { parseLead, type HubEventView, type HubRuleInput, type HubSourceStatus } from "@shared/calendar-hub";
 import type { HubDraftTemplate, HubEventKind, HubImportance, HubLayer, HubSourceKind } from "@shared/types";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 export const LAYER_ORDER: readonly HubLayer[] = ["work", "personal", "people", "tasks", "site"];
 export const LAYER_LABELS: Record<HubLayer, string> = { work: "Work", personal: "Personal", people: "People", tasks: "Tasks", site: "Site" };
@@ -45,8 +46,8 @@ export const SETUP_GUIDES: readonly SetupGuide[] = [
     kind: "mcp",
     title: "Work calendar through an MCP server",
     steps: [
-      "In Settings → MCP, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.",
-      "In Settings → Home → Calendar, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.",
+      `In ${SP.apps}, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.`,
+      `In ${SP.calendar}, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.`,
       "Add an MCP source here and choose its layer (usually Work). Studio reads 7 days per call, from up to 14 days back to up to 28 days ahead, with that read-only tool.",
       "Google: the google-workspace preset has no calendar, and the google preset's calendar tool answers in plain text, which this view cannot read. To bring in a Google calendar, use its secret iCal address (the ICS card).",
       "Only a read tool is accepted (one the server marks read-only, or a list_/get_ style name with no write verb); a create, update or delete tool is refused when you save and again on every read.",
@@ -58,7 +59,7 @@ export const SETUP_GUIDES: readonly SetupGuide[] = [
     title: "Team birthdays and anniversaries (roster file)",
     steps: [
       "Ask each person first. Only people who agree to have their birthday or work anniversary on your calendar go in the file.",
-      "Make a CSV file inside your vault (the folder set in Settings → Home), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).",
+      `Make a CSV file inside your vault (the folder set in ${SP.notes}), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).`,
       "Add one row per person, for example: Sam Example,--03-14,15 Jun,yes. Write dates as --MM-DD or as a day and an English month name (14 Mar, 14 March, Mar 14). A numeric date such as 14/03 is refused because it could be read two ways.",
       "Day and month only: leave the year out. If a cell has a year, Studio drops it, never stores it, and shows a warning so you can remove it from the file.",
       "The consent column must say yes, y, true or 1. Any other value counts as no: that row gives no event and its name is not stored anywhere.",
@@ -81,10 +82,10 @@ export const SETUP_GUIDES: readonly SetupGuide[] = [
     kind: "rhythm",
     title: "Site rhythm (shifts, stand-ups, reviews)",
     steps: [
-      "List the repeating parts of your site's week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.",
+      "List the repeating parts of your week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.",
       "Weekly: pick the days and how often it repeats (every 1 to 8 weeks). For every 2 weeks or more, give a date in a week it runs.",
       "On/off cycle: for rosters such as 4 on, 4 off, give the days on, the days off and the first day on.",
-      "Times are in your Studio time zone (Settings → Home). An end time at or before the start time runs overnight into the next day.",
+      `Times are in your Studio time zone (${SP.notes}). An end time at or before the start time runs overnight into the next day.`,
       "Public holidays: add your public-holiday ICS feed with the Calendar feed (ICS link) card and choose the Site layer.",
       "Add a Site rhythm source here and choose the Site layer.",
     ],

@@ -19,6 +19,7 @@ import { useStreamNudges } from "./ops";
 import { INBOX_TAB_KEY } from "../lib/inbox-setup";
 import { INBOX_FILTERS, INBOX_FILTER_LABELS, briefSummary, filterInbox, inboxCounts, type InboxFilter } from "../lib/inbox";
 import type { AppView } from "../lib/views";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 function openInboxToday(setView: (view: AppView) => void): void {
   try {
@@ -112,7 +113,7 @@ export function InboxCard({ date }: { date: string }) {
       {items && items.length === 0 && (
         <p className="vs-home-dim" data-testid="inbox-empty">
           {note === "no-vault"
-            ? "Nothing here yet. Connect a vault (Settings → Home) or run the Morning brief, and follow-ups land here."
+            ? `Nothing here yet. Connect a vault (${SP.notes}) or run the Morning brief, and follow-ups land here.`
             : "Inbox zero for today. Follow-ups from your daily note and the Morning brief land here."}
         </p>
       )}

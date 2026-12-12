@@ -24,6 +24,7 @@ import { api, ApiError, type FileRootsResponse } from "../api/client";
 import { FilePreview, formatBytes } from "../components/FilePreview";
 import { SectionIntro } from "../components/SectionIntro";
 import { useStore } from "../store";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 // S4: moved to components/FilePreview.tsx; kept importable from here.
 export { formatBytes };
@@ -325,7 +326,7 @@ export function Files() {
       {note && <div role="status" className="vs-cie-roi" data-testid="files-note">{note}</div>}
       {meta?.roots.some((r) => r.needsRestart) && (
         <p className="vs-home-dim" data-testid="files-needs-restart">
-          {meta.roots.filter((r) => r.needsRestart).map((r) => r.name).join(", ")}: written into config.json while Vault Studio runs. Save {meta.roots.filter((r) => r.needsRestart).length > 1 ? "them" : "it"} once in Settings → Folders (or restart) to use {meta.roots.filter((r) => r.needsRestart).length > 1 ? "them" : "it"} here.
+          {meta.roots.filter((r) => r.needsRestart).map((r) => r.name).join(", ")}: written into config.json while Vault Studio runs. Save {meta.roots.filter((r) => r.needsRestart).length > 1 ? "them" : "it"} once in {SP.folders} (or restart) to use {meta.roots.filter((r) => r.needsRestart).length > 1 ? "them" : "it"} here.
         </p>
       )}
       {meta?.roots.some((r) => r.reason) && (

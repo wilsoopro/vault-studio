@@ -1,3 +1,4 @@
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 /**
  * web/src/lib/demo-ai.ts — the plain names of the built-in demo AI. Its
  * provider type and id stay "mock" and its models "mock-small" and
@@ -13,7 +14,7 @@ export { DEMO_AI_HELP } from "@shared/demo-ai";
  * The note on Connections while the demo AI is set up. A plain note, not an
  * alert: the setup wizard itself offers the demo AI as the chat AI.
  */
-export const DEMO_AI_NOTE = `${DEMO_AI_NAME} is set up. It echoes your message and gives no real answers. To get answers, pick a real AI in Settings > Your AI.`;
+export const DEMO_AI_NOTE = `${DEMO_AI_NAME} is set up. It echoes your message and gives no real answers. To get answers, pick a real AI in ${SP.ai}.`;
 
 /** Is this provider entry the built-in demo AI? */
 export function isDemoAi(pc: { type?: string } | undefined): boolean {

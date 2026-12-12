@@ -38,6 +38,7 @@ import {
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
 import "../styles/jarvis.css";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 type OrbState = "idle" | "listening" | "thinking" | "speaking";
 const STATUS_TEXT: Record<OrbState, string> = { idle: "Ready", listening: "Listening", thinking: "Thinking", speaking: "Speaking" };
@@ -467,7 +468,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
         s ? { text: "> commands ....................... READY", cls: "ok" } : { text: "> commands ....................... NOT RESPONDING", cls: "warn" },
         s?.desktopAgent === "online"
           ? { text: "> desktop agent .................. ONLINE (Windows)", cls: "ok" }
-          : { text: "> desktop agent .................. OFFLINE — launch/PowerShell need your Windows laptop", cls: "warn" },
+          : { text: "> desktop agent .................. OFFLINE — launch/PowerShell need your Windows computer", cls: "warn" },
         { text: `> command map .................... ${s ? `${s.actions} commands${s.source === "example" ? " (example set)" : ""}` : "unavailable"}`, cls: s ? "ok" : "warn" },
         voiceIn ? { text: "> speech recognition ............. READY", cls: "ok" } : { text: "> speech recognition ............. unavailable (typing works)", cls: "warn" },
         { text: hasSynthesis() ? "> spoken replies ................. READY" : "> spoken replies ................. unavailable", cls: "ok" },
@@ -590,7 +591,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
   };
 
   const online = status?.desktopAgent === "online";
-  const voiceNote = !prefs.voice ? "Voice is off (Settings > Voice commands)." : SR === null ? VOICE_MISSING : null;
+  const voiceNote = !prefs.voice ? `Voice is off (${SP.voice}).` : SR === null ? VOICE_MISSING : null;
 
   return (
     <div className="jarvis-hud" data-testid="jarvis-hud" data-overlay={overlay ? "true" : "false"} data-backdrop={backdrop ? "true" : "false"}>
@@ -623,10 +624,10 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
         <span className="jh-brand">VOICE COMMANDS</span>
         <span className="jh-clock">{clock}</span>
         <span className="jh-telemetry">
-          <span className={`jh-tele${online ? "" : " bad"}`} data-testid="jarvis-tele-desktop" title="The desktop agent on your Windows laptop (launch and PowerShell intents)">
+          <span className={`jh-tele${online ? "" : " bad"}`} data-testid="jarvis-tele-desktop" title="The desktop agent on your Windows computer (launch and PowerShell intents)">
             DESKTOP: <b>{status ? (online ? "ONLINE" : "OFFLINE") : "..."}</b>
           </span>
-          <span className="jh-tele" title={status?.source === "example" ? "The example command set (import yours in Settings > Voice commands)" : "Your actions.json"}>
+          <span className="jh-tele" title={status?.source === "example" ? `The example command set (import yours in ${SP.voice})` : "Your actions.json"}>
             {status?.source === "example" ? "TEMPLATE COMMANDS" : "COMMANDS"}: <b>{status ? status.actions : "..."}</b>
           </span>
           <span className={`jh-tele${voiceIn ? "" : " bad"}`} title="Browser speech recognition">
@@ -766,7 +767,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
             ))}
           </ul>
           <p className="jh-note">
-            Launch and PowerShell commands (marked WINDOWS) run only on your Windows laptop, through the desktop agent. Voice uses this browser's speech service.
+            Launch and PowerShell commands (marked WINDOWS) run only on your Windows computer, through the desktop agent. Voice uses this browser's speech service.
           </p>
         </aside>
       </div>

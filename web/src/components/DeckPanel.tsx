@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { RunRecord, SessionArtifact } from "@shared/types";
 import { api, ApiError } from "../api/client";
 import { useStore } from "../store";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 const errMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -67,7 +68,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
             <div className="vs-cc-muted">Written as markdown under <span className="mono">Sessions/</span> in your notes vault.</div>
           </>
         ) : (
-          <div className="vs-cc-muted" data-testid="deck-export-novault">Set a notes vault in Settings → Home to save transcripts there.</div>
+          <div className="vs-cc-muted" data-testid="deck-export-novault">Set a notes vault in {SP.notes} to save transcripts there.</div>
         )}
         {msg && (
           <div role="status" data-testid="deck-msg" className={msg.ok ? "vs-cc-result" : "vs-cc-result vs-cc-result-bad"}>

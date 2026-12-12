@@ -34,6 +34,7 @@ import { redactString } from "../redact.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import { pluginDescription, scanImport } from "./import.js";
 import { McpError, McpManager } from "./manager.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 export interface CreateMcpDeps {
   file: string;
@@ -164,7 +165,7 @@ export function createMcp(deps: CreateMcpDeps): Mcp {
       if (error) c.error = redactString(error, { secrets });
       if (existing.has(c.id)) {
         c.alreadyAdded = true;
-        conflicts.push({ id: c.id, reason: `a server "${c.id}" already exists in Settings > MCP` });
+        conflicts.push({ id: c.id, reason: `a server "${c.id}" already exists in ${SP.apps}` });
       }
       else if (seen.has(c.id)) conflicts.push({ id: c.id, reason: `two entries map to the id "${c.id}" (${c.from}); only the first is offered` });
       else if (!c.error) importable.push(f);

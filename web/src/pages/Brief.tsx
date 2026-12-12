@@ -21,6 +21,7 @@ import { BriefList } from "../components/BriefList";
 import { useStreamNudges } from "../components/ops";
 import { copyText } from "../lib/clipboard";
 import { renderMarkdown } from "../lib/markdown";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 function when(iso: string): string {
   const t = Date.parse(iso);
@@ -341,7 +342,7 @@ export function Brief() {
             <p className="vs-home-dim vs-brief-foot">
               {view.send.enabled
                 ? `Send asks before anything goes to ${view.send.channel ?? "Slack"}: you approve each draft on its own card.`
-                : "Sending is off: set a Slack target in Settings → Home → Daily brief. Copy a draft to paste it yourself."}
+                : `Sending is off: set a Slack target in ${SP.dailyBrief}. Copy a draft to paste it yourself.`}
             </p>
           </section>
         </div>
@@ -361,8 +362,8 @@ export function Brief() {
             <p>Press <em>{briefJob ? "Run now" : "Create and run"}</em> to read your mail and draft replies. The automation can also run each weekday morning — enable it in Automations.</p>
           ) : (
             <ol className="vs-brief-steps">
-              <li>Add and enable a mail MCP server in Settings → MCP (the Microsoft 365 / Outlook preset reads mail read-only).</li>
-              <li>In Settings → Home → Daily brief, name that server and its list tool. Add a calendar and a Slack read tool there too for meetings and Slack.</li>
+              <li>Add and enable a mail MCP server in {SP.apps} (the Microsoft 365 / Outlook preset reads mail read-only).</li>
+              <li>In {SP.dailyBrief}, name that server and its list tool. Add a calendar and a Slack read tool there too for meetings and Slack.</li>
               <li>Come back here and press <em>Create and run</em>. Nothing is ever sent without your approval.</li>
             </ol>
           )}

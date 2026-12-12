@@ -22,6 +22,7 @@ import { LoadError } from "../components/LoadError";
 import { browserZone, zoneNote } from "../lib/server-zone";
 import { useCommandRunner } from "../components/QuickLaunchDock";
 import { onlyLabel, onlyNote } from "../lib/services-view";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 const UNATTENDED_MODES: UnattendedApprovalMode[] = ["ask", "trust-reads", "trust"];
 
@@ -177,7 +178,7 @@ function RunViewer({ viewing, onBack }: { viewing: Viewing; onBack: () => void }
         <div className="vs-card" data-testid="run-viewer-setup" style={{ padding: 14, marginBottom: 12, borderColor: "var(--warn, #e3b341)" }}>
           <strong>One step left: pick your vault folder</strong>
           <p className="vs-home-dim" style={{ margin: "6px 0 10px", fontSize: 13 }}>
-            Results are saved as notes in a folder you choose, so they stay on your computer. Set it once in Settings → Home, then press Run now again.
+            Results are saved as notes in a folder you choose, so they stay on your computer. Set it once in {SP.notes}, then press Run now again.
           </p>
           <button type="button" className="vs-btn" data-testid="run-viewer-setup-open" onClick={() => go("settings")}>Open Settings</button>
         </div>

@@ -16,6 +16,7 @@ import { api, type ServerInfo } from "../api/client";
 import { useStore } from "../store";
 import { parseDays } from "../lib/retention";
 import { ConfirmDialog } from "./ops";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 export function RetentionSection() {
   const config = useStore((s) => s.config);
@@ -121,7 +122,7 @@ export function DataPrivacySection() {
         <DataRow testId="data-row-userscripts" label="Userscripts" where="Export pack / Import pack" go={open("userscripts")} />
         <DataRow testId="data-row-lessons" label="Lessons" where="Export / Import" go={() => { setSettings(false); setLessons(true); }} />
         <DataRow testId="data-row-capture" label="CI Engine capture" where="Export / Import events" go={open("ci-engine")} />
-        <DataRow testId="data-row-prices" label="Model prices" where="Settings → Providers → Import prices (JSON), above" />
+        <DataRow testId="data-row-prices" label="Model prices" where={`${SP.providersAndPrices} > Import prices (JSON), above`} />
       </ul>
     </section>
   );

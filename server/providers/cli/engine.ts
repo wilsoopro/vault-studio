@@ -34,6 +34,7 @@ import { sensitivePaths, writeKiroAgent } from "./kiro-agent.js";
 import { kiroProfileFormat, prepareKiroWindowsHome, type KiroHomeLinks } from "./kiro-home.js";
 import { describePassthrough, pointerEnvOnly, preparePassthrough, verifyPrivateHome, type LinkedPassthrough } from "./passthrough.js";
 import type { CliPassthroughSettings } from "../../../shared/types.js";
+import { SETTINGS_PATHS as SP } from "../../../shared/settings-paths.js";
 
 // F2 (N2): the boot sweep's age floor is this same number (mcp.ts).
 const DEFAULT_BUILD_TIMEOUT_MS = LONGEST_CLI_RUN_MS;
@@ -122,7 +123,7 @@ export function createCliEngine(adapter: CliAdapter, opts: CliEngineOptions): Bu
 
     async preflight(): Promise<EnginePreflight> {
       if (!opts.enabled()) {
-        return { ok: false, reason: `the ${adapter.label} engine is off`, remedy: "Turn it on in Settings > Providers > Agent CLIs." };
+        return { ok: false, reason: `the ${adapter.label} engine is off`, remedy: `Turn it on in ${SP.agentClis}.` };
       }
       const s = await detectCli(adapter, {
         ...(opts.binary() ? { binaryPath: opts.binary()! } : {}),

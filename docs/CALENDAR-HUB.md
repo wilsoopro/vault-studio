@@ -27,10 +27,7 @@ page is also described in [CONFIG.md](CONFIG.md#calendar-hub).
 - **Sources:** one row per source with its type, layer, last sync, the
   `+added ~changed −removed` counts, any error or warning, and Remove. **Add a
   source** opens a chooser; each choice opens a setup card with the numbered
-  steps below and the form. The steps are copied from the cards, which use
-  short names: "Settings → MCP" is Settings → Tools & connections → Apps,
-  "Settings → Home" is Settings → Workspace → Home and notes, and
-  "Settings → Home → Calendar" is the **Work hours and calendar** box there.
+  steps below and the form. The steps are copied from the cards.
 - **Rules**, **Notifications**, **Agenda** (grouped by day, with an importance
   badge, a kind tag, the reminder leads and a Draft link), **Reminders** (fired
   and next) and **Drafts** (the list and any send waiting for approval).
@@ -69,8 +66,8 @@ almost nothing.
 
 ### Work calendar through an MCP server
 
-1. In Settings → MCP, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.
-2. In Settings → Home → Calendar, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.
+1. In Settings > Tools & connections > Apps, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.
+2. In Settings > Workspace > Home and notes > Work hours and calendar, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.
 3. Add an MCP source here and choose its layer (usually Work). Studio reads 7 days per call, from up to 14 days back to up to 28 days ahead, with that read-only tool.
 4. Google: the google-workspace preset has no calendar, and the google preset's calendar tool answers in plain text, which this view cannot read. To bring in a Google calendar, use its secret iCal address (the ICS card).
 5. Only a read tool is accepted (one the server marks read-only, or a list_/get_ style name with no write verb); a create, update or delete tool is refused when you save and again on every read.
@@ -97,7 +94,7 @@ Notes:
 ### Team birthdays and anniversaries (roster file)
 
 1. Ask each person first. Only people who agree to have their birthday or work anniversary on your calendar go in the file.
-2. Make a CSV file inside your vault (the folder set in Settings → Home), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).
+2. Make a CSV file inside your vault (the folder set in Settings > Workspace > Home and notes), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).
 3. Add one row per person, for example: Sam Example,--03-14,15 Jun,yes. Write dates as --MM-DD or as a day and an English month name (14 Mar, 14 March, Mar 14). A numeric date such as 14/03 is refused because it could be read two ways.
 4. Day and month only: leave the year out. If a cell has a year, Studio drops it, never stores it, and shows a warning so you can remove it from the file.
 5. The consent column must say yes, y, true or 1. Any other value counts as no: that row gives no event and its name is not stored anywhere.
@@ -130,10 +127,10 @@ stores only the day and month of each date, never a year.
 
 ### Site rhythm (shifts, stand-ups, reviews)
 
-1. List the repeating parts of your site's week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.
+1. List the repeating parts of your week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.
 2. Weekly: pick the days and how often it repeats (every 1 to 8 weeks). For every 2 weeks or more, give a date in a week it runs.
 3. On/off cycle: for rosters such as 4 on, 4 off, give the days on, the days off and the first day on.
-4. Times are in your Studio time zone (Settings → Home). An end time at or before the start time runs overnight into the next day.
+4. Times are in your Studio time zone (Settings > Workspace > Home and notes). An end time at or before the start time runs overnight into the next day.
 5. Public holidays: add your public-holiday ICS feed with the Calendar feed (ICS link) card and choose the Site layer.
 6. Add a Site rhythm source here and choose the Site layer.
 

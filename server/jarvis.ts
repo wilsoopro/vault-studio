@@ -67,6 +67,7 @@ import { serverWrite } from "./builds/server-writes.js";
 import { isWithin, realpathOrUndefined } from "./fs-guard.js";
 import { firstJsonObject } from "./assist.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /* ------------------------------- schema -------------------------------- */
 
@@ -398,7 +399,7 @@ export function createDesktopAgent(port: number | (() => number) = DESKTOP_AGENT
     },
     async send(body) {
       const r = await withDeadline(commandMs, (signal) => loopbackRequest(portNow(), "POST", "/command", JSON.stringify(body), commandMs, signal));
-      if ("error" in r) return { error: r.error === "timeout" ? `no reply within ${Math.max(1, Math.round(commandMs / 1000))} s (it may still be running on the laptop)` : "the desktop agent did not answer" };
+      if ("error" in r) return { error: r.error === "timeout" ? `no reply within ${Math.max(1, Math.round(commandMs / 1000))} s (it may still be running on your computer)` : "the desktop agent did not answer" };
       let j: Record<string, unknown>;
       try {
         j = JSON.parse(r.text) as Record<string, unknown>;
@@ -461,7 +462,7 @@ export function confineImportPath(raw: unknown, guard: ImportGuard): string {
     .roots()
     .map((r) => realpathOrUndefined(path.resolve(r)))
     .find((rr): rr is string => rr !== undefined && isWithin(real, rr) && real !== rr);
-  if (!realRoot) throw new JarvisError(403, "that file is outside your workspace roots; add its folder in Settings > Folders first");
+  if (!realRoot) throw new JarvisError(403, `that file is outside your workspace roots; add its folder in ${SP.folders} first`);
   if (hiddenBelow(real, realRoot)) throw new JarvisError(403, "hidden files and folders (names starting with a dot) are not imported");
   const st = fs.lstatSync(real);
   if (!st.isFile()) throw new JarvisError(400, "not a file");
@@ -897,7 +898,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
         unsupported: "windows-desktop",
         hint: DESKTOP_HINT,
         via: "desktop",
-        message: `"${label}" runs on your Windows laptop. The desktop agent is offline from here, so nothing ran.`,
+        message: `"${label}" runs on your Windows computer. The desktop agent is offline from here, so nothing ran.`,
       };
     }
     const r = await desktop.send({ text, source, ...(token ? { token } : {}) });
@@ -930,7 +931,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
 
   async function status(intents: readonly JarvisIntent[], source: string): Promise<JarvisResult> {
     const online = (await desktopStatus()) === "online";
-    const agent = online ? "Desktop agent online (Windows)." : "Desktop agent offline: launch and PowerShell intents need your Windows laptop.";
+    const agent = online ? "Desktop agent online (Windows)." : "Desktop agent offline: launch and PowerShell intents need your Windows computer.";
     return { ok: true, message: `Voice commands is running in Vault Studio with ${intents.length} commands (${source === "user" ? "your actions.json" : "the example set"}). ${agent}` };
   }
 
@@ -992,7 +993,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
         // Review m9: a step the desktop agent wants signed cannot be signed from
         // inside a plan (its token is not handed back), so say it did not run.
         failures++;
-        report.push(`not run  ${s.intent.phrases[0]}: Needs confirmation on your Windows laptop; not run`);
+        report.push(`not run  ${s.intent.phrases[0]}: Needs confirmation on your Windows computer; not run`);
         continue;
       }
       failures += r.ok ? 0 : 1;
@@ -1218,7 +1219,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
       label: "Voice commands",
       tone: s.problem ? "warn" : online ? "ok" : "idle",
       status: online ? "Desktop agent online (Windows)" : "Desktop agent offline",
-      detail: s.problem ?? (online ? "Launch and PowerShell commands reach your Windows laptop." : "Commands that run in Studio work; launch and PowerShell intents need your Windows laptop."),
+      detail: s.problem ?? (online ? "Launch and PowerShell commands reach your Windows computer." : "Commands that run in Studio work; launch and PowerShell intents need your Windows computer."),
       source: "jarvis",
       metrics: [
         { label: "Commands", value: s.actions },

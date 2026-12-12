@@ -277,7 +277,7 @@ describe("signing gate (port of handle_command)", () => {
     expect(r.result.ok).toBe(false);
     expect(r.result.needsConfirm).toBeUndefined();
     const lines = r.result.message.split("\n");
-    expect(lines[1]).toBe("not run  open slack: Needs confirmation on your Windows laptop; not run");
+    expect(lines[1]).toBe("not run  open slack: Needs confirmation on your Windows computer; not run");
     expect(lines[2]).toMatch(/^done {2}what time is it: It's /);
   });
 
@@ -357,7 +357,7 @@ describe("desktop agent client: handshake, total deadline, configured port", () 
     const port = (s.address() as AddressInfo).port;
     const started = Date.now();
     const r = await createDesktopAgent(port, { commandTimeoutMs: 300 }).send({ text: "open slack", source: "text" });
-    expect(r).toEqual({ error: "no reply within 1 s (it may still be running on the laptop)" });
+    expect(r).toEqual({ error: "no reply within 1 s (it may still be running on your computer)" });
     expect(Date.now() - started).toBeLessThan(1500);
   });
 

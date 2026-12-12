@@ -82,6 +82,7 @@ import { neutralizeFrameText } from "../lessons/inject.js";
 import { redactString, secretList, type RedactOptions } from "../redact.js";
 import { serverWrite } from "../builds/server-writes.js";
 import { SKILL_TEXT_DIRS, readSkillTree, renderImportedSkillBlock, skillTreeSha256, type ImportedSkillText } from "./skill-dirs.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /** Max skills injected into one prompt (shared so the UI states the real limit). */
 export { SKILL_INJECT_TOP_N };
@@ -400,7 +401,7 @@ function logSkipOnce(f: SkillFile, reason: string, log: ((msg: string) => void) 
   const key = `${f.file}\u0000${tag}`;
   if (loggedSkips.has(key)) return;
   loggedSkips.add(key);
-  log(`[skills] ${path.basename(f.file)} is ${reason}; it is NOT injected. Accept or import it again, or remove it (Settings > Skills).`);
+  log(`[skills] ${path.basename(f.file)} is ${reason}; it is NOT injected. Accept or import it again, or remove it (${SP.skills}).`);
 }
 
 /**
@@ -726,7 +727,7 @@ function logOmittedOnce(names: string[], log: ((msg: string) => void) | undefine
   const key = names.join(",");
   if (!log || key === lastOmitted) return;
   lastOmitted = key;
-  log(`[skills] ${names.length} imported skill(s) left out of the prompt: over the ${IMPORTED_SKILLS_INJECT_MAX_BYTES / 1024} KiB imported-skills budget (newest accepted go first). Disable some in Settings > Skills.`);
+  log(`[skills] ${names.length} imported skill(s) left out of the prompt: over the ${IMPORTED_SKILLS_INJECT_MAX_BYTES / 1024} KiB imported-skills budget (newest accepted go first). Disable some in ${SP.skills}.`);
 }
 
 /** Join prompt suffix blocks (lessons, skills), skipping empty ones. */

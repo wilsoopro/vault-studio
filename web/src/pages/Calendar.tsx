@@ -16,6 +16,7 @@ import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
 import { renderMarkdown } from "../lib/markdown";
 import { clockLabel, stripImages, timelineBlocks, todayIn } from "../lib/wave5";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOUR = 3_600_000;
@@ -32,7 +33,7 @@ function addDays(date: string, n: number): string {
  */
 export function briefPrivacyCopy(config: { providers?: Record<string, { type?: string }>; defaultProvider?: string; defaultModel?: string | null } | undefined): string {
   const name = config?.defaultProvider;
-  if (!name) return "No model provider is set (Settings → Providers), so a brief cannot be drafted. The model would get no tools.";
+  if (!name) return `No model provider is set (${SP.ai}), so a brief cannot be drafted. The model would get no tools.`;
   const type = config?.providers?.[name]?.type;
   if (type === "mock") return "Demo AI is an offline stand-in: this meeting stays on this machine. The model gets no tools.";
   if (type === "cli") return `Provider "${name}" is an agent CLI, which is refused for meetings: it runs its own tools.`;
@@ -197,8 +198,8 @@ export function Calendar() {
         <div className="vs-card vs-home-card vs-home-empty" data-testid="calendar-setup">
           <p>No calendar is set up yet.</p>
           <ol className="vs-cal-steps">
-            <li>Add your calendar's MCP server in Settings → MCP (for example the Microsoft 365 Outlook preset) and enable it.</li>
-            <li>In Settings → Home → Calendar, pick that server and its list tool (a read tool such as list_events).</li>
+            <li>Add your calendar's MCP server in {SP.apps} (for example the Microsoft 365 Outlook preset) and enable it.</li>
+            <li>In {SP.calendar}, pick that server and its list tool (a read tool such as list_events).</li>
           </ol>
           <button type="button" className="vs-btn" onClick={() => setSettings(true)}>Open Settings</button>
         </div>

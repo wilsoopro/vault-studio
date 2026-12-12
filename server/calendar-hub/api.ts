@@ -140,6 +140,7 @@ import { dueReminders, eventEndOf, ReminderLedger, type DueReminder } from "./re
 import { applyRules, normLead, RULES_MAX, rulesProblem } from "./rules.js";
 import { HUB_SOURCE_ID_RE, HubStore } from "./store.js";
 import { tasksEvents, type TrackerViewLike } from "./tasks.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /** D15: an MCP source is read 7 days per call, from at most 14 days back to at most 28 days ahead (≤ 6 calls). */
 const MCP_CHUNK_DAYS = 7;
@@ -387,7 +388,7 @@ export function createCalendarHub(deps: CreateCalendarHubDeps) {
 
   async function syncMcp(src: Extract<HubSource, { kind: "mcp" }>, at: number): Promise<HubSyncResult> {
     const cfg = src.calendar ?? deps.config.calendar;
-    if (!cfg) return fail(src, at, "no calendar MCP is set: pick one in Settings → Home → Calendar, or give this source its own server and tool");
+    if (!cfg) return fail(src, at, `no calendar MCP is set: pick one in ${SP.calendar}, or give this source its own server and tool`);
     const tz = tzOf();
     const today = localDate(at, tz);
     const w = hub().window;
@@ -472,7 +473,7 @@ export function createCalendarHub(deps: CreateCalendarHubDeps) {
    */
   function readRosterFile(rel: string): { text: string } | { error: string } {
     const vault = deps.config.vault;
-    if (!vault) return { error: "no vault is set: set vault.root in Settings → Home, then put the roster file inside it" };
+    if (!vault) return { error: `no vault is set: set vault.root in ${SP.notes}, then put the roster file inside it` };
     const problem = vaultRootProblem(vault, deps.config.workspaceRoots);
     if (problem) return { error: problem };
     const realRoot = realpathOrUndefined(path.resolve(vault.root));
@@ -756,7 +757,7 @@ export function createCalendarHub(deps: CreateCalendarHubDeps) {
     const t = deps.sendTools;
     if (!t) return { error: "sending is not available in this server" };
     const st = t.serverState(server);
-    if (st.managed && !st.enabled) return { error: `the MCP server "${server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { error: `the MCP server "${server}" is not enabled (${SP.apps})` };
     const name = `mcp__${server}__${tool}`;
     if (!st.connected || !t.registry.has(name)) return { error: `the MCP server "${server}" is not connected or has no tool "${tool}"` };
     return { name };
@@ -768,7 +769,7 @@ export function createCalendarHub(deps: CreateCalendarHubDeps) {
    */
   function requestSend(id: string, text: string | undefined): { ok: true; pending: HubPendingSend } | { ok: false; status: number; error: string } {
     const slack = deps.config.brief?.slack;
-    if (!slack) return { ok: false, status: 400, error: "no Slack send tool is set (Settings → Home → Daily brief → Slack server, send tool and channel)" };
+    if (!slack) return { ok: false, status: 400, error: `no Slack send tool is set (${SP.dailyBrief} > Slack server, send tool and channel)` };
     if (!deps.approvals || !deps.sendTools) return { ok: false, status: 503, error: "sending is not available in this server" };
     if (killed()) return { ok: false, status: 409, error: "the kill switch is on: sending is paused" };
     const rec = drafts.get(id);
@@ -1287,7 +1288,7 @@ export function createCalendarHub(deps: CreateCalendarHubDeps) {
           const problem = calendarConfigProblem({ calendar: b.calendar }, deps.readHint);
           if (problem) return void res.status(400).json({ error: problem });
         } else if (!deps.config.calendar) {
-          return void res.status(400).json({ error: "no calendar MCP is set: pick one in Settings → Home → Calendar first, or give this source its own server and tool" });
+          return void res.status(400).json({ error: `no calendar MCP is set: pick one in ${SP.calendar} first, or give this source its own server and tool` });
         }
         src = { kind: "mcp", id, label: b.label, layer: b.layer, enabled: true, ...(b.calendar ? { calendar: b.calendar } : {}) };
       }

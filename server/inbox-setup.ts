@@ -42,10 +42,14 @@ import { AUTOMATION_TEMPLATES } from "./automations/api.js";
 import { notFromThisComputer } from "./desktop-apps.js";
 import { todayInZone } from "./notes.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 export const SUGGESTED_TIME = "06:00";
 export const VAULT_FOLDER = "Vault";
 const ERROR_MAX = 400;
+// The Daily brief sends mail text to the AI, so it runs only on an AI service
+// with a key, never on an AI tool's own sign-in.
+const BRIEF_NEEDS_KEY = "The Daily brief needs an AI service with a key, such as AWS Bedrock.";
 
 /** A cron line for `time` (HH:MM) on ISO weekdays (1 = Monday ... 7 = Sunday). */
 export function cronFor(time: string, isoDays: readonly number[]): string {
@@ -207,7 +211,7 @@ export function createInboxSetup(deps: InboxSetupDeps) {
       return { ...base, state: "done", detail: "Daily notes and digests are saved in your vault.", facts: [v.root, `Daily notes: ${v.dailyDir ? `${v.dailyDir}/` : "the vault folder"}`] };
     }
     const root = cfg().workspaceRoots[0];
-    if (!root) return { ...base, state: "blocked", detail: "Add a folder in Settings -> Folders first. The vault goes inside it.", facts: [] };
+    if (!root) return { ...base, state: "blocked", detail: `Add a folder in ${SP.folders} first. The vault goes inside it.`, facts: [] };
     const target = path.join(path.resolve(root), VAULT_FOLDER);
     return {
       ...base,
@@ -224,9 +228,9 @@ export function createInboxSetup(deps: InboxSetupDeps) {
     const prov = job?.provider ?? briefProvider(cfg()).id;
     const api = isApiProvider(cfg(), prov);
     const sched = job?.schedule.kind === "cron" ? scheduleOfCron(job.schedule.expr) : undefined;
-    const facts = [job ? `Job: ${job.name}` : "No Daily brief job yet: Studio adds one", prov ? `Provider: ${prov}${api ? "" : " (a personal sign-in)"}` : "Provider: none"];
+    const facts = [job ? `Job: ${job.name}` : "No Daily brief job yet: Studio adds one", prov ? `Provider: ${prov}${api ? "" : " (an AI tool sign-in, no key)"}` : "Provider: none"];
     if (job?.enabled && !api) {
-      return { ...base, state: "error", detail: `The brief runs on ${prov ?? "no provider"}, a personal sign-in. Studio keeps work mail on an API provider such as Bedrock.`, facts, action: { id: "schedule", label: "Save" } };
+      return { ...base, state: "error", detail: `The brief runs on ${prov ?? "no provider"}, an AI tool sign-in. ${BRIEF_NEEDS_KEY}`, facts, action: { id: "schedule", label: "Save" } };
     }
     if (job?.enabled && deps.paused()) {
       return { ...base, state: "blocked", detail: "The brief is on, but the kill switch is on, so scheduled runs are paused. Turn it off in Work -> Command Centre.", facts, action: { id: "schedule", label: "Save" } };
@@ -236,7 +240,7 @@ export function createInboxSetup(deps: InboxSetupDeps) {
       return { ...base, state: "done", detail: `Runs ${when}. If Studio was closed then, it runs when you next open it.`, facts, action: { id: "schedule", label: "Save" } };
     }
     if (!briefProvider(cfg()).isApi) {
-      return { ...base, state: "blocked", detail: "The brief needs an API provider such as Bedrock (Settings -> Providers). Studio does not use a personal Claude or Google sign-in for work mail.", facts };
+      return { ...base, state: "blocked", detail: `${BRIEF_NEEDS_KEY} Set one in ${SP.ai}.`, facts };
     }
     return { ...base, state: "todo", detail: "Runs the Daily brief on the days and at the time below.", facts, action: { id: "schedule", label: "Turn on" } };
   }
@@ -273,7 +277,7 @@ export function createInboxSetup(deps: InboxSetupDeps) {
 
   function createVault(): string {
     const rootDir = cfg().workspaceRoots[0];
-    if (!rootDir) throw new SetupError("add a folder in Settings -> Folders first");
+    if (!rootDir) throw new SetupError(`add a folder in ${SP.folders} first`);
     let ws: string;
     try {
       ws = fs.realpathSync(rootDir);
@@ -293,7 +297,7 @@ export function createInboxSetup(deps: InboxSetupDeps) {
 
   function schedule(time: string, days: number[]): string {
     const prov = briefProvider(cfg());
-    if (!prov.isApi || !prov.id) throw new SetupError("the brief needs an API provider such as Bedrock (Settings -> Providers)");
+    if (!prov.isApi || !prov.id) throw new SetupError(`${BRIEF_NEEDS_KEY} Set one in ${SP.ai}.`);
     const expr = cronFor(time, days);
     try {
       parseCron(expr);

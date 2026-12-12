@@ -50,8 +50,8 @@ describe("demo AI names", () => {
     expect(DEMO_AI_HELP).toBe(SHARED_HELP);
   });
 
-  it("the Connections note points to Settings > Your AI and does not say to remove it from Providers", () => {
-    expect(DEMO_AI_NOTE).toBe("Demo AI is set up. It echoes your message and gives no real answers. To get answers, pick a real AI in Settings > Your AI.");
+  it("the Connections note points to Your AI in Settings and does not say to remove it from Providers", () => {
+    expect(DEMO_AI_NOTE).toBe("Demo AI is set up. It echoes your message and gives no real answers. To get answers, pick a real AI in Settings > Tools & connections > Your AI.");
     expect(DEMO_AI_NOTE).not.toMatch(/Providers|Remove/);
   });
 });

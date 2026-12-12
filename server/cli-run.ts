@@ -71,6 +71,7 @@ import { resolveExportTarget } from "./deck.js";
 import { todayInZone } from "./notes.js";
 import { shellArgv, shellSpawnOptions } from "./platform-shell.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 const MAX_ARGS = 64;
 const MAX_ARG_LEN = 4000;
@@ -408,7 +409,7 @@ export function createCliRun(deps: CreateCliRunDeps) {
       if (typeof b["shell"] === "string") {
         const command = b["shell"];
         if (!cfg.allowShell) {
-          res.status(403).json({ denied: true, reason: "shell strings are off (Settings → Home → CLI panel)", error: "shell strings are off; run an argv, or turn shell strings on in Settings" });
+          res.status(403).json({ denied: true, reason: `shell strings are off (${SP.cliPanel})`, error: "shell strings are off; run an argv, or turn shell strings on in Settings" });
           return;
         }
         if (cfg.programs.length > 0) {

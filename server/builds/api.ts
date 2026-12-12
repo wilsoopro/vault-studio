@@ -36,6 +36,7 @@ import { BUILD_RUNNING_STATES, type Build, type BuildProject } from "../../share
 import type { BuildEngine } from "./engines/types.js";
 import { describeSandbox, detectSandbox, type SandboxInfo } from "./sandbox.js";
 import { createStarterRepo, NewProjectError, STARTER_TEMPLATES, STARTER_VERIFY, type StarterTemplate } from "./new-project.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 export interface CreateBuildsDeps {
   buildsDir: string;
@@ -178,7 +179,7 @@ export function createBuilds(deps: CreateBuildsDeps): Builds {
         const b = body(req);
         const root = (deps.allowedRoots?.() ?? []).find((r) => projectRootUsable(r, deps.dataHome));
         if (!root) {
-          res.status(409).json({ error: "Projects cannot live in Studio's own data folder. Add a folder for your projects in Settings > Workspace first, then try again." });
+          res.status(409).json({ error: `Projects cannot live in Studio's own data folder. Add a folder for your projects in ${SP.folders} first, then try again.` });
           return;
         }
         const name = typeof b.name === "string" ? b.name : "";

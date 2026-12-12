@@ -35,6 +35,7 @@ import { ensureDirInside, isWithin, lstatOrUndefined, plannedRealPath, readFileN
 import { vaultRootProblem } from "../notes.js";
 import { localDate } from "../zone.js";
 import type { TrackerViewLike } from "./tasks.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 export const DRAFT_MARKER = "<!-- vault-studio calendar-hub draft v1 -->";
 /** The index keeps at most this many drafts (the oldest are forgotten, their files stay). */
@@ -244,7 +245,7 @@ export interface DraftTarget {
 type WriteResult = { ok: true; file: string; sha256: string } | { ok: false; status: number; error: string; edited?: boolean };
 
 function realVault(t: DraftTarget): { realRoot: string; home: string } | { status: number; error: string } {
-  if (!t.vault) return { status: 400, error: "vault.root is not set (Settings → Home): drafts are written into the vault" };
+  if (!t.vault) return { status: 400, error: `vault.root is not set (${SP.notes}): drafts are written into the vault` };
   const problem = vaultRootProblem(t.vault, t.workspaceRoots);
   if (problem) return { status: 400, error: problem };
   const realRoot = realpathOrUndefined(path.resolve(t.vault.root));

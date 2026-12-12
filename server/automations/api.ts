@@ -49,6 +49,7 @@ import type { SecretSource } from "../redact.js";
 import type { GateResult } from "../usage/budget.js";
 import { Scheduler } from "./scheduler.js";
 import { RateLimiter, generateSecret, hashSecret, verifySecret, renderPromptTemplate, WEBHOOK_BODY_CAP_BYTES } from "./webhook.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 export interface CreateAutomationsDeps {
   config: Config;
@@ -718,7 +719,7 @@ export function createAutomations(deps: CreateAutomationsDeps): Automations {
       if (!run) return void res.status(404).json({ error: "no such run" });
       if (!run.outputFile) return void res.status(404).json({ error: "this run wrote no file" });
       const vault = deps.config.vault;
-      if (!vault) return void res.status(404).json({ error: "vault.root is not set (Settings → Home)", reason: "no-vault" });
+      if (!vault) return void res.status(404).json({ error: `vault.root is not set (${SP.notes})`, reason: "no-vault" });
       const problem = vaultRootProblem(vault, deps.config.workspaceRoots);
       if (problem) return void res.status(403).json({ error: problem });
       const root = realpathOrUndefined(path.resolve(vault.root));

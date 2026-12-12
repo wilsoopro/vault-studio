@@ -73,6 +73,7 @@ import { binaryPathProblem } from "./providers/cli/api.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 import { SECRET_MASK, SECRET_REF_PREFIX, readSecretRefs, setSecretRefs } from "./secrets.js";
 import { RECIPE_NAME_RE, StageTracker, analyseRun, buildSlackerPrompt, checkSite, deriveRecipeName, findRecipe, listRecipes } from "./slacker-analysis.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const STOP_GRACE_MS = 3000;
@@ -297,23 +298,23 @@ export function createSlacker(deps: CreateSlackerDeps) {
   /** The program and argument prefix to spawn for `exe` (readiness() has already accepted it). */
   function launchOf(exe: string): { command: string; prefix: string[] } {
     const plan = planLaunch(exe, { env: baseEnv });
-    if (!plan.ok) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${plan.error}.`, "Point the command at the Site Decoder .exe or its npm command shim in Settings > Site Decoder.");
+    if (!plan.ok) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${plan.error}.`, `Point the command at the Site Decoder .exe or its npm command shim in ${SP.siteDecoder}.`);
     return plan;
   }
 
   /** Ready to spawn, or the first reason it is not (with the fix the UI shows). */
   function readiness(): { exe: string; model: string } {
     const c = cfg();
-    if (!c.command) throw new SlackerError(503, "The Site Decoder CLI is not configured: no command is set.", "Set the Site Decoder command in Settings > Site Decoder.");
-    if (!c.model) throw new SlackerError(503, "The Site Decoder CLI is not configured: no model is set.", "Set the model in Settings > Site Decoder.");
+    if (!c.command) throw new SlackerError(503, "The Site Decoder CLI is not configured: no command is set.", `Set the Site Decoder command in ${SP.siteDecoder}.`);
+    if (!c.model) throw new SlackerError(503, "The Site Decoder CLI is not configured: no model is set.", `Set the model in ${SP.siteDecoder}.`);
     const deny = interpreterOf(expand(c.command));
-    if (deny) throw new SlackerError(503, `The Site Decoder CLI cannot run: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, "Point the command at the Site Decoder program itself in Settings > Site Decoder.");
+    if (deny) throw new SlackerError(503, `The Site Decoder CLI cannot run: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, `Point the command at the Site Decoder program itself in ${SP.siteDecoder}.`);
     const r = resolveCommand();
-    if (r && "interpreter" in r) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${r.problem}.`, "Point the command at the Site Decoder program itself in Settings > Site Decoder.");
+    if (r && "interpreter" in r) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${r.problem}.`, `Point the command at the Site Decoder program itself in ${SP.siteDecoder}.`);
     if (!r || "problem" in r) throw new SlackerError(503, `The Site Decoder CLI is not installed: ${r && "problem" in r ? r.problem : "no command"}.`, "Site Decoder needs a separate program. Set its command in Settings.");
-    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", "Turn it on in Settings > Site Decoder.");
+    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", `Turn it on in ${SP.siteDecoder}.`);
     const missing = Object.entries(envValues()).filter(([, v]) => !v).map(([k]) => k);
-    if (missing.length > 0) throw new SlackerError(503, `The Site Decoder CLI needs a value for ${missing.join(", ")}.`, "Fill it in under Settings > Site Decoder > Extra environment.");
+    if (missing.length > 0) throw new SlackerError(503, `The Site Decoder CLI needs a value for ${missing.join(", ")}.`, `Fill it in under ${SP.siteDecoder} > Extra environment.`);
     // Windows: only a real .exe or a stock npm command shim can start (never a shell).
     launchOf(r.exe);
     return { exe: r.exe, model: c.model };

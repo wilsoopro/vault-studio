@@ -74,6 +74,7 @@ import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTa
 import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
 import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, demoModelFieldLabel, isDemoAi, providerTypeWord } from "../lib/demo-ai";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
@@ -768,7 +769,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 <p style={{ margin: "6px 0", fontSize: 12, color: "var(--text-faint)" }}>
                   To run this entry as a separate sign-in, give it its own config folder: sign in once with the CLI itself with
                   that folder set ({CLI_CONFIG_DIR_VAR[(d.cli ?? "claude") as CliId] ?? "its config variable"}), then enter the same folder here.
-                  Easier: Settings → Agent CLIs → <em>Add a second account</em> does these steps for you.
+                  Easier: {SP.agentClis} &gt; <em>Add a second account</em> does these steps for you.
                   A separate program path is only needed when the second account uses a different install of the CLI.
                   Studio never performs the sign-in. Keep work and personal content apart: a personal account must not see work data.
                 </p>

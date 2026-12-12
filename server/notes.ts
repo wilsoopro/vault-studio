@@ -31,6 +31,7 @@ import { QUICK_NOTE_MAX, type Config, type DailySplitResult, type QuickNoteResul
 import { ensureDirInside, isWithin, lstatOrUndefined, plannedRealPath, readFileNoFollow, realpathOrUndefined, resolveInside, writeFileAtomic } from "./fs-guard.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 import { singleLine } from "./brief/mail.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /** Largest daily note returned (1 MiB): a daily note is small; anything bigger is not one. */
 export const MAX_NOTE_BYTES = 1024 * 1024;
@@ -111,7 +112,7 @@ export type DailyNoteResult =
 export function readDailyNote(opts: { vault: VaultConfig | undefined; workspaceRoots: string[]; date: string }): DailyNoteResult {
   const { vault, workspaceRoots, date } = opts;
   if (!isIsoDate(date)) return { ok: false, status: 400, reason: "bad-date", error: "date must be YYYY-MM-DD" };
-  if (!vault) return { ok: false, status: 404, reason: "no-vault", error: "vault.root is not set (Settings → Home)" };
+  if (!vault) return { ok: false, status: 404, reason: "no-vault", error: `vault.root is not set (${SP.notes})` };
   const problem = vaultRootProblem(vault, workspaceRoots);
   if (problem) return { ok: false, status: 403, reason: "outside", error: problem };
   const root = path.resolve(vault.root);
@@ -226,7 +227,7 @@ function writableDailyDir(
   create: boolean,
   dataHome?: string,
 ): { ok: true; realRoot: string; dir: string } | WriteFailure {
-  if (!vault) return { ok: false, status: 404, reason: "no-vault", error: "vault.root is not set (Settings → Home)" };
+  if (!vault) return { ok: false, status: 404, reason: "no-vault", error: `vault.root is not set (${SP.notes})` };
   const problem = vaultRootProblem(vault, workspaceRoots);
   if (problem) return { ok: false, status: 403, reason: "outside", error: problem };
   const realRoot = realpathOrUndefined(path.resolve(vault.root));

@@ -56,6 +56,7 @@ import { commArgsProblem, commLimitArgProblem, commToolProblem } from "./guard.j
 import { parseCommReply } from "./parse.js";
 import { JsonListStore, StoreCorruptError } from "./store.js";
 import { RuleFileSchema, triageAll } from "./triage.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 const READ_TIMEOUT_MS = 30_000;
 const MIN_GAP_MS = 2_000;
@@ -114,7 +115,7 @@ export function createCommunications(deps: CreateCommunicationsDeps) {
     const st = deps.serverState(s.server);
     const argP = commArgsProblem(s.args) ?? commLimitArgProblem(s.limitArg);
     if (argP) return { ...base, state: "blocked", problem: argP };
-    if (st.managed && !st.enabled) return { ...base, state: "disabled", problem: `the MCP server "${s.server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { ...base, state: "disabled", problem: `the MCP server "${s.server}" is not enabled (${SP.apps})` };
     if (!st.connected || !tool) return { ...base, state: "disconnected", problem: `the MCP server "${s.server}" is not connected or has no tool "${s.tool}"` };
     const p = commToolProblem(s.tool, tool.annotations?.readOnlyHint);
     if (p) return { ...base, state: "blocked", problem: p };

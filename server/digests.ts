@@ -60,6 +60,7 @@ import { looksLikeInjection, parseMailList, singleLine } from "./brief/mail.js";
 import { buildTriagePrompt, inline, newNonce, parseTriageReply, triageItems } from "./brief/triage.js";
 import { TRIAGE_PROVIDER_TYPES, type ReadHintLookup, type ServerState } from "./brief/api.js";
 import { stripMarkdownImages } from "./calendar/api.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /** Marker in the Slack summary's system prompt; the mock provider keys its fixture on it. */
 export const SLACK_DIGEST_MARKER = "SLACK_DIGEST_V1";
@@ -289,7 +290,7 @@ export function createDigests(deps: CreateDigestsDeps) {
   /** Write the digest file under every rule in the header; returns its path relative to vault.root. */
   function writeDigest(id: DigestId, name: string, markdown: string): { file: string } | { error: string } {
     const { vault, workspaceRoots, digests } = deps.config;
-    if (!vault) return { error: "vault.root is not set (Settings → Home): a digest is written into the vault" };
+    if (!vault) return { error: `vault.root is not set (${SP.notes}): a digest is written into the vault` };
     const problem = vaultRootProblem(vault, workspaceRoots);
     if (problem) return { error: problem };
     const realRoot = realpathOrUndefined(path.resolve(vault.root));
@@ -343,7 +344,7 @@ export function createDigests(deps: CreateDigestsDeps) {
     mode: UnattendedApprovalMode,
   ): Promise<{ ok: true; raw: string } | { ok: false; status: "error" | "denied-tools"; error: string }> {
     const st = deps.serverState(src.server);
-    if (st.managed && !st.enabled) return { ok: false, status: "error", error: `the MCP server "${src.server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { ok: false, status: "error", error: `the MCP server "${src.server}" is not enabled (${SP.apps})` };
     const name = `mcp__${src.server}__${src.tool}`;
     const tool = deps.registry.get(name);
     if (!st.connected || !tool) return { ok: false, status: "error", error: `the MCP server "${src.server}" is not connected or has no tool "${src.tool}"` };
@@ -528,7 +529,7 @@ export function createDigests(deps: CreateDigestsDeps) {
 
   async function emailDrafts(date: string, time: string, ctx: DigestRunContext): Promise<DigestRunResult> {
     const cfg = deps.config.brief?.mail;
-    if (!cfg) return { status: "error", error: "brief.mail is not set: choose the mail MCP server and its list tool in Settings → Home → Morning brief" };
+    if (!cfg) return { status: "error", error: `brief.mail is not set: choose the mail MCP server and its list tool in ${SP.dailyBrief}` };
     const pick = pickModel(ctx);
     // Wave 5 (#17): the budget is asked BEFORE anything is read or sent to a model.
     if ("model" in pick) {
@@ -597,7 +598,7 @@ export function createDigests(deps: CreateDigestsDeps) {
     | { ok: false; status: "error" | "denied-tools"; error: string }
   > {
     const cfg = deps.config.digests.slack;
-    if (!cfg) return { ok: false, status: "error", error: "digests.slack is not set: choose the Slack MCP server and its read tool in Settings → Home → Digests" };
+    if (!cfg) return { ok: false, status: "error", error: `digests.slack is not set: choose the Slack MCP server and its read tool in ${SP.digests}` };
     const pick = pickModel(ctx);
     if ("model" in pick) {
       const gate = deps.budgetGate?.(pick.model);
@@ -637,7 +638,7 @@ export function createDigests(deps: CreateDigestsDeps) {
 
   async function slackDigest(date: string, time: string, ctx: DigestRunContext): Promise<DigestRunResult> {
     const cfg = deps.config.digests.slack;
-    if (!cfg) return { status: "error", error: "digests.slack is not set: choose the Slack MCP server and its read tool in Settings → Home → Digests" };
+    if (!cfg) return { status: "error", error: `digests.slack is not set: choose the Slack MCP server and its read tool in ${SP.digests}` };
     const got = await slackHighlights(ctx);
     if (!got.ok) return { status: got.status, error: got.error };
     const { messages, banners } = got;
@@ -678,7 +679,7 @@ export function createDigests(deps: CreateDigestsDeps) {
       const at = now();
       const date = todayInZone(at, deps.config.timezone);
       const time = clockInZone(at, deps.config.timezone);
-      if (!deps.config.vault) return { status: "error", error: "vault.root is not set (Settings → Home): a digest is written into the vault" };
+      if (!deps.config.vault) return { status: "error", error: `vault.root is not set (${SP.notes}): a digest is written into the vault` };
       switch (id) {
         case "daily-overview":
           return dailyOverview(date, time);
