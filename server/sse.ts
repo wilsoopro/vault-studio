@@ -180,7 +180,8 @@ export async function* runChat(params: RunChatParams): AsyncIterable<SseEvent> {
   let deadlineSignal: AbortSignal | undefined;
   if (params.deadlineAt !== undefined) {
     const remaining = params.deadlineAt - Date.now();
-    deadlineSignal = remaining <= 0 ? AbortSignal.abort() : AbortSignal.timeout(remaining);
+    // An already-passed deadline aborts with the same kind of reason a timer gives.
+    deadlineSignal = remaining <= 0 ? AbortSignal.abort(new DOMException("run deadline exceeded", "TimeoutError")) : AbortSignal.timeout(remaining);
   }
   const signal =
     params.signal && deadlineSignal ? AbortSignal.any([params.signal, deadlineSignal]) : (params.signal ?? deadlineSignal);
@@ -208,12 +209,15 @@ export async function* runChat(params: RunChatParams): AsyncIterable<SseEvent> {
 
   // An aborted run (user cancel OR deadline) ends with an ERROR then done, so
   // a consumer/ledger never records a cancelled run as a success.
-  // Decided by WHICH signal fired, not by the clock: the deadline timer can
-  // fire a moment before Date.now() reaches deadlineAt.
-  const stopMessage = () =>
-    deadlineSignal?.aborted && !params.signal?.aborted
-      ? "run deadline exceeded"
-      : "run cancelled";
+  // Decided by WHY the signal fired, not by the clock: the deadline timer can
+  // fire a moment before Date.now() reaches deadlineAt. A deadline aborts with
+  // a TimeoutError reason, and a delegated child inherits it through the
+  // parent's combined signal. A caller's own cancel wins when both fired.
+  const timedOut = (s: AbortSignal | undefined) => Boolean(s?.aborted) && (s?.reason as { name?: string } | undefined)?.name === "TimeoutError";
+  const stopMessage = () => {
+    if (params.signal?.aborted && !timedOut(params.signal)) return "run cancelled";
+    return timedOut(signal) ? "run deadline exceeded" : "run cancelled";
+  };
 
   for (let iter = 0; iter < maxIterations; iter++) {
     if (signal?.aborted) {
