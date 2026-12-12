@@ -267,7 +267,7 @@ describe("step 1: choose your AI", () => {
     expect(html).toMatch(/data-testid="setup-tool-state-claude">Signed in</);
     expect(html).toMatch(/data-testid="setup-tool-state-kiro">Sign-in needed</);
     expect(html).toMatch(/data-testid="setup-tool-state-antigravity">Installed, sign-in not checked</);
-    expect(html).toMatch(/data-testid="setup-tool-state-codex">Not found</);
+    expect(html).toMatch(/data-testid="setup-tool-state-codex">Not installed</);
     // The selected card, and only it, is marked.
     expect(html).toMatch(/data-testid="setup-tool-claude" data-selected="true" data-state="ready"/);
     expect(html).toMatch(/data-testid="setup-tool-kiro" data-selected="false" data-state="sign-in"/);

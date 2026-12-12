@@ -4,7 +4,7 @@ import { connectionState } from "./connections";
 describe("connection evidence", () => {
   it("never treats missing or installed-only state as authenticated", () => {
     expect(connectionState(undefined)).toEqual({ label: "Not checked", tone: "neutral" });
-    expect(connectionState({ installed: false, auth: "unknown" }).label).toBe("Not found");
+    expect(connectionState({ installed: false, auth: "unknown" }).label).toBe("Not installed");
     expect(connectionState({ installed: true, auth: "unknown" })).toEqual({ label: "Installed, sign-in not checked", tone: "neutral" });
   });
   it("uses the CLI's reported result without claiming model access", () => {

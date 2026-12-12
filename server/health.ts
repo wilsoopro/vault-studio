@@ -117,7 +117,8 @@ export function shellIsolationRow(mode: "bwrap" | "none"): HealthProbeResult {
   return {
     ...base,
     status: "warning",
-    detail: "bwrap missing: commands run unconfined.",
+    // Plain words first; the technical reason (bwrap) is the fix explanation below.
+    detail: "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on.",
     fix: { explanation: `${SHELL_UNCONFINED_NOTE} Keep the approval mode on ask for the shell tool until then.` },
   };
 }

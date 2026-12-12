@@ -25,6 +25,9 @@ export function useSettingsFocus(section: SettingsFocus, ref: RefObject<HTMLElem
     // that grow as they load, so watch those.
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(scroll) : undefined;
     for (const sib of Array.from(el.parentElement?.children ?? [])) ro?.observe(sib);
+    // A target nested inside a section (the Vault Brain folders): the sections
+    // around its own section are the ones that grow, so watch those too.
+    for (const sib of Array.from(el.parentElement?.parentElement?.children ?? [])) ro?.observe(sib);
     let done = false;
     const stop = () => {
       if (done) return;

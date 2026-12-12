@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CliId, CliStatus } from "@shared/types";
-import { CLI_CAPABILITY_LABEL, CLI_LOGIN_STEPS } from "../../../shared/cli-engines";
+import { CLI_CAPABILITY_LABEL, CLI_INSTALL, CLI_LOGIN_STEPS, cliCapabilityLabel } from "../../../shared/cli-engines";
 import { CliEngineRow, cliNextStep, cliStatusText, ownConfigCost } from "./CliEngineRow";
 
 function status(id: CliId, over: Partial<CliStatus> = {}): CliStatus {
@@ -36,11 +36,24 @@ describe("CliEngineRow", () => {
     expect(CLI_CAPABILITY_LABEL.claude).toMatch(/^Phone Remote Control is not available on Bedrock/);
     expect(CLI_CAPABILITY_LABEL.codex).toBe("Phone use needs the Codex desktop app.");
     expect(CLI_CAPABILITY_LABEL.kiro).toBeNull();
-    for (const id of ["claude", "codex"] as const) {
-      expect(render(status(id))).toContain(`data-testid="cli-label-${id}"`);
-      expect(render(status(id))).toContain(esc(CLI_CAPABILITY_LABEL[id]!));
-    }
+    expect(render(status("codex"))).toContain(`data-testid="cli-label-codex"`);
+    expect(render(status("codex"))).toContain(esc(CLI_CAPABILITY_LABEL.codex!));
     expect(render(status("kiro"))).not.toContain("cli-label-kiro");
+  });
+
+  it("shows the Bedrock line on the Claude row only while Bedrock is the chosen provider", () => {
+    const claude = (bedrockChosen: boolean) =>
+      renderToStaticMarkup(<CliEngineRow cli={status("claude")} path="" onPath={() => {}} onSave={() => {}} bedrockChosen={bedrockChosen} />);
+    expect(claude(true)).toContain(`data-testid="cli-label-claude"`);
+    expect(claude(true)).toContain(esc(CLI_CAPABILITY_LABEL.claude!));
+    expect(claude(false)).not.toContain("cli-label-claude");
+    // The default (an older caller that passes nothing) is not Bedrock.
+    expect(render(status("claude"))).not.toContain("Phone Remote Control");
+    expect(cliCapabilityLabel("claude", { bedrockChosen: false })).toBeNull();
+    expect(cliCapabilityLabel("claude", { bedrockChosen: true })).toBe(CLI_CAPABILITY_LABEL.claude);
+    // The other tools' lines do not depend on the provider.
+    expect(cliCapabilityLabel("codex", { bedrockChosen: false })).toBe(CLI_CAPABILITY_LABEL.codex);
+    expect(cliCapabilityLabel("kiro", { bedrockChosen: true })).toBeNull();
   });
 
   it("has the three toggles and a How to log in expander with each CLI's exact commands", () => {
@@ -67,7 +80,7 @@ describe("CliEngineRow", () => {
   });
 
   it("status: the same words as the Tools board and Connections", () => {
-    expect(cliStatusText({ installed: false, auth: "unknown" })).toBe("Not found");
+    expect(cliStatusText({ installed: false, auth: "unknown" })).toBe("Not installed");
     expect(cliStatusText({ installed: true, auth: "login-needed" })).toBe("Sign-in needed");
     expect(cliStatusText({ installed: true, auth: "ok" })).toBe("Signed in");
     expect(cliStatusText({ installed: true, auth: "unknown" })).toBe("Installed, sign-in not checked");
@@ -98,7 +111,17 @@ describe("CliEngineRow", () => {
     const missing = row(status("codex", { installed: false, auth: "unknown" }));
     expect(missing).not.toContain("cli-signin-codex");
     expect(missing).not.toContain("cli-make-default-codex");
-    expect(missing).toContain("Studio could not find codex on this computer.");
+    // A grey "Not installed" chip, one short grey line and one Install button to the official page.
+    expect(missing).toMatch(/class="vs-chip" data-testid="cli-installed-codex">Not installed</);
+    expect(missing).toContain("Press Install, then Check again.");
+    expect(missing).toMatch(new RegExp(`class="vs-btn" data-testid="cli-install-codex" href="${CLI_INSTALL.codex.docs}" target="_blank"`));
+    expect(missing).not.toContain("could not find");
+    expect(missing).not.toContain("cli-label-codex");
+    expect(missing.split("<details")[0]).not.toMatch(/var\(--danger\)|install codex/);
+    // The long install hint is still there, inside the Advanced fold.
+    expect(missing.split('data-testid="cli-advanced-codex"')[1]).toContain("install codex");
+    // An installed tool has no Install button.
+    expect(row(status("codex"))).not.toContain("cli-install-codex");
     // While a save or check runs the buttons wait.
     expect(row(status("kiro"), { busy: true })).toMatch(/data-testid="cli-make-default-kiro" disabled=""/);
     // Without the callback (an older caller) there is no Make default button.

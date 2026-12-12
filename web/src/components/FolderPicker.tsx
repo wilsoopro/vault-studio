@@ -114,7 +114,8 @@ export interface FolderPickerProps {
   /** Where to open first (absolute); the server's default (home or first root) when unset or refused. */
   start?: string;
   rule?: PickRule;
-  onPick: (path: string) => void;
+  /** `info.insideRoot`: the server says the folder is already an allowed folder or inside one. */
+  onPick: (path: string, info: { insideRoot: boolean }) => void;
   onClose: () => void;
 }
 
@@ -163,7 +164,7 @@ export function FolderPicker(props: FolderPickerProps) {
       rule={props.rule ?? {}}
       onOpen={(p) => void open(p)}
       onUse={(p) => {
-        props.onPick(p);
+        props.onPick(p, { insideRoot: listing?.path === p && listing.insideRoot });
         onClose();
       }}
       onClose={onClose}

@@ -53,7 +53,7 @@ npm start
 ### Agent CLIs
 
 Each CLI runs with your own sign-in. In **Settings → Agent CLIs**, each row
-shows **Not found**, **Installed, sign-in not checked**, **Sign-in needed** or
+shows **Not installed**, **Installed, sign-in not checked**, **Sign-in needed** or
 **Signed in**, plus a one-line next step. **Sign in** opens the tool's own
 sign-in window on Windows, from loopback only. Studio never sees your password
 and checks again when its window gets focus. On other hosts, use the CLI's own

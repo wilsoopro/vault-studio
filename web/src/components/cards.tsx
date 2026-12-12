@@ -116,15 +116,34 @@ function argsPreview(args: Record<string, unknown>): string {
  * isolation on this host (Settings). `mode` is GET /api/builds/sandbox's
  * (undefined while it loads: nothing is shown yet).
  */
-export function ShellIsolationNote({ mode }: { mode: "bwrap" | "none" | undefined }) {
+export function ShellIsolationNote({ mode, approval }: { mode: "bwrap" | "none" | undefined; approval?: string }) {
   if (mode === undefined) return null;
+  // Not boxed in is normal on Windows, so it reads grey. It turns red only
+  // when the chosen approval mode would also run a shell command without asking.
+  const risky = mode === "none" && shellRunsUnasked(approval);
   return (
-    <div role="note" data-testid="shell-isolation-note" style={{ marginTop: 4, fontSize: 12, color: mode === "none" ? "var(--danger)" : "var(--text-dim)" }}>
-      {mode === "none"
-        ? `Shell isolation: bwrap missing, so commands run unconfined. ${SHELL_UNCONFINED_NOTE} In trust and yolo a shell command runs without asking.`
-        : "Shell isolation: bwrap. A shell command runs read-only outside your roots, with the credential folders and the data home hidden and its own process view; the network stays on."}
+    <div role="note" data-testid="shell-isolation-note" data-tone={risky ? "danger" : "neutral"} style={{ marginTop: 4, fontSize: 12, color: risky ? "var(--danger)" : "var(--text-dim)" }}>
+      {mode === "none" ? SHELL_NOT_BOXED_LINE : "Commands are boxed in."}
+      {/* The technical detail (bwrap, unconfined) stays inside this fold. */}
+      <details data-testid="shell-isolation-more" style={{ marginTop: 2, color: "var(--text-dim)" }}>
+        <summary className="vs-link" style={{ cursor: "pointer", width: "fit-content" }}>Learn more</summary>
+        <p style={{ margin: "4px 0 0" }}>
+          {mode === "none"
+            ? `Shell isolation: bwrap missing, so commands run unconfined. ${SHELL_UNCONFINED_NOTE} In trust and yolo a shell command runs without asking.`
+            : "Shell isolation: bwrap. A shell command runs read-only outside your roots, with the credential folders and the data home hidden and its own process view; the network stays on."}
+          {" "}More in docs/SECURITY.md.
+        </p>
+      </details>
     </div>
   );
+}
+
+/** The plain line shown when shell commands have no OS sandbox on this computer. */
+export const SHELL_NOT_BOXED_LINE = "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on.";
+
+/** The approval modes in which a shell command can run without a question first. */
+export function shellRunsUnasked(approval: string | undefined): boolean {
+  return approval === "trust" || approval === "yolo";
 }
 
 export function ToolCallCard({ tool }: { tool: ToolItem }) {

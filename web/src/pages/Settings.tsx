@@ -471,7 +471,7 @@ export function ProvidersEditor() {
               <option key={m} value={m}>{words} ({m})</option>
             ))}
           </select>
-          <ShellIsolationNote mode={shellSandbox} />
+          <ShellIsolationNote mode={shellSandbox} approval={approvalDefault} />
         </div>
       </div>
       <div style={{ marginBottom: 16 }}>
@@ -934,6 +934,7 @@ export function CliToolsSection() {
           onMakeDefault={() => void makeDefault(c.id)}
           busy={busyId !== undefined}
           accounts={accountActions(c.id)}
+          bedrockChosen={defaultEntry?.type === "bedrock"}
         />
       ))}
       <button type="button" className="vs-btn-ghost vs-btn" data-testid="cli-refresh" onClick={() => void load()}>

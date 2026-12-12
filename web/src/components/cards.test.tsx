@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProviderMessageSchema, SHELL_UNCONFINED_NOTE, SseEventSchema } from "@shared/types";
 import type { ToolItem } from "../store";
-import { ShellIsolationNote, ToolCallCard } from "./cards";
+import { SHELL_NOT_BOXED_LINE, ShellIsolationNote, shellRunsUnasked, ToolCallCard } from "./cards";
 
 const shell = (extra: Partial<ToolItem> = {}): ToolItem => ({ kind: "tool", id: "t1", name: "shell", args: { command: "ls" }, result: "[exit 0]\nok", isError: false, ...extra });
 
@@ -31,11 +31,33 @@ describe("Fix3: the shell card's unconfined badge", () => {
 });
 
 describe("Fix3: the Settings approval-mode shell isolation line", () => {
-  it("warns with the plain note when bwrap is missing, describes the sandbox when it is there, and waits while loading", () => {
+  it("says it in plain words when bwrap is missing, keeps the technical note in the Learn more fold, and waits while loading", () => {
     const none = renderToStaticMarkup(<ShellIsolationNote mode="none" />);
-    expect(none).toContain("Shell isolation: bwrap missing, so commands run unconfined.");
-    expect(none).toContain(SHELL_UNCONFINED_NOTE.replace(/'/g, "&#x27;"));
-    expect(renderToStaticMarkup(<ShellIsolationNote mode="bwrap" />)).toContain("Shell isolation: bwrap.");
+    expect(none).toContain(SHELL_NOT_BOXED_LINE);
+    // The technical detail is still there, but only after the fold opens.
+    const [before, fold] = none.split("<details");
+    expect(before).not.toMatch(/bwrap|unconfined/);
+    expect(fold).toContain(">Learn more</summary>");
+    expect(fold).toContain("Shell isolation: bwrap missing, so commands run unconfined.");
+    expect(fold).toContain(SHELL_UNCONFINED_NOTE.replace(/'/g, "&#x27;"));
+    const boxed = renderToStaticMarkup(<ShellIsolationNote mode="bwrap" />);
+    expect(boxed.split("<details")[0]).toContain("Commands are boxed in.");
+    expect(boxed).toContain("Shell isolation: bwrap.");
     expect(renderToStaticMarkup(<ShellIsolationNote mode={undefined} />)).toBe("");
+  });
+
+  it("is grey by default and red only when the approval mode runs shell commands without asking", () => {
+    for (const approval of [undefined, "ask", "trust-reads"]) {
+      expect(renderToStaticMarkup(<ShellIsolationNote mode="none" approval={approval} />)).toContain('data-tone="neutral"');
+    }
+    for (const approval of ["trust", "yolo"]) {
+      const html = renderToStaticMarkup(<ShellIsolationNote mode="none" approval={approval} />);
+      expect(html).toContain('data-tone="danger"');
+      expect(html).toContain("color:var(--danger)");
+    }
+    // Boxed in is never red, whatever the mode.
+    expect(renderToStaticMarkup(<ShellIsolationNote mode="bwrap" approval="yolo" />)).toContain('data-tone="neutral"');
+    expect(shellRunsUnasked("trust")).toBe(true);
+    expect(shellRunsUnasked("trust-reads")).toBe(false);
   });
 });

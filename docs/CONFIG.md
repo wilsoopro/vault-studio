@@ -134,7 +134,7 @@ file — see below).
 ### Agent CLIs: chat, builds and "use my own agents & plugins" (W1-B)
 
 Settings → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
-Antigravity CLI, Codex CLI. Each shows its status (Not found / Installed,
+Antigravity CLI, Codex CLI. Each shows its status (Not installed / Installed,
 sign-in not checked / Sign-in needed / Signed in, the same words as the Tools
 board), a one-line next step and a **Chat default** chip on the default tool.
 **Sign in** on an installed tool opens its own sign-in window on Windows,
@@ -1562,7 +1562,7 @@ it is sent) or in `config.json`.
 
 After the configured probes every report ends with one built-in row,
 **Shell isolation** (`kind: "shell"`, not configurable): `ok` when bubblewrap
-(`bwrap`) is installed, a `warning` "bwrap missing: commands run unconfined"
+(`bwrap`) is installed, a `warning` "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on."
 when it is not (see *What the shell tool can still read*). It reads the cached
 detection only.
 

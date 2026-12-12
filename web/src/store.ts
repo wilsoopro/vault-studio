@@ -66,7 +66,8 @@ import {
 
 /** A Settings section Settings scrolls to when it opens (see settingsFocus). */
 /** "mcp-import": Settings > MCP with the "Import from Kiro" panel open (Tools board shortcut). */
-export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents";
+/** "brain": Settings > Workspace at the Vault Brain folders, with the folder picker button focused. */
+export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents" | "brain";
 
 /* ----------------------------- chat item model ---------------------------- */
 

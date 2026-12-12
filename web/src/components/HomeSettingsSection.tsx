@@ -25,7 +25,7 @@
  * the server-side folder picker, limited to inside the workspace roots
  * (Settings > Folders, ./FoldersSection.tsx, edits those roots).
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AutomationJob, BriefConfig, CliPanelConfig } from "@shared/types";
 import { api } from "../api/client";
 import { useStore } from "../store";
@@ -33,6 +33,7 @@ import { greetingLine } from "../lib/home";
 import { homeDraftProblem, parseArgsJson } from "../lib/wave6";
 import { addBrainLine } from "../lib/folders";
 import { FolderPicker } from "./FolderPicker";
+import { useSettingsFocus } from "./useSettingsFocus";
 
 /** IANA zones this browser knows (for the suggestion list), or none. */
 function knownZones(): string[] {
@@ -106,6 +107,15 @@ export function HomeSettingsSection() {
   const [zones] = useState(knownZones);
   // S2: which field the folder picker is filling (the vault folder or a Brain line).
   const [picking, setPicking] = useState<"vault" | "brain" | undefined>();
+  // The Vault Brain page's "Open Settings" lands on the Brain folders, with
+  // the folder picker button focused (Enter opens the picker).
+  const brainRef = useRef<HTMLFieldSetElement>(null);
+  const brainPickRef = useRef<HTMLButtonElement>(null);
+  const settingsFocus = useStore((s) => s.settingsFocus);
+  useEffect(() => {
+    if (settingsFocus === "brain") brainPickRef.current?.focus({ preventScroll: true });
+  }, [settingsFocus]);
+  useSettingsFocus("brain", brainRef);
 
   useEffect(() => {
     api.listJobs().then(setJobs).catch(() => setJobs([]));
@@ -316,11 +326,11 @@ export function HomeSettingsSection() {
         </p>
       </fieldset>
       {/* Wave 2 (#5): folders whose sub-folders are projects; each must sit inside a workspace root. */}
-      <fieldset style={{ border: "1px solid var(--border)", borderRadius: 6, margin: "10px 0", padding: "6px 10px" }}>
+      <fieldset ref={brainRef} data-testid="brain-settings" style={{ border: "1px solid var(--border)", borderRadius: 6, margin: "10px 0", padding: "6px 10px" }}>
         <legend className="vs-field-label">Vault Brain project folders (one per line, inside an allowed folder)</legend>
         <textarea className="vs-textarea mono" rows={2} data-testid="brain-roots" aria-label="Vault Brain project folders" value={brainRoots} placeholder="e.g. /path/to/vault/Projects" onChange={(e) => setBrainRoots(e.target.value)} />
         {/* S2: add a line with the folder picker (inside the workspace roots). */}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Pick a folder to add</button>
+        <button ref={brainPickRef} type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Pick a folder to add</button>
         <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           Names, tracks and tags come from your own <span className="mono">$VAULT_STUDIO_HOME/brain/inventory.json</span> (optional).
         </p>

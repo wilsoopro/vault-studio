@@ -14,7 +14,7 @@
 import { useState } from "react";
 import type { CliStatus } from "@shared/types";
 // Relative (not the @shared alias): vitest renders this row without the vite alias.
-import { CLI_ACCOUNT_LABEL_RE, CLI_CAPABILITY_LABEL, CLI_CONFIG_DIR_VAR, CLI_LOGIN_STEPS } from "../../../shared/cli-engines";
+import { CLI_ACCOUNT_LABEL_RE, CLI_CONFIG_DIR_VAR, CLI_INSTALL, CLI_LOGIN_STEPS, cliCapabilityLabel } from "../../../shared/cli-engines";
 import type { CliSaveBody } from "../api/client";
 import { ConfirmDialog } from "./ops";
 import { connectionState } from "../lib/connections";
@@ -47,7 +47,8 @@ const TONE_CLASS = { ok: " vs-chip-ok", warn: " vs-chip-warn", neutral: "" } as 
  * chat already uses this tool.
  */
 export function cliNextStep(c: Pick<CliStatus, "installed" | "auth" | "label">, isDefault = false): string {
-  if (!c.installed) return `Studio could not find ${c.label} on this computer. Install it (How to log in, below, has the link), then press Check again.`;
+  // Not installed is not an error: a short grey line, next to the row's Install button.
+  if (!c.installed) return "Press Install, then Check again.";
   if (c.auth === "login-needed") return "Press Sign in and finish in the window that opens. Studio checks again when you come back.";
   if (isDefault) return c.auth === "ok" ? "Chat uses this tool." : "Chat uses this tool. It has no sign-in check Studio can run: if a chat fails, press Sign in.";
   if (c.auth === "ok") return "Signed in. Press Make default to chat through it.";
@@ -81,10 +82,14 @@ export interface CliEngineRowProps {
   busy?: boolean;
   /** Absent: no "Add a second account" block. Shown only for CLIs with a config-folder variable. */
   accounts?: CliAccountActions;
+  /** AWS Bedrock is the provider chat uses by default: the Bedrock-only limit line applies. */
+  bedrockChosen?: boolean;
 }
 
-export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accounts, isDefault = false, onMakeDefault, busy = false }: CliEngineRowProps) {
-  const label = CLI_CAPABILITY_LABEL[c.id];
+export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accounts, isDefault = false, onMakeDefault, busy = false, bedrockChosen = false }: CliEngineRowProps) {
+  // A limit of a tool that is not installed yet is noise: the row stays short.
+  const label = c.installed ? cliCapabilityLabel(c.id, { bedrockChosen }) : null;
+  const install = CLI_INSTALL[c.id];
   const steps = CLI_LOGIN_STEPS[c.id];
   const agents = c.agents ?? [];
   const agentChoices = c.agentName && !agents.includes(c.agentName) ? [c.agentName, ...agents] : agents;
@@ -133,6 +138,12 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
             Make default
           </button>
         )}
+        {!c.installed && (
+          // The one button of a missing tool: its official install page, in a new tab.
+          <a className="vs-btn" data-testid={`cli-install-${c.id}`} href={install.docs} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
+            Install
+          </a>
+        )}
       </div>
       <div data-testid={`cli-next-${c.id}`} style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 4 }}>
         {cliNextStep(c, isDefault)}
@@ -157,9 +168,10 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           {msg.text}
         </div>
       )}
-      {!c.installed && <div style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 6 }}>{c.installHint}</div>}
       <details data-testid={`cli-advanced-${c.id}`} style={{ marginTop: 6, fontSize: 12 }}>
         <summary style={{ cursor: "pointer", color: "var(--text-dim)" }}>Advanced</summary>
+      {/* The longer install hint lives in this fold, so a missing tool's row stays one grey line. */}
+      {!c.installed && <div data-testid={`cli-install-hint-${c.id}`} style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 6 }}>{c.installHint}</div>}
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, marginTop: 6 }}>
         <input type="checkbox" data-testid={`cli-own-${c.id}`} checked={c.useOwnConfig} onChange={(e) => (e.target.checked ? setConfirmOwn(true) : onSave({ useOwnConfig: false }))} />
         Use my own agents &amp; plugins

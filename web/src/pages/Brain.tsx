@@ -13,7 +13,10 @@ import type { BrainProject, BrainSearchHit, BrainSnapshot } from "@shared/types"
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
+import { BrainAddResultView, BrainEmptyView } from "../components/BrainFolders";
+import { FolderPicker } from "../components/FolderPicker";
 import { ageLabel, highlightParts } from "../lib/brain";
+import { addBrainFolder, type AddBrainFolderResult } from "../lib/brain-folders";
 
 function Highlighted({ text, q }: { text: string; q: string }) {
   return (
@@ -67,8 +70,12 @@ function ProjectCard({ p }: { p: BrainProject }) {
 }
 
 export function Brain() {
-  const setSettings = useStore((s) => s.setSettings);
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
   const searchId = useId();
+  // "Add a folder": the picker is open, an add is running, and the last add's result.
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<AddBrainFolderResult | undefined>();
   const [snap, setSnap] = useState<BrainSnapshot | undefined>();
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -92,6 +99,29 @@ export function Brain() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * Add a folder without a trip to Settings: allow it (the workspace roots),
+   * add it to the Brain's folders, rescan, then show what was found.
+   */
+  async function addFolder(folder: string, insideRoot: boolean): Promise<void> {
+    setAdding(true);
+    setAdded(undefined);
+    setErr(undefined);
+    const r = await addBrainFolder(
+      { folder, insideRoot, brainRoots: useStore.getState().config?.brain?.roots ?? [], projectsBefore: snap?.stats.projectCount ?? 0 },
+      {
+        allowedRoots: async () => (await api.folderRoots()).roots.map((x) => x.path),
+        saveAllowedRoots: async (roots) => useStore.setState({ config: (await api.saveFolderRoots(roots)).config }),
+        saveBrainRoots: async (roots) => useStore.setState({ config: (await api.saveHomeSettings({ brain: { roots } })).config }),
+        rebuild: () => api.rebuildBrain(),
+      },
+    );
+    setAdded(r);
+    // Whatever happened, show what the server has now.
+    await api.getBrain().then(setSnap).catch(() => undefined);
+    setAdding(false);
   }
 
   async function search(e: FormEvent): Promise<void> {
@@ -127,12 +157,12 @@ export function Brain() {
       <SectionIntro view="brain" />
       {err && <div role="alert" className="vs-brief-warn">{err}</div>}
 
-      {snap && snap.roots.length === 0 && (
-        <div className="vs-card vs-home-card vs-home-empty" data-testid="brain-empty">
-          <strong>No project folders yet.</strong>
-          <p>Add one or more folders (inside your workspace roots) under Settings → Home → Vault Brain. Each sub-folder with a STATE.md, FEATURES.md, BACKLOG.md or journal/ becomes a project.</p>
-          <button type="button" className="vs-btn" onClick={() => setSettings(true)}>Open Settings</button>
-        </div>
+      {!snap && !err && <p className="vs-home-dim" data-testid="brain-loading">Reading your folders…</p>}
+      <BrainAddResultView result={added} />
+
+      {snap && snap.roots.length === 0 && <BrainEmptyView busy={adding} onAdd={() => setPicking(true)} onOpenSettings={() => openSettingsAt("brain")} />}
+      {picking && (
+        <FolderPicker title="Add a folder to Vault Brain" scope="home" onPick={(p, info) => void addFolder(p, info.insideRoot)} onClose={() => setPicking(false)} />
       )}
 
       {snap && snap.roots.length > 0 && (
