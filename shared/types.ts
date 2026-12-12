@@ -2322,6 +2322,17 @@ export interface McpTestResult {
   durationMs: number;
 }
 
+/**
+ * The result of POST /api/mcp/servers/:id/connect ("Connect an app"): the
+ * test that ran, and the server as it is afterwards. `enabled` is true only
+ * when the test passed; a failed test always leaves the server switched off.
+ */
+export interface McpConnectResult {
+  server: McpServerPublic;
+  test: McpTestResult;
+  enabled: boolean;
+}
+
 /* ------------------------------------------------------------------ *
  * Wave 2 — Morning brief (#3), Inbox (#4), Vault Brain (#5)
  * ------------------------------------------------------------------ */

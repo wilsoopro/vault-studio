@@ -55,12 +55,12 @@ test.describe("docs screenshots", () => {
     await page.getByTestId("agent-editor").scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot("agent-editor.png"), fullPage: false });
 
-    // 8. Settings > MCP with a preset added (disabled; never launched here).
+    // 8. Settings > MCP: the "Connect an app" cards, with one card asking for
+    // its values (nothing is created or launched here: Connect is not pressed twice).
     await openSettingsSection(page, "apps");
-    await page.getByTestId("mcp-preset-add-aws-account").click();
-    await page.getByTestId("mcp-preset-field-AWS_REGION").fill("eu-west-1");
-    await page.getByTestId("mcp-preset-save-aws-account").click();
-    await page.getByTestId("mcp-server-aws-account").waitFor();
+    await page.getByTestId("mcp-apps").waitFor();
+    await page.getByTestId("mcp-preset-aws-account-connect").click();
+    await page.getByTestId("mcp-preset-aws-account").getByTestId("mcp-preset-field-AWS_REGION").fill("eu-west-1");
     await page.getByTestId("mcp-section").scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot("settings-mcp.png"), fullPage: false });
     await closeSettings(page);
