@@ -13,7 +13,7 @@ test.describe("model picker", () => {
     const chip = page.getByTestId("model-picker");
     await expect(chip).toHaveAttribute("data-provider", "mock");
     await expect(chip).toHaveAttribute("data-model", "mock-small");
-    await expect(chip).toContainText("Mock Small");
+    await expect(chip).toContainText("Demo model");
 
     await chip.click();
     const panel = page.getByTestId("model-picker-panel");
@@ -130,7 +130,7 @@ test.describe("model picker", () => {
     await expect(page.getByTestId("model-fav-mock-mock-large")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("model-view-favourites")).toContainText("1");
     await page.getByTestId("model-view-favourites").click();
-    await expect(page.getByTestId("model-option-mock-mock-large")).toContainText("Mock");
+    await expect(page.getByTestId("model-option-mock-mock-large")).toContainText("Demo AI");
     await page.getByTestId("model-option-mock-mock-large").click();
     await chip.click();
     await page.getByTestId("model-view-recent").click();

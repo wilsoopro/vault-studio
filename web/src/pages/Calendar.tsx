@@ -34,7 +34,7 @@ export function briefPrivacyCopy(config: { providers?: Record<string, { type?: s
   const name = config?.defaultProvider;
   if (!name) return "No model provider is set (Settings → Providers), so a brief cannot be drafted. The model would get no tools.";
   const type = config?.providers?.[name]?.type;
-  if (type === "mock") return "Provider \"mock\" is an offline stand-in: this meeting stays on this machine. The model gets no tools.";
+  if (type === "mock") return "Demo AI is an offline stand-in: this meeting stays on this machine. The model gets no tools.";
   if (type === "cli") return `Provider "${name}" is an agent CLI, which is refused for meetings: it runs its own tools.`;
   const model = config?.defaultModel ? ` / ${config.defaultModel}` : "";
   return `Drafting sends this meeting's title, time, location, organizer, attendee count and notes to provider "${name}"${model}${type ? ` (${type})` : ""}. The model gets no tools.`;

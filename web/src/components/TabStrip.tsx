@@ -19,6 +19,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { tabsHaveRoom, useStore } from "../store";
 import { MAX_TABS, type Tab } from "../lib/tabs";
+import { providerDisplayName } from "../lib/model-picker";
 
 export interface TabStripViewProps {
   tabs: Tab[];
@@ -32,10 +33,12 @@ export interface TabStripViewProps {
   onClose: (id: string) => void;
   onNew: () => void;
   onMove: (from: number, to: number) => void;
+  /** The name shown for a tab's provider (the demo AI reads "Demo AI"); default: the provider's own name. */
+  engineLabel?: (provider: string) => string;
 }
 
 export function TabStripView(props: TabStripViewProps) {
-  const { tabs, activeTabId, streaming, shown, canAdd, onActivate, onClose, onNew, onMove } = props;
+  const { tabs, activeTabId, streaming, shown, canAdd, onActivate, onClose, onNew, onMove, engineLabel } = props;
   const listRef = useRef<HTMLDivElement>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   // Roving tabindex: the active tab is the Tab stop; with no active tab, the first.
@@ -128,7 +131,7 @@ export function TabStripView(props: TabStripViewProps) {
               >
                 {busy && <span className="vs-tab-spinner" data-testid="chat-tab-spinner" aria-hidden="true" />}
                 <span className="vs-tab-title">{t.title}</span>
-                {t.provider && <span className="vs-tab-engine" data-testid="chat-tab-engine">{t.provider}</span>}
+                {t.provider && <span className="vs-tab-engine" data-testid="chat-tab-engine">{engineLabel ? engineLabel(t.provider) : t.provider}</span>}
                 {t.unread && <span className="vs-tab-dot" data-testid="chat-tab-unread" aria-hidden="true" />}
                 {(busy || t.unread) && <span className="vs-sr-only">{busy ? ", replying" : ", new reply"}</span>}
               </button>
@@ -170,6 +173,7 @@ export function TabStrip() {
   const chats = useStore((s) => s.chats);
   const panes = useStore((s) => s.panes);
   const canAdd = useStore((s) => tabsHaveRoom(s));
+  const providers = useStore((s) => s.config?.providers);
   // Inert behind the open phone sessions drawer (a modal), like PaneGrid.
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   const { activateTab, closeTab, newTab, reorderTabs } = useStore();
@@ -187,6 +191,7 @@ export function TabStrip() {
         onClose={closeTab}
         onNew={() => void newTab()}
         onMove={reorderTabs}
+        engineLabel={(p) => providerDisplayName(p, providers?.[p])}
       />
     </div>
   );

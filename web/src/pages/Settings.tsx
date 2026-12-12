@@ -73,6 +73,7 @@ import {
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
+import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_MODEL_NAME, demoAiName, demoModelName, isDemoAi, providerTypeWord } from "../lib/demo-ai";
 
 function emptyAgent(): AgentSpec {
   return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
@@ -588,13 +589,22 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             }}
           >
             {Object.keys(drafts).map((n) => (
-              <option key={n} value={n}>{n}</option>
+              <option key={n} value={n}>{demoAiName(n, drafts[n]) ?? n}</option>
             ))}
           </select>
         </div>
         <div>
         <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          Model <span style={{ color: "var(--text-faint)" }}>(pick one, or type its ID)</span>
+          {/* The demo AI: the field below holds its id; the label gives the plain name and what it does (no extra row). */}
+          {isDemoAi(drafts[defaultProvider]) ? (
+            <span data-testid="demo-ai-help">
+              {demoModelName(defaultModel) ?? DEMO_MODEL_NAME}. <span style={{ color: "var(--text-faint)" }}>{DEMO_AI_HELP}</span>
+            </span>
+          ) : (
+            <>
+              Model <span style={{ color: "var(--text-faint)" }}>(pick one, or type its ID)</span>
+            </>
+          )}
         </label>
         <div style={{ display: "flex", gap: 8 }}>
           <input
@@ -661,8 +671,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <strong data-testid={`provider-chip-${name}`}>{name}</strong>
-            <span className="vs-chip">{d.type}</span>
+            <strong data-testid={`provider-chip-${name}`}>{demoAiName(name, d) ?? name}</strong>
+            <span className="vs-chip">{providerTypeWord(d.type)}</span>
             <div style={{ flex: 1 }} />
             <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-test-${name}`} title="Asks the provider for its model list. No prompt is sent." onClick={() => void doTest(name)}>
               Test connection
@@ -743,7 +753,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             </div>
           )}
 
-          {d.type === "mock" && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>Demo provider with no real model. Nothing to set up.</div>}
+          {d.type === "mock" && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>{DEMO_AI_HELP}</div>}
 
           {d.type === "cli" && (
             <div style={{ marginBottom: 6 }}>
@@ -810,7 +820,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         <div>
           <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Provider type</label>
           <select className="vs-select" data-testid="add-provider-type" value={newType} onChange={(e) => setNewType(e.target.value)}>
-            {([["bedrock", "AWS Bedrock"], ["anthropic", "Anthropic API key"], ["openai-compatible", "OpenAI-compatible server"], ["mock", "Demo (no real model)"], ["cli", "Agent CLI"]] as const).map(([t, words]) => (
+            {([["bedrock", "AWS Bedrock"], ["anthropic", "Anthropic API key"], ["openai-compatible", "OpenAI-compatible server"], ["mock", DEMO_AI_NAME], ["cli", "Agent CLI"]] as const).map(([t, words]) => (
               <option key={t} value={t}>{words}</option>
             ))}
           </select>

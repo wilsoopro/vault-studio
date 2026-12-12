@@ -16,6 +16,7 @@
 import type { AgentSpec, CliId, CliStatus } from "@shared/types";
 import type { CliSaveBody, ProviderInput, PublicConfig, TestConnectionResult } from "../api/client";
 import { CLI_AGENT_SPEC } from "./cli-agent";
+import { DEMO_AI_NAME } from "./demo-ai";
 
 /**
  * 2026-12-12: the wizard is five steps, one question each, every one
@@ -195,7 +196,7 @@ export function chatAiLabel(config: PublicConfig | undefined): string | undefine
   if (c) return c.label;
   const p = config?.providers[config.defaultProvider];
   if (!p || !config) return undefined;
-  return p.type === "mock" ? "The demo AI" : config.defaultProvider;
+  return p.type === "mock" ? DEMO_AI_NAME : config.defaultProvider;
 }
 
 /**
@@ -680,7 +681,7 @@ export const HELP_MAX_WORDS = 12;
 export const WIZARD_HELP = {
   ai: "Pick the one you already pay for or use at work.",
   signIn: "The tool opens its own window. Studio never sees your password.",
-  signInDemo: "The demo AI needs no sign-in. Press Next.",
+  signInDemo: "Demo AI needs no sign-in. Press Next.",
   signInKey: "This AI uses a key. Change it in Settings.",
   signInNone: "Go back and pick an AI first, or skip this step.",
   signInUnchecked: "Studio cannot check this tool. Sign in, then press Next.",

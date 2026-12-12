@@ -41,13 +41,17 @@ function chunk(text: string, size = 8): string[] {
   return out.length > 0 ? out : [""];
 }
 
+/** The one help line for the demo AI; the same words as web/src/lib/demo-ai.ts DEMO_AI_HELP. */
+const DEMO_HELP = "Echoes your message. Pick a real AI to get answers.";
+
 export class MockProvider implements Provider {
   readonly name = "mock";
 
   async listModels(): Promise<Model[]> {
     return [
-      { id: "mock-small", label: "Mock Small", provider: "mock" },
-      { id: "mock-large", label: "Mock Large", provider: "mock" },
+      // Ids stay "mock-*" (config, sessions, tests); the labels are what a user reads.
+      { id: "mock-small", label: "Demo model", provider: "mock", description: DEMO_HELP },
+      { id: "mock-large", label: "Demo model (large)", provider: "mock", description: DEMO_HELP },
     ];
   }
 

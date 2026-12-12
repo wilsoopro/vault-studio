@@ -202,7 +202,7 @@ test.describe("setup wizard: five steps", () => {
     // End: one summary line. The picked tool is not installed, so "Your AI" changed nothing
     // and counts as skipped like Sign in: three of five; the demo AI stays the chat AI.
     await expect(title(page)).toHaveText("You are set up");
-    await expect(page.getByTestId("setup-summary")).toHaveText("3 of 5 steps done. The demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-summary")).toHaveText("3 of 5 steps done. Demo AI is your chat AI.");
     await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "skipped");
     await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "skipped");
     for (const id of ["folders", "apps", "safety"]) await expect(page.getByTestId(`setup-steps-${id}`)).toHaveAttribute("data-mark", "saved");
@@ -245,7 +245,7 @@ test.describe("setup wizard: five steps", () => {
       await expect(title(page)).toContainText(`Step ${n} of 5:`);
       await page.getByTestId("setup-skip").click();
     }
-    await expect(page.getByTestId("setup-summary")).toHaveText("0 of 5 steps done. The demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-summary")).toHaveText("0 of 5 steps done. Demo AI is your chat AI.");
     for (const id of ["ai", "sign-in", "folders", "apps", "safety"]) await expect(page.getByTestId(`setup-steps-${id}`)).toHaveAttribute("data-mark", "skipped");
     await page.getByTestId("setup-start-chat").click();
     await expect(page.getByTestId("setup-wizard")).toHaveCount(0);

@@ -97,7 +97,7 @@ describe("wizard navigation", () => {
     let s: WizardState = initialWizard;
     for (let i = 0; i < 5; i++) s = wizardReducer(s, { type: "skip" });
     expect(s).toEqual({ index: SETUP_END, saved: [], skipped: ["ai", "sign-in", "folders", "apps", "safety"] });
-    expect(summaryLine(s.saved, "The demo AI")).toBe("0 of 5 steps done. The demo AI is your chat AI.");
+    expect(summaryLine(s.saved, "Demo AI")).toBe("0 of 5 steps done. Demo AI is your chat AI.");
   });
 
   it("the bar fills a fifth per step; the list marks each step", () => {
@@ -138,7 +138,7 @@ describe("the five AI answers", () => {
     expect(choiceFromConfig(config)).toBeUndefined();
     expect(choiceFromConfig(undefined)).toBeUndefined();
     expect(chatAiLabel(withDefault("claude"))).toBe("Claude");
-    expect(chatAiLabel(config)).toBe("The demo AI");
+    expect(chatAiLabel(config)).toBe("Demo AI");
     expect(chatAiLabel(withDefault("anthropic"))).toBe("anthropic");
     expect(chatAiLabel(withDefault("gone"))).toBeUndefined();
   });
@@ -450,7 +450,7 @@ describe("a step counts as done only when its effect happened", () => {
     expect(s).toEqual({ index: 1, saved: [], skipped: [] });
     expect(stepMark(s, 0)).toBe("todo");
     // Skipping the sign-in leaves it not done: the end line does not count it.
-    expect(summaryLine(wizardReducer(s, { type: "skip" }).saved, "The demo AI")).toBe("0 of 5 steps done. The demo AI is your chat AI.");
+    expect(summaryLine(wizardReducer(s, { type: "skip" }).saved, "Demo AI")).toBe("0 of 5 steps done. Demo AI is your chat AI.");
     // The Sign in step made the tool the chat default: "Your AI" is done now, then Sign in.
     s = wizardReducer(wizardReducer(s, { type: "done", id: "ai" }), { type: "next" });
     expect(s).toEqual({ index: 2, saved: ["ai", "sign-in"], skipped: [] });

@@ -133,7 +133,7 @@ export function Connections() {
       <div className="vs-connection-caution"><ShieldCheck size={19} aria-hidden="true" /><p><strong>CLI permissions are different.</strong> A child CLI uses its own tool permissions, not Studio's per-tool approval cards. “Use my own agents &amp; plugins” relaxes confinement. Keep it off until you have reviewed the CLI's configuration.</p></div>
       <Editor title="Configure agent CLIs"><CliToolsSection /></Editor>
       <Editor title="Configure direct API providers"><p>Direct API access is separate from CLI subscription login. Keys stay in the local secret store. Do not paste a subscription login token into an API-key field.</p><ProvidersEditor /></Editor>
-      {Object.values(config?.providers ?? {}).some((p) => p.type === "mock") && <p role="alert" className="vs-connection-error">A mock provider exists in this configuration. It produces synthetic responses, not AI output. Remove it from Providers before using this workspace for real work.</p>}
+      {Object.values(config?.providers ?? {}).some((p) => p.type === "mock") && <p role="alert" className="vs-connection-error">Demo AI is in this configuration. It echoes your message and gives no real answers. Remove it from Providers before using this workspace for real work.</p>}
     </section>}
     {section === "aws" && <AwsGuide />}
     {section === "attachments" && <AttachmentsGuide />}
