@@ -85,8 +85,9 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByText("Obtain temporary AWS credentials", { exact: true })).toBeVisible();
   await expect(page.getByText("aws configure sso", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Attachments & tools", exact: true }).click();
-  await expect(page.getByText(/Direct Crew session control is not implemented/)).toBeVisible();
-  await expect(page.getByText(/Native hooks, rules and plugins are not automatically translated/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Attach deliberately. Review before enabling." })).toBeVisible();
+  // The page no longer compares Studio with other products; docs/CONNECTIONS.md keeps a short note.
+  await expect(page.getByText(/session control is not implemented/)).toHaveCount(0);
   await page.getByText("Workspace folders and files", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Open Files", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agent CLIs", exact: true }).click();
