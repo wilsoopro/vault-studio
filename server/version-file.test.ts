@@ -18,8 +18,9 @@ describe("the app version is the same in every file that states it", () => {
     expect(version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("VERSION.txt is exactly that version on one line", () => {
-    expect(read("VERSION.txt")).toBe(`${version}\n`);
+  // Compared trimmed: a checkout that rewrote the line ending still states the same version.
+  it("VERSION.txt is that version and nothing else", () => {
+    expect(read("VERSION.txt").trim()).toBe(version);
   });
 
   it("package-lock.json states it at the root and for the root package", () => {
