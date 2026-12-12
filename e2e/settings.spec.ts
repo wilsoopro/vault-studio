@@ -397,7 +397,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     // Under Advanced: the YOLO tick. It is sent by the same Save.
     await openSettingsTab(page, "assistant", true);
     await page.getByTestId("approval-yolo").check();
-    await expect(page.getByTestId("approval-help")).toHaveText("YOLO is on: Studio never asks. Switch it off under Advanced.");
+    await expect(page.getByTestId("approval-help")).toHaveText("No limits is on: Studio never asks. Switch it off under Advanced.");
     await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
     const fs = await import("node:fs");

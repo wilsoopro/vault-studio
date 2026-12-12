@@ -41,8 +41,8 @@ describe("SafetyLevelView (Basics)", () => {
 
   it("a config that already has YOLO on says so in red and points to Advanced; it cannot be picked here", () => {
     const html = level("yolo");
-    expect(html).toContain('<option value="yolo" disabled="" selected="">YOLO (set under Advanced)</option>');
-    expect(html).toMatch(/data-testid="approval-help" style="[^"]*color:var\(--danger\)[^"]*">YOLO is on/);
+    expect(html).toContain('<option value="yolo" disabled="" selected="">No limits (set under Advanced)</option>');
+    expect(html).toMatch(/data-testid="approval-help" style="[^"]*color:var\(--danger\)[^"]*">No limits is on/);
   });
 });
 
@@ -52,7 +52,8 @@ describe("SafetyYoloView (Advanced)", () => {
   it("is a tick that is off for the three choices and on for YOLO", () => {
     for (const c of SAFETY_CHOICES) expect(yolo(c.mode)).not.toContain('checked=""');
     expect(yolo("yolo")).toContain('checked=""');
-    expect(yolo("ask")).toContain("YOLO: never ask");
+    expect(yolo("ask")).toContain("No limits: never ask");
+    expect(yolo("ask")).not.toContain("YOLO");
     expect(yolo("ask")).toContain(YOLO_HELP);
   });
 

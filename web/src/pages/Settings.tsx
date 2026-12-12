@@ -73,6 +73,7 @@ import {
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
+import { APPROVAL_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_SHORT } from "../lib/approval-modes";
 import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_MODEL_NAME, demoAiName, demoModelName, isDemoAi, providerTypeWord } from "../lib/demo-ai";
 
 function emptyAgent(): AgentSpec {
@@ -171,8 +172,8 @@ export function AgentEditor() {
           <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Approval mode (how often Studio asks before this agent acts)</label>
           <select className="vs-select" data-testid="agent-approval" value={draft.approvalMode} onChange={(e) => setDraft({ ...draft, approvalMode: e.target.value as AgentSpec["approvalMode"] })}>
             {/* Plain words only: the raw mode id is not shown. */}
-            {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
-              <option key={m} value={m}>{words}</option>
+            {APPROVAL_MODES.map((m) => (
+              <option key={m} value={m} title={SAFETY_WORDS[m].help}>{m === TIMED_MODE ? TIMED_MODE_SHORT : SAFETY_WORDS[m].label}</option>
             ))}
           </select>
           {err && <div style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}

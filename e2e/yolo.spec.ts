@@ -21,7 +21,7 @@ test.describe("YOLO mode", () => {
     await expect(page.getByTestId("yolo-banner")).toBeVisible();
     // The chip counts the grant down while it runs.
     await expect(page.getByTestId("approval-mode")).toHaveAttribute("data-mode", "yolo");
-    await expect(page.getByTestId("approval-mode")).toContainText(/YOLO \d+ min/);
+    await expect(page.getByTestId("approval-mode")).toContainText(/No limits \d+ min/);
 
     // The default `general` agent is read-only (no shell: the allowlist refuses first);
     // the denylist is the layer AFTER the allowlist, so drive an agent that has shell.

@@ -1,18 +1,20 @@
 /**
  * web/src/components/ApprovalPicker.tsx — the composer's approval chip and
- * menu (design 2026-12-11, D14, mock 2). Each mode has its name, an icon and
- * one line on what the engine does. YOLO's durations sit in its row (no
+ * menu (design 2026-12-11, D14, mock 2). The menu lists the three everyday
+ * levels by the same names as the wizard and Settings (lib/approval-modes.ts),
+ * each with an icon and one help line. The timed fourth mode, "No limits
+ * (timed)", sits behind More with its warning; its durations sit in its row (no
  * separate confirm card), and the chip counts its time down. On an agent CLI
  * the chip says the CLI only reads, and the menu says these modes apply to
  * Vault Studio's own tools; the pane keeps its mode for when the chat moves
  * back to an API provider.
  */
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { BookOpen, CaretDown, Check, Lightning, Lock, ShieldCheck, Shield } from "@phosphor-icons/react";
 import type { ApprovalMode } from "@shared/types";
 import { useStore, type Pane } from "../store";
 import { Popover, type PopoverCloseReason } from "./Popover";
-import { APPROVAL_INFO, APPROVAL_MODES, cliChatPermissions, formatYoloLeft } from "../lib/approval-modes";
+import { PLAIN_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_WARNING, cliChatPermissions, formatYoloLeft, timedChipText } from "../lib/approval-modes";
 import { providerDisplayName } from "../lib/model-picker";
 import { runsOwnTools } from "../lib/agent-fit";
 
@@ -52,7 +54,7 @@ export function ApprovalPicker({
   const pc = pane.provider ? config?.providers[pane.provider] : undefined;
   const cli = runsOwnTools(pc) ? cliChatPermissions(providerDisplayName(pane.provider!, pc)) : undefined;
   const mode: ApprovalMode = yolo.active ? "yolo" : pane.approvalMode;
-  const text = cli ? cli.chip : yolo.active ? `YOLO ${formatYoloLeft(yolo.remainingSec)}` : APPROVAL_INFO[mode].label;
+  const text = cli ? cli.chip : yolo.active ? timedChipText(yolo.remainingSec) : SAFETY_WORDS[mode].label;
   return (
     <>
       <button
@@ -86,6 +88,10 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
   const durations = useStore((s) => s.config?.yolo.durations ?? [15, 30, 60]);
   const providerName = useStore((s) => (pane.provider ? providerDisplayName(pane.provider, s.config?.providers[pane.provider]) : ""));
   const current: ApprovalMode = yolo.active ? "yolo" : pane.approvalMode;
+  const timed = SAFETY_WORDS[TIMED_MODE];
+  const [more, setMore] = useState(false);
+  // While the timed mode runs its row always shows (its timer and Restart live there).
+  const moreOpen = more || current === "yolo";
 
   // Up / Down move between the modes; Enter or Space picks (native for buttons).
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -105,30 +111,9 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
         <span>Approval</span>
         {providerName && <span>This chat runs on {providerName}</span>}
       </div>
-      {APPROVAL_MODES.map((m) => {
-        const info = APPROVAL_INFO[m];
+      {PLAIN_MODES.map((m) => {
+        const info = SAFETY_WORDS[m];
         const checked = current === m;
-        if (m === "yolo") {
-          return (
-            <div key={m} className="vs-approval-item" data-testid="approval-yolo" data-mode="yolo" role="menuitemradio" aria-checked={checked} aria-label={`${info.label}: ${info.description}`}>
-              <span className="vs-approval-icon">{ICONS[m]}</span>
-              <span className="vs-approval-text">
-                <span className="vs-approval-label">{info.label}</span>
-                <span className="vs-approval-desc">
-                  {yolo.active ? `On for every chat: ${formatYoloLeft(yolo.remainingSec)} left. Pick another mode to end it now.` : info.description}
-                </span>
-                <span className="vs-approval-durations">
-                  {durations.map((d, k) => (
-                    <button key={d} type="button" className="vs-yolo-duration" data-testid={`yolo-${d}`} data-approval-item data-autofocus={checked && k === 0 ? "" : undefined} onClick={() => onYolo(d)}>
-                      {yolo.active ? `Restart: ${d} min` : `${d} min`}
-                    </button>
-                  ))}
-                </span>
-              </span>
-              {checked && <Check size={15} className="vs-model-check" aria-hidden="true" />}
-            </div>
-          );
-        }
         return (
           <button
             key={m}
@@ -146,12 +131,36 @@ function ApprovalMenu({ pane, cliNote, onChoose, onYolo }: { pane: Pane; cliNote
             <span className="vs-approval-icon">{ICONS[m]}</span>
             <span className="vs-approval-text">
               <span className="vs-approval-label">{info.label}</span>
-              <span className="vs-approval-desc">{info.description}</span>
+              <span className="vs-approval-desc">{info.help}</span>
             </span>
             {checked && <Check size={15} className="vs-model-check" aria-hidden="true" />}
           </button>
         );
       })}
+      {/* The timed fourth mode is not an everyday choice: it sits behind More (open while it runs). */}
+      <button type="button" className="vs-approval-more" data-testid="approval-more" data-approval-item aria-expanded={moreOpen} title="Show the timed mode that never asks" onClick={() => setMore(!moreOpen)}>
+        <CaretDown size={12} aria-hidden="true" style={moreOpen ? { transform: "rotate(180deg)" } : undefined} />
+        {moreOpen ? "Less" : "More"}
+      </button>
+      {moreOpen && (
+        <div className="vs-approval-item" data-testid="approval-yolo" data-mode="yolo" role="menuitemradio" aria-checked={current === "yolo"} aria-label={`${timed.label}: ${TIMED_MODE_WARNING}`}>
+          <span className="vs-approval-icon">{ICONS.yolo}</span>
+          <span className="vs-approval-text">
+            <span className="vs-approval-label">{timed.label}</span>
+            <span className="vs-approval-desc">
+              {yolo.active ? `On for every chat: ${formatYoloLeft(yolo.remainingSec)} left. Pick another mode to end it now.` : TIMED_MODE_WARNING}
+            </span>
+            <span className="vs-approval-durations">
+              {durations.map((d, k) => (
+                <button key={d} type="button" className="vs-yolo-duration" data-testid={`yolo-${d}`} data-approval-item data-autofocus={current === "yolo" && k === 0 ? "" : undefined} onClick={() => onYolo(d)}>
+                  {yolo.active ? `Restart: ${d} min` : `${d} min`}
+                </button>
+              ))}
+            </span>
+          </span>
+          {current === "yolo" && <Check size={15} className="vs-model-check" aria-hidden="true" />}
+        </div>
+      )}
       {cliNote && <div className="vs-approval-cli-note" data-testid="approval-cli-note">{cliNote}</div>}
     </div>
   );

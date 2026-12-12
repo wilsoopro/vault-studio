@@ -83,6 +83,7 @@ test.describe("chat polish", () => {
 
     // The YOLO row of the approval menu always reads in the theme's warning colour.
     await page.getByTestId("approval-mode").click();
+    await page.getByTestId("approval-more").click();
     await expect(page.getByTestId("approval-yolo")).toBeVisible();
     const colours = await page.evaluate(() => {
       const probe = document.createElement("span");

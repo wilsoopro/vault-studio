@@ -42,8 +42,19 @@ export async function pickApproval(scope: Scope, mode: "ask" | "trust-reads" | "
   await expect(scope.getByTestId("approval-mode").first()).toHaveAttribute("data-mode", mode);
 }
 
+/**
+ * In the open approval menu, show the timed mode's row ("No limits (timed)").
+ * It sits behind More, and is already open while the timed mode runs.
+ */
+export async function openTimedRow(scope: Scope): Promise<void> {
+  const more = scope.getByTestId("approval-more");
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  await expect(scope.getByTestId("approval-yolo")).toBeVisible();
+}
+
 /** Start YOLO for one of its offered durations. */
 export async function startYolo(scope: Scope, minutes: 15 | 30 | 60): Promise<void> {
   await scope.getByTestId("approval-mode").first().click();
+  await openTimedRow(scope);
   await scope.getByTestId(`yolo-${minutes}`).click();
 }
