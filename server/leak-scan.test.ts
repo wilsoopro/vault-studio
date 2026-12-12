@@ -17,6 +17,8 @@ const SITE_CODE = "PER" + "4";
 const ACCOUNT_ID = "1234567" + "89012"; // 12 digits once joined
 const A2Z_HOST = "build." + "a2z" + ".com";
 const TOOL_NAME = "Isen" + "gard";
+const NPM_SCOPE = "@am" + "zn/";
+const AGENT_HOME = "." + "aki";
 
 let dir: string;
 beforeEach(() => {
@@ -122,6 +124,32 @@ describe("leak-scan.mjs", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("package-lock.json");
     expect(r.stderr).toContain("codeartifact host");
+  });
+
+  it.each(["package.json", "package-lock.json"])("exits 1 on an employer npm scope in %s", (name) => {
+    fs.writeFileSync(path.join(dir, name), `{"name":"${NPM_SCOPE}vault-studio"}\n`);
+    const r = runScan(dir);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("employer npm scope");
+  });
+
+  it("allows the employer npm scope outside the package manifests", () => {
+    fs.writeFileSync(path.join(dir, "note.md"), `Do not name the package ${NPM_SCOPE}vault-studio.\n`);
+    const r = runScan(dir);
+    expect(r.status).toBe(0);
+  });
+
+  it.each([`~/${AGENT_HOME}/tmp`, `path.join(os.homedir(), "${AGENT_HOME}")`])("exits 1 on the private agent home folder: %#", (text) => {
+    fs.writeFileSync(path.join(dir, "bad.ts"), `// ${text}\n`);
+    const r = runScan(dir);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("private agent home folder");
+  });
+
+  it("does not flag a file extension that only looks like the private agent home folder", () => {
+    fs.writeFileSync(path.join(dir, "ok.md"), `Open notes${AGENT_HOME} or ${AGENT_HOME}do.\n`);
+    const r = runScan(dir);
+    expect(r.status).toBe(0);
   });
 
   it("flags a CodeArtifact host in any scanned file", () => {

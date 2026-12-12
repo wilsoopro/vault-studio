@@ -11,8 +11,8 @@ type Srv = { baseURL: string; token: string };
 
 export const test = base.extend<{ server: Srv }, object>({
   server: async ({}, use) => {
-    // Under ~/.aki/tmp (always writable for the agent host) unless NAV_TMP overrides it.
-    const tmp = process.env["NAV_TMP"] ?? path.join(os.homedir(), ".aki", "tmp");
+    // Under the OS temp folder unless NAV_TMP overrides it.
+    const tmp = process.env["NAV_TMP"] ?? os.tmpdir();
     fs.mkdirSync(tmp, { recursive: true });
     const home = fs.mkdtempSync(path.join(tmp, "vs-nav-home-"));
     const root = fs.mkdtempSync(path.join(tmp, "vs-nav-root-"));

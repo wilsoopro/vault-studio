@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
-import { buildDesktopConfig, desktopCliBaseEnv, desktopRequestAllowed, realResolve, resolveDesktopDataHome, runningDesktop, startDesktop, validateDataHome, type DesktopHandle } from "./desktop.js";
+import { buildDesktopConfig, desktopCliBaseEnv, desktopHomeBases, desktopRequestAllowed, realResolve, resolveDesktopDataHome, runningDesktop, startDesktop, validateDataHome, type DesktopHandle } from "./desktop.js";
 import { browserArgv, findBrowser } from "./desktop-browser.js";
 import { cliEnv } from "./providers/cli/spawn.js";
 import { folderGuard } from "./folders.js";
@@ -124,18 +124,23 @@ describe("desktop pure rules", () => {
   });
 });
 
-describe("desktop link and ~/.aki hardening", () => {
-  const fixtureBase = path.join(os.homedir(), ".aki", "tmp", "vault-studio-desktop-tests");
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// A data home must sit inside an authorised folder; the project is one. `.vitest/` is
+// gitignored and skipped by the leak scan, so fixtures never touch a real data home.
+const fixtureBase = path.join(projectRoot, ".vitest", "desktop-tests");
+
+describe("desktop link and data home hardening", () => {
   let dir = "";
   afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = ""; });
-  const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-  it("refuses ~/.aki paths other than the dedicated subfolders", () => {
-    const aki = path.join(os.homedir(), ".aki");
-    for (const p of [aki, path.join(aki, "profiles_v3"), path.join(aki, "memories"), path.join(aki, "credentials", "x")]) {
+  it("refuses paths in the app's own data home other than the dedicated subfolders", () => {
+    // Paths are only validated here, never created or read.
+    const studioHome = path.dirname(desktopHomeBases()[0]!);
+    for (const p of [studioHome, path.join(studioHome, "agents"), path.join(studioHome, "memory"), path.join(studioHome, "secrets", "x")]) {
       expect(() => resolveDesktopDataHome({ VAULT_DESKTOP_DATA_HOME: p }, projectRoot)).toThrow(/authorised|too broad/);
     }
-    expect(() => resolveDesktopDataHome({ VAULT_DESKTOP_DATA_HOME: path.join(aki, "tmp", "desk-x") }, projectRoot)).not.toThrow();
+    expect(() => resolveDesktopDataHome({ VAULT_DESKTOP_DATA_HOME: path.join(studioHome, "tmp", "desk-x") }, projectRoot)).not.toThrow();
+    expect(() => resolveDesktopDataHome({ VAULT_DESKTOP_DATA_HOME: path.join(studioHome, "desktop") }, projectRoot)).not.toThrow();
   });
 
   it("allows a data home in the folder two levels up only when it is a real Obsidian vault", () => {
@@ -224,7 +229,6 @@ describe("desktop link and ~/.aki hardening", () => {
 });
 
 describe("desktop server boot", () => {
-  const fixtureBase = path.join(os.homedir(), ".aki", "tmp", "vault-studio-desktop-tests");
   const testDir = (): string => {
     fs.mkdirSync(fixtureBase, { recursive: true });
     return fs.mkdtempSync(path.join(fixtureBase, "vs-test-"));

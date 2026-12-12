@@ -12,9 +12,9 @@ a Windows browser displaying Studio does not prove its shell or CLI adapter work
 WSL is a separate environment: install and sign in inside the same distribution,
 OS user and host that runs Studio. WSL and Linux have not been live-validated here.
 
-Keep work and personal use in separate OS users or isolated environments. Separate
+Keep accounts you want apart in separate OS users or isolated environments. Separate
 Studio data directories alone do not isolate CLI credentials, tools or network
-access. Use only approved providers for internal/customer data. Never put passwords,
+access. Each provider sees what you send it, so read its terms first. Never put passwords,
 OAuth tokens, cookies or AWS keys in a prompt or source file.
 
 Open **Connections**. The flow is **choose account > sign in locally > attach
@@ -161,7 +161,7 @@ Source: [Antigravity CLI headless mode](https://antigravity.google/docs/cli/head
    For a remote/browser-limited host, AWS documents `kiro-cli login --use-device-flow`,
    with restrictions on external identity-provider authentication.
 4. Enable Kiro CLI for chat. Kiro login does **not** supply AWS credentials for
-   Bedrock, and this adapter does **not** connect a KiroCrew gateway or its sessions.
+   Bedrock, and this adapter does **not** connect any agent gateway or its sessions.
 
 Source: [AWS Kiro authentication guidance](https://repost.aws/knowledge-center/kiro-iam-identity-center-auth).
 
@@ -246,8 +246,9 @@ Implementation: `server/providers/bedrock.ts`, `server/index.ts` (`/providers/te
   install ECC hooks, rules, plugins, AgentShield or its orchestration services.
   ECC-in-CLI behaviour depends on the supported CLI's own configuration and
   permissions. Compatibility of individual ECC skills remains untested.
-- **KiroCrew:** no gateway/session/approval bridge is implemented. A Kiro CLI
-  adapter is not full Crew compatibility.
+- **Agent gateways:** an orchestration system with its own gateway and agent
+  runtime is not attached. No gateway/session/approval bridge is implemented, and
+  a CLI adapter does not connect one.
 - **Panels:** browser frames are sandboxed, but server plugins run as trusted code
   with the server user's privileges. Review them before loading.
 

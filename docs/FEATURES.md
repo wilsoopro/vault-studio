@@ -13,8 +13,8 @@ count as verified model access.
 - [Account and connection setup](CONNECTIONS.md)
 - [Integration and security audit](AUDIT-2026-10-12.md)
 
-**Current release limit:** this is not a drop-in KiroCrew gateway or an ECC
-runtime. Crew sessions/approvals are not connected. Importing a skill does not
+**Current release limit:** this is not a drop-in agent gateway or an ECC
+runtime. Gateway sessions/approvals are not connected. Importing a skill does not
 install ECC hooks, rules or plugins. CLI-internal tools use their own permissions,
 not Studio approval cards. Read the audit before enabling tools or own-config mode.
 

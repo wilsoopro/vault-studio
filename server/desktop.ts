@@ -407,16 +407,24 @@ export function isObsidianVault(dir: string): boolean {
   }
 }
 
+/**
+ * The only folders under the app's own data home (~/.vault-studio) a desktop data home may use.
+ * The rest of that folder holds the full app's token, settings and secrets.
+ */
+export function desktopHomeBases(): string[] {
+  const studioHome = path.join(os.homedir(), ".vault-studio");
+  return [path.join(studioHome, "tmp"), path.join(studioHome, "desktop")];
+}
+
 /** Default data home: project/.desktop-data unless the caller chose one explicitly. */
 export function resolveDesktopDataHome(env: NodeJS.ProcessEnv, projectRoot: string): string {
   const vaultRoot = path.resolve(projectRoot, "..", "..");
   // The folder two levels up is an allowed base only when it really is the Vault, so a copy
   // unzipped elsewhere (e.g. /tmp/x/app) cannot widen its own data home. It stays forbidden either way.
   const vaultBases = isObsidianVault(vaultRoot) ? [vaultRoot] : [];
-  // Only dedicated ~/.aki subfolders; the rest of ~/.aki holds credentials and profiles.
-  const akiBases = [path.join(os.homedir(), ".aki", "tmp"), path.join(os.homedir(), ".aki", "vault-studio-desktop")];
+  const studioBases = desktopHomeBases();
   const chosen = env["VAULT_DESKTOP_DATA_HOME"]?.trim() || path.join(projectRoot, ".desktop-data");
-  return validateDataHome(chosen, [projectRoot, ...vaultBases, ...akiBases], [os.homedir(), vaultRoot, path.dirname(projectRoot)]);
+  return validateDataHome(chosen, [projectRoot, ...vaultBases, ...studioBases], [os.homedir(), vaultRoot, path.dirname(projectRoot)]);
 }
 
 // ---- child entry (IPC) ----

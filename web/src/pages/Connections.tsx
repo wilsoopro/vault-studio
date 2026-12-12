@@ -72,12 +72,6 @@ function AttachmentsGuide() {
     <Editor title="MCP tools and data connectors"><p>MCP connects agents to tools and data. Preview imported configuration, review secrets and permissions, then test and enable selected servers. Each agent also needs an explicit server allowlist.</p><McpSection /></Editor>
     <Editor title="Skills and reusable instructions"><p>Import reviewed SKILL.md folders from a local checkout. Preview the actual files before accepting. A skill import does not install ECC hooks or guarantee that commands referenced by the skill exist.</p><SkillsSection /></Editor>
     <Editor title="Agents and their tool permissions"><AgentEditor /></Editor>
-    <div className="vs-interop">
-      <h3>Where ECC and KiroCrew fit</h3>
-      <div><strong>ECC</strong><p>A harness configuration and workflow toolkit. Review selected skills for import, or use it inside its supported CLI. Native hooks, rules and plugins are not automatically translated into Studio's agent loop.</p><SourceLink href="https://github.com/affaan-m/ecc">ECC repository</SourceLink></div>
-      <div><strong>KiroCrew</strong><p>An orchestration system with its own gateway and agent runtime. Kiro CLI support does not attach a Crew gateway, its running sessions or its permission system. Direct Crew session control is not implemented here.</p><SourceLink href="https://github.com/kirodotdev/kirocrew">KiroCrew repository</SourceLink></div>
-      <div><strong>Local panels</strong><p>Use the existing plugin API for your own apps. Panel frames are isolated in the browser, but server-side plugins run as trusted code with Studio's privileges. Install only code you have reviewed.</p><button type="button" className="vs-btn vs-btn-ghost" onClick={() => setView("panels")}>Open Panels</button></div>
-    </div>
   </section>;
 }
 
@@ -116,7 +110,7 @@ export function Connections() {
   return <div className="vs-scroll vs-connections" data-testid="connections-view">
     <header className="vs-connections-hero">
       <div><p className="vs-eyebrow"><PlugsConnected size={16} aria-hidden="true" /> CONNECTIONS</p><h1>Your tools.<br />One workbench.</h1><p>Choose an account, sign in with its official tool, then bring the right context into Studio.</p></div>
-      <aside className="vs-boundary-note"><ShieldCheck size={23} aria-hidden="true" /><strong>Keep work and personal separate.</strong><p>Use approved providers for internal or customer data. A personal Claude, Google or Kiro login is not approval to send it there.</p><p>Separate data homes alone are not a security boundary. Use separate OS users or isolated environments for different trust levels.</p></aside>
+      <aside className="vs-boundary-note"><ShieldCheck size={23} aria-hidden="true" /><strong>Know where your data goes.</strong><p>Each provider sees what you send it. Read its terms first.</p><p>Separate data folders do not isolate accounts. Use separate OS users instead.</p></aside>
     </header>
     <ol className="vs-workflow-strip" aria-label="Connection workflow"><li><span>01</span> Choose account</li><li><span>02</span> Sign in locally</li><li><span>03</span> Attach context</li><li><span>04</span> Review &amp; run</li></ol>
     <ToolsBoard autoCheck={false} onOpen={openToolTarget} />

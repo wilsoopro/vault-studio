@@ -39,7 +39,7 @@ function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Build the rule set. Each rule has a label and a RegExp. */
+/** Build the rule set. Each rule has a label, a RegExp and an optional `only` set of file names. */
 function buildRules() {
   const rules = [
     { label: "internal a2z host", re: /[a-z0-9.-]+\.a2z\.com/i },
@@ -57,6 +57,11 @@ function buildRules() {
     { label: "aws access key id", re: /\bAKIA[0-9A-Z]{16}\b/ },
     // Site codes like XYZ1 (exactly three uppercase letters + one digit).
     { label: "site code", re: /\b[A-Z]{3}\d\b/ },
+    // An employer-scoped npm name implies ownership and cannot be published.
+    // Only the package manifests: docs may name the scope when explaining it.
+    { label: "employer npm scope", re: /@amzn\//i, only: new Set(["package.json", "package-lock.json"]) },
+    // A private agent host's home folder (as a path segment, with or without a slash after it).
+    { label: "private agent home folder", re: /(?<![\w-])\.aki(?![\w-])/i },
   ];
 
   // Current user's login (derived, not hardcoded) and their home dir.
@@ -108,8 +113,11 @@ for (const file of walk(scanRoot)) {
   if (!shouldScan(file)) continue;
   const rel = path.relative(scanRoot, file);
   const lines = fs.readFileSync(file, "utf8").split("\n");
+  const base = path.basename(file);
   for (let i = 0; i < lines.length; i++) {
     for (const rule of RULES) {
+      // A rule with `only` applies to those file names and nowhere else.
+      if (rule.only && !rule.only.has(base)) continue;
       const m = rule.re.exec(lines[i]);
       if (m) findings.push(`${rel}:${i + 1}: [${rule.label}] ${m[0]}`);
     }

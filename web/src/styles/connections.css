@@ -66,10 +66,6 @@
 .vs-profile-label { display: block; margin: 22px 0 8px; font-size: 13px; }
 .vs-connection-steps .vs-input { max-width: 400px; }
 .vs-connection-steps .vs-command-line { max-width: 720px; margin-block: 10px; }
-.vs-interop { margin-top: 38px; }
-.vs-interop > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 22px; border-top: 1px solid var(--border); padding-block: 20px; }
-.vs-interop > div p { margin: 0; color: var(--text-dim); font-size: 13px; }
-.vs-interop > div > a, .vs-interop > div > button { grid-column: 2; justify-self: start; }
 .vs-connections-footer { color: var(--text-dim); font-size: 12px; border-top: 1px solid var(--border); margin-top: 38px; padding-block: 22px; }
 .vs-connection-error { color: var(--danger); font-size: 13px; }
 .vs-connections :is(button, a, summary, input):focus-visible, .vs-home-flow button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -106,8 +102,6 @@
   .vs-provider-choice { padding: 16px 12px; }
   .vs-connection-editor-body { padding: 14px; }
   .vs-connection-steps > li { padding-left: 32px; }
-  .vs-interop > div { grid-template-columns: 1fr; }
-  .vs-interop > div > a, .vs-interop > div > button { grid-column: 1; }
   .vs-connections .vs-seg { flex-wrap: wrap; }
   .vs-connections :is(.vs-btn, .vs-source-link) { min-height: 44px; }
 }
