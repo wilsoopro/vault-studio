@@ -17,23 +17,28 @@ import {
   WIZARD_HELP,
   WIZARD_TEXT,
   advanceKind,
+  aiStepPlan,
   chatAiLabel,
   choiceFromConfig,
+  createSignInFlow,
   droppedFolderPath,
   initialSafety,
   initialWizard,
   parseProgress,
   phaseOfCli,
+  pollSlot,
   progressPct,
   providerSaveBody,
   safetySaveBody,
   serializeProgress,
   signInOpenFailedLine,
+  signInStepPlan,
   signInTarget,
   startSignInPoll,
   stepMark,
   summaryLine,
   wizardReducer,
+  type PollOptions,
   type WizardState,
 } from "./setup-wizard";
 import { SAFETY_CHOICES } from "../components/SafetyLevel";
@@ -297,12 +302,21 @@ describe("a dropped folder", () => {
 });
 
 describe("safety level", () => {
-  it("opens on Ask before changes, unless what is in force is safer", () => {
+  it("opens on the level in force, so Next never loosens it unpicked", () => {
     expect(initialSafety("ask")).toBe("ask");
     expect(initialSafety("trust-reads")).toBe("trust-reads");
-    expect(initialSafety("trust")).toBe("trust-reads");
-    expect(initialSafety("yolo")).toBe("trust-reads");
-    expect(initialSafety(undefined)).toBe("trust-reads");
+    // A user on "Don't ask" sees "Don't ask", not "Ask before changes".
+    expect(initialSafety("trust")).toBe("trust");
+  });
+
+  it("never opens on a looser level than the one in force", () => {
+    const rank = ["ask", "trust-reads", "trust", "yolo"];
+    for (const inForce of rank) expect(rank.indexOf(initialSafety(inForce))).toBeLessThanOrEqual(rank.indexOf(inForce));
+    // YOLO is not one of the three: the nearest level that is not looser.
+    expect(initialSafety("yolo")).toBe("trust");
+    // No value: the server's own default is "ask", so nothing looser is preselected.
+    expect(initialSafety(undefined)).toBe("ask");
+    expect(initialSafety("something-new")).toBe("ask");
   });
 
   it("the save changes the safety level and nothing else", () => {
@@ -330,20 +344,251 @@ describe("safety level", () => {
   });
 });
 
-describe("Next on a step where nothing was done counts as a skip", () => {
-  const facts = { target: "cli" as const, folders: 1, apps: 1 };
-  it("sign in with no AI, folders with none added, apps with none on", () => {
-    expect(advanceKind("sign-in", { ...facts, target: "none" })).toBe("skip");
-    // Not installed is not an error: Next moves on, and the step is not called done.
-    expect(advanceKind("sign-in", { ...facts, toolMissing: true })).toBe("skip");
-    expect(advanceKind("folders", { ...facts, toolMissing: true })).toBe("next");
-    expect(advanceKind("folders", { ...facts, folders: 0 })).toBe("skip");
-    expect(advanceKind("apps", { ...facts, apps: 0 })).toBe("skip");
+const claude = AI_CHOICES.find((c) => c.id === "claude")!;
+const bedrock = AI_CHOICES.find((c) => c.id === "bedrock")!;
+const READY = { installed: true, auth: "ok", label: "Claude Code" } as const;
+const SIGN_IN = { installed: true, auth: "login-needed", label: "Claude Code" } as const;
+const UNCHECKED = { installed: true, auth: "unknown", label: "Claude Code" } as const;
+const MISSING = { installed: false, auth: "unknown", label: "Claude Code" } as const;
+
+describe("step 1: what Next does with the answer", () => {
+  it("chat already uses the picked AI: nothing to save, the step is done", () => {
+    expect(aiStepPlan(claude, "claude", SIGN_IN)).toBe("keep");
+    expect(aiStepPlan(bedrock, "bedrock", undefined)).toBe("keep");
   });
-  it("every other Next counts as done", () => {
-    for (const s of SETUP_STEPS) expect(advanceKind(s.id, facts)).toBe("next");
-    expect(advanceKind("sign-in", { ...facts, target: "demo" })).toBe("next");
-    expect(advanceKind("ai", { target: "none", folders: 0, apps: 0 })).toBe("next");
+
+  it("a signed-in tool becomes the chat default at once", () => {
+    expect(aiStepPlan(claude, undefined, READY)).toBe("make-default");
+    expect(aiStepPlan(claude, "bedrock", READY)).toBe("make-default");
+  });
+
+  it("a tool that is not signed in, cannot be checked or is still being checked is only remembered", () => {
+    expect(aiStepPlan(claude, undefined, SIGN_IN)).toBe("remember");
+    expect(aiStepPlan(claude, undefined, UNCHECKED)).toBe("remember");
+    expect(aiStepPlan(claude, undefined, undefined)).toBe("remember");
+  });
+
+  it("a tool that is not installed is not made the default: the step is skipped", () => {
+    expect(aiStepPlan(claude, undefined, MISSING)).toBe("missing");
+    expect(advanceKind("ai", { ai: "missing", folders: 0, apps: 0 })).toBe("skip");
+  });
+
+  it("AWS Bedrock is never the chat default before its test: step 1 only remembers it", () => {
+    // Also for a user whose chat already runs on a working tool.
+    expect(aiStepPlan(bedrock, "claude", undefined)).toBe("remember");
+    expect(aiStepPlan(bedrock, undefined, undefined)).toBe("remember");
+  });
+});
+
+describe("step 2: what Next does about the sign-in", () => {
+  const cli = signInTarget("claude", config);
+  const facts = { target: cli, tool: READY, isDefault: true, bedrockTested: false, providerTested: false };
+
+  it("signed in and already the chat default: done", () => {
+    expect(signInStepPlan(facts)).toEqual({ kind: "done" });
+  });
+
+  it("signed in (or a tool Studio cannot check) but not the default yet: it becomes the default", () => {
+    expect(signInStepPlan({ ...facts, isDefault: false })).toEqual({ kind: "make-default" });
+    expect(signInStepPlan({ ...facts, tool: UNCHECKED, isDefault: false })).toEqual({ kind: "make-default" });
+  });
+
+  it("not signed in blocks Next with one red line, even when the tool already is the default", () => {
+    for (const isDefault of [true, false]) {
+      expect(signInStepPlan({ ...facts, tool: SIGN_IN, isDefault })).toEqual({ kind: "blocked", line: "Claude Code is not signed in. Press Sign in, then Check again." });
+    }
+    expect(signInStepPlan({ ...facts, tool: undefined })).toMatchObject({ kind: "blocked", line: expect.stringMatching(/still being checked/) });
+  });
+
+  it("a tool that is not installed is skipped, with no red line", () => {
+    expect(signInStepPlan({ ...facts, tool: MISSING, isDefault: false })).toEqual({ kind: "skip" });
+  });
+
+  it("AWS Bedrock becomes the chat default only once its test passed", () => {
+    const b = { ...facts, target: signInTarget("bedrock", config), tool: undefined, isDefault: false };
+    expect(signInStepPlan(b)).toEqual({ kind: "blocked", line: WIZARD_TEXT.bedrockNotTested });
+    expect(signInStepPlan({ ...b, bedrockTested: true })).toEqual({ kind: "make-default" });
+    expect(signInStepPlan({ ...b, bedrockTested: true, isDefault: true })).toEqual({ kind: "done" });
+  });
+
+  it("nothing to sign in to is a skip; a key counts only once it was tested", () => {
+    expect(signInStepPlan({ ...facts, target: { kind: "none" } })).toEqual({ kind: "skip" });
+    // The demo AI needs no sign-in, so no sign-in happened.
+    expect(signInStepPlan({ ...facts, target: { kind: "demo" } })).toEqual({ kind: "skip" });
+    expect(signInStepPlan({ ...facts, target: { kind: "key", name: "anthropic" } })).toEqual({ kind: "skip" });
+    expect(signInStepPlan({ ...facts, target: { kind: "key", name: "anthropic" }, providerTested: true })).toEqual({ kind: "done" });
+  });
+});
+
+describe("a step counts as done only when its effect happened", () => {
+  const facts = { folders: 1, apps: 1 };
+  it("your AI: done when chat uses it, passed on when only remembered, skipped when not installed", () => {
+    expect(advanceKind("ai", { ...facts, ai: "keep" })).toBe("next");
+    expect(advanceKind("ai", { ...facts, ai: "make-default" })).toBe("next");
+    expect(advanceKind("ai", { ...facts, ai: "remember" })).toBe("pass");
+    expect(advanceKind("ai", { ...facts, ai: "missing" })).toBe("skip");
+  });
+
+  it("sign in: done only with a sign-in", () => {
+    expect(advanceKind("sign-in", { ...facts, signIn: "done" })).toBe("next");
+    expect(advanceKind("sign-in", { ...facts, signIn: "make-default" })).toBe("next");
+    // Not installed is not an error: Next moves on, and the step is not called done.
+    expect(advanceKind("sign-in", { ...facts, signIn: "skip" })).toBe("skip");
+    expect(advanceKind("sign-in", facts)).toBe("skip");
+  });
+
+  it("folders with none added and apps with none on are skips; safety is done once saved", () => {
+    expect(advanceKind("folders", facts)).toBe("next");
+    expect(advanceKind("folders", { ...facts, folders: 0 })).toBe("skip");
+    expect(advanceKind("apps", facts)).toBe("next");
+    expect(advanceKind("apps", { ...facts, apps: 0 })).toBe("skip");
+    expect(advanceKind("safety", { folders: 0, apps: 0 })).toBe("next");
+  });
+
+  it("a remembered AI is neither done nor skipped until the Sign in step finishes it", () => {
+    let s = wizardReducer(initialWizard, { type: "pass" });
+    expect(s).toEqual({ index: 1, saved: [], skipped: [] });
+    expect(stepMark(s, 0)).toBe("todo");
+    // Skipping the sign-in leaves it not done: the end line does not count it.
+    expect(summaryLine(wizardReducer(s, { type: "skip" }).saved, "The demo AI")).toBe("0 of 5 steps done. The demo AI is your chat AI.");
+    // The Sign in step made the tool the chat default: "Your AI" is done now, then Sign in.
+    s = wizardReducer(wizardReducer(s, { type: "done", id: "ai" }), { type: "next" });
+    expect(s).toEqual({ index: 2, saved: ["ai", "sign-in"], skipped: [] });
+    // "done" also clears an earlier skip, and "pass" on the end screen does nothing.
+    expect(wizardReducer({ index: 1, saved: [], skipped: ["ai"] }, { type: "done", id: "ai" })).toEqual({ index: 1, saved: ["ai"], skipped: [] });
+    const end: WizardState = { index: SETUP_END, saved: [], skipped: [] };
+    expect(wizardReducer(end, { type: "pass" })).toBe(end);
+  });
+});
+
+describe("the Sign in button's flow", () => {
+  /** A flow on fake polls: `polls` is every poll started, with whether it was stopped. */
+  function flowWith(login: () => Promise<unknown>) {
+    const polls: { stopped: boolean; o: PollOptions }[] = [];
+    const events: string[] = [];
+    const flow = createSignInFlow({
+      login,
+      check: async () => false,
+      onOpening: (v) => events.push(`opening ${v}`),
+      onWaiting: (v) => events.push(`waiting ${v}`),
+      onError: (line) => events.push(`error ${line}`),
+      startPoll: (o) => {
+        const p = { stopped: false, o };
+        polls.push(p);
+        return () => void (p.stopped = true);
+      },
+    });
+    return { flow, polls, events };
+  }
+  /** A login call the test answers by hand. */
+  function heldLogin() {
+    let release: () => void = () => undefined;
+    let calls = 0;
+    const login = (): Promise<void> => {
+      calls += 1;
+      return new Promise<void>((r) => (release = r));
+    };
+    return { login, release: () => release(), calls: () => calls };
+  }
+
+  it("the button is off while the window opens, then one poll starts", async () => {
+    const h = heldLogin();
+    const f = flowWith(h.login);
+    const run = f.flow.signIn();
+    expect(f.events).toContain("opening true");
+    expect(f.polls).toHaveLength(0);
+    h.release();
+    await run;
+    expect(f.events.slice(-2)).toEqual(["opening false", "waiting true"]);
+    expect(f.polls).toHaveLength(1);
+  });
+
+  it("a second press while the window is opening does nothing: one login call, one poll", async () => {
+    const h = heldLogin();
+    const f = flowWith(h.login);
+    const first = f.flow.signIn();
+    await f.flow.signIn();
+    expect(h.calls()).toBe(1);
+    h.release();
+    await first;
+    expect(f.polls).toHaveLength(1);
+    expect(f.polls[0]!.stopped).toBe(false);
+  });
+
+  it("a press after the window opened stops the first poll before the second starts", async () => {
+    const f = flowWith(async () => undefined);
+    await f.flow.signIn();
+    await f.flow.signIn();
+    expect(f.polls.map((p) => p.stopped)).toEqual([true, false]);
+  });
+
+  it("a close or step change DURING the login call starts no poll afterwards", async () => {
+    const h = heldLogin();
+    const f = flowWith(h.login);
+    const run = f.flow.signIn();
+    f.flow.cancel();
+    h.release();
+    await run;
+    expect(f.polls).toHaveLength(0);
+    expect(f.events).not.toContain("waiting true");
+    // The button comes back on.
+    expect(f.events.at(-1)).toBe("opening false");
+  });
+
+  it("a login call that fails after a cancel shows no red line on the next step", async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const f = flowWith(() => new Promise<void>((_r, rej) => (fail = rej)));
+    const run = f.flow.signIn();
+    f.flow.cancel();
+    fail(new Error("no display"));
+    await run;
+    expect(f.events.filter((e) => e.startsWith("error ") && e !== "error undefined")).toEqual([]);
+  });
+
+  it("cancel() stops a running poll; a window that does not open is one red line", async () => {
+    const f = flowWith(async () => undefined);
+    await f.flow.signIn();
+    f.flow.cancel();
+    expect(f.polls[0]!.stopped).toBe(true);
+    expect(f.events.at(-1)).toBe("waiting false");
+    const bad = flowWith(async () => {
+      throw new Error("no display is available.");
+    });
+    await bad.flow.signIn();
+    expect(bad.events).toContain("error The sign-in window did not open: no display is available. Press Sign in again.");
+    expect(bad.polls).toHaveLength(0);
+  });
+
+  it("the poll giving up shows the timeout line and ends the wait", async () => {
+    const f = flowWith(async () => undefined);
+    await f.flow.signIn();
+    f.polls[0]!.o.onGiveUp();
+    expect(f.events.slice(-2)).toEqual(["waiting false", `error ${WIZARD_TEXT.signInTimeout}`]);
+  });
+});
+
+describe("one poll at a time (the AWS Bedrock status poll)", () => {
+  it("Check again restarts a poll that gave up, and never leaves two running", async () => {
+    const t = fakeTimers();
+    let checks = 0;
+    let gaveUp = 0;
+    const slot = pollSlot();
+    const o = { check: async () => (checks++, false), onDone: () => undefined, onGiveUp: () => gaveUp++, everyMs: 1000, maxMs: 2000, ...t };
+    slot.start(o);
+    while (await t.fire());
+    // The first poll ran out: nothing is waiting, the tick would stop updating.
+    expect([checks, gaveUp, t.pending.size]).toEqual([2, 1, 0]);
+    // Check again: a fresh poll runs its full time again.
+    slot.start(o);
+    expect(t.pending.size).toBe(1);
+    while (await t.fire());
+    expect([checks, gaveUp]).toEqual([4, 2]);
+    // A restart while one is running stops the old one first.
+    slot.start(o);
+    slot.start(o);
+    expect(t.pending.size).toBe(1);
+    slot.stop();
+    expect(t.pending.size).toBe(0);
   });
 });
 

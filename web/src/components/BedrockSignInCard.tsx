@@ -335,7 +335,7 @@ export function credentialsFromFields(choice: BedrockChoice, f: BedrockCardField
   };
 }
 
-export function BedrockSignInCard({ heading, onTested }: { heading?: string; /** A connection test ended (Settings re-reads its ticks). */ onTested?: () => void }) {
+export function BedrockSignInCard({ heading, onTested }: { heading?: string; /** A connection test ended (Settings re-reads its ticks); `ok` says whether it passed. */ onTested?: (ok: boolean) => void }) {
   const config = useStore((s) => s.config);
   const name = bedrockProviderName(config);
   const provider = config?.providers[name];
@@ -419,7 +419,7 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
       }
       const res = await api.testProvider(name);
       // The "signed in" tick follows a test, passed or not.
-      onTested?.();
+      onTested?.(res.ok);
       if (!res.ok) {
         setTest({ state: "fail", ...bedrockFailure(res.code, { region }), ...(res.error ? { detail: res.error } : {}) });
         return;

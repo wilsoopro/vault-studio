@@ -19,6 +19,7 @@ import {
   cliDefaultBody,
   cliPickProblem,
   cliReadiness,
+  initialSafety,
   makeCliDefault,
   signInTarget,
   type CliDefaultDeps,
@@ -188,6 +189,16 @@ describe("step 2: sign in", () => {
     expect(signInHelp({ phase: "working", waiting: true })).toBe(WIZARD_HELP.signInWaiting);
   });
 
+  it("opening: the Sign in button is off while its window is being opened, in every phase", () => {
+    for (const phase of ["idle", "done", "failed"] as const) {
+      expect(signIn(claudeTarget, phase, { opening: true, error: "x" })).toMatch(/data-testid="setup-signin-button" disabled=""/);
+    }
+    // Also when a press comes while an earlier window is still open.
+    expect(signIn(claudeTarget, "working", { waiting: true, opening: true })).toMatch(/data-testid="setup-signin-button" disabled=""/);
+    // Check again stays live: it is how a stuck window is left.
+    expect(signIn(claudeTarget, "idle", { opening: true })).not.toMatch(/data-testid="setup-signin-check" disabled/);
+  });
+
   it("tick: a green Signed in line, and Sign in again as the quiet button", () => {
     const html = signIn(claudeTarget, "done");
     expect(html).toMatch(/role="status" class="vs-setup-tick" data-testid="setup-signin-ok">.*Signed in</);
@@ -249,10 +260,20 @@ describe("the agent tools the wizard signs in to", () => {
 
   it("says what to press when the picked tool cannot be used yet", () => {
     expect(cliPickProblem(undefined)).toMatch(/still being checked/);
-    expect(cliPickProblem(tool("kiro", { installed: false }))).toBe("Kiro CLI is not installed on this computer yet. Install it and press Check again, or pick another option.");
-    expect(cliPickProblem(tool("kiro", { auth: "login-needed" }))).toBe("Kiro CLI is not signed in yet. Press Sign in, finish in the window that opens, then press Check again.");
+    expect(cliPickProblem(tool("kiro", { installed: false }))).toBe("Kiro CLI is not installed. Install it, then press Check again.");
+    expect(cliPickProblem(tool("kiro", { auth: "login-needed" }))).toBe("Kiro CLI is not signed in. Press Sign in, then Check again.");
     expect(cliPickProblem(tool("kiro"))).toBeUndefined();
     expect(cliPickProblem(tool("antigravity", { auth: "unknown" }))).toBeUndefined();
+  });
+
+  it("each red line gives ONE fix, in 12 words at most", () => {
+    for (const row of [undefined, tool("kiro", { installed: false }), tool("kiro", { auth: "login-needed" })]) {
+      const line = cliPickProblem(row)!;
+      // The fix is the last sentence; no "or ..." second way out.
+      const fix = line.split(". ").at(-1)!;
+      expect(fix.split(/\s+/).length).toBeLessThanOrEqual(12);
+      expect(line).not.toMatch(/, or | or pick /);
+    }
   });
 
   it("the save body makes the tool the default on its own model and changes nothing else", () => {
@@ -348,6 +369,19 @@ describe("step 5 and the end screen", () => {
     expect(html.match(/data-selected="true"/g)).toHaveLength(1);
     // Plain words only: no raw mode id is shown, and YOLO is not offered here.
     expect(html).not.toMatch(/>trust-reads<|YOLO/);
+  });
+
+  it("safety: a user on Don't ask sees Don't ask preselected", () => {
+    const html = renderToStaticMarkup(<SafetyStepView value={initialSafety("trust")} onChange={noop} />);
+    expect(html).toContain('data-testid="setup-safety-trust" data-selected="true"');
+    expect(html.match(/data-selected="true"/g)).toHaveLength(1);
+  });
+
+  it("safety: until the settings have loaded there is a loading line and nothing is preselected", () => {
+    const html = renderToStaticMarkup(<SafetyStepView value={undefined} onChange={noop} />);
+    expect(html).toMatch(/role="status" aria-busy="true"[^>]*data-testid="setup-safety-loading">Reading your safety level…</);
+    expect(html).not.toContain("setup-safety-list");
+    expect(html).not.toContain("data-selected");
   });
 
   it("end: one summary line; a loading line while the last save is read back", () => {

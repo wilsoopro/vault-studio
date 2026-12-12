@@ -20,7 +20,7 @@
  * the requests.
  */
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
-import type { CliStatus, SetupStatus } from "@shared/types";
+import type { CliId, CliStatus, SetupStatus } from "@shared/types";
 // Relative (not the @shared alias): vitest renders the views without the vite alias.
 import { CLI_INSTALL } from "../../../shared/cli-engines";
 import { api } from "../api/client";
@@ -34,27 +34,31 @@ import {
   WIZARD_TEXT,
   advanceKind,
   aiChoice,
+  aiStepPlan,
   chatAiLabel,
   choiceFromConfig,
   cliPickProblem,
   cliReadiness,
+  createSignInFlow,
   initialSafety,
   makeCliDefault,
   parseProgress,
   phaseOfCli,
+  pollSlot,
   progressPct,
   safetySaveBody,
   serializeProgress,
-  signInOpenFailedLine,
+  signInStepPlan,
   signInTarget,
-  startSignInPoll,
   stepMark,
   summaryLine,
   wizardReducer,
   type AiChoiceId,
+  type AiStepPlan,
   type SafetyMode,
   type SavedProgress,
   type SignInPhase,
+  type SignInPlan,
   type WizardState,
 } from "../lib/setup-wizard";
 import { stepDirection } from "../lib/motion";
@@ -218,9 +222,39 @@ function SetupWizardInner() {
   /** A sign-in window is open: the tool is asked again every few seconds. */
   const [waiting, setWaiting] = useState(false);
   const [signInError, setSignInError] = useState<string | undefined>();
-  const stopPoll = useRef<(() => void) | undefined>(undefined);
-  // Step 5.
-  const [safety, setSafety] = useState<SafetyMode>(() => initialSafety(config?.approvalDefault));
+  /** The sign-in window is being opened (the login call is in flight). */
+  const [opening, setOpening] = useState(false);
+  /** The tool the Sign in button last opened a window for. */
+  const signInCli = useRef<CliId | undefined>(undefined);
+  // One flow for the wizard's life: it holds the one poll handle and refuses
+  // a second press while the window is opening (lib/setup-wizard.ts).
+  const [flow] = useState(() =>
+    createSignInFlow({
+      login: () => api.cliLogin(signInCli.current!),
+      check: async () => {
+        const list = await checkClis();
+        setClis(list);
+        return cliReadiness(list.find((c) => c.id === signInCli.current)) === "ready";
+      },
+      onOpening: setOpening,
+      onWaiting: setWaiting,
+      onError: setSignInError,
+    }),
+  );
+  /** The AWS Bedrock card's last connection test passed (while this wizard is open). */
+  const [bedrockPassed, setBedrockPassed] = useState(false);
+  // The Bedrock status poll: one at a time; "Check again" starts it afresh.
+  const [bedrockPoll] = useState(() => pollSlot());
+  const [bedrockPollRun, setBedrockPollRun] = useState(0);
+  // Step 5. Undefined until the settings have loaded: the level in force is
+  // not known before that, so nothing is preselected.
+  const [safety, setSafety] = useState<SafetyMode | undefined>(() => (config ? initialSafety(config.approvalDefault) : undefined));
+  /** The user picked a level: a later settings read no longer moves the selection. */
+  const safetyPicked = useRef(false);
+  const inForce = config?.approvalDefault;
+  useEffect(() => {
+    if (!safetyPicked.current && inForce !== undefined) setSafety(initialSafety(inForce));
+  }, [inForce]);
   const step = SETUP_STEPS[w.index]?.id;
   const target = signInTarget(chosen, config);
 
@@ -244,11 +278,8 @@ function SetupWizardInner() {
     };
   }, [w.index, readStatus]);
 
-  const endPoll = useCallback((): void => {
-    stopPoll.current?.();
-    stopPoll.current = undefined;
-    setWaiting(false);
-  }, []);
+  /** Stop a running sign-in poll; a login call still in flight starts none after this. */
+  const endPoll = flow.cancel;
 
   /** Ask every tool for its install and sign-in state (a few short process runs). */
   const checkTools = useCallback(async (): Promise<CliStatus[] | undefined> => {
@@ -267,9 +298,9 @@ function SetupWizardInner() {
 
   useEffect(() => {
     void checkTools();
-    // Closing the wizard stops a running sign-in poll.
-    return () => stopPoll.current?.();
-  }, [checkTools]);
+    // Closing the wizard stops a running sign-in poll, and one about to start.
+    return () => flow.cancel();
+  }, [checkTools, flow]);
 
   // Leaving the Sign in step stops its poll and clears its red line.
   useEffect(() => {
@@ -279,12 +310,16 @@ function SetupWizardInner() {
   }, [step, endPoll]);
 
   const providerTested = Boolean(status?.steps.provider.tested);
-  const bedrockDone = target.kind === "bedrock" && status?.steps.provider.type === "bedrock" && providerTested;
+  // Signed in to AWS Bedrock: the card's test passed just now, or Bedrock is
+  // the chat default and the server has its passing test on record.
+  const bedrockDone = target.kind === "bedrock" && (bedrockPassed || (status?.steps.provider.type === "bedrock" && providerTested));
   // AWS Bedrock: the card has its own buttons, so the status is asked again
-  // every few seconds while the step is open, until the test has passed.
+  // every few seconds while the step is open, until the test has passed. The
+  // poll gives up after 3 minutes; "Check again" (bedrockPollRun) restarts
+  // it, and the card's own onTested keeps ticking either way.
   useEffect(() => {
     if (step !== "sign-in" || target.kind !== "bedrock" || bedrockDone) return;
-    return startSignInPoll({
+    bedrockPoll.start({
       check: async () => {
         const s = await readStatus();
         return s.steps.provider.type === "bedrock" && s.steps.provider.tested;
@@ -292,42 +327,25 @@ function SetupWizardInner() {
       onDone: () => undefined,
       onGiveUp: () => undefined,
     });
-  }, [step, target.kind, bedrockDone, readStatus]);
+    return bedrockPoll.stop;
+  }, [step, target.kind, bedrockDone, readStatus, bedrockPoll, bedrockPollRun]);
 
   const cliRow = target.kind === "cli" ? clis?.find((c) => c.id === target.cli) : undefined;
 
   /** Open the tool's own sign-in window, then ask the tool every 3 seconds (3 minutes at most) until it reports a sign-in. */
   async function signIn(): Promise<void> {
     if (target.kind !== "cli") return;
-    const id = target.cli;
-    endPoll();
-    setSignInError(undefined);
-    try {
-      await api.cliLogin(id);
-    } catch (e) {
-      return setSignInError(signInOpenFailedLine(e));
-    }
-    setWaiting(true);
-    stopPoll.current = startSignInPoll({
-      check: async () => {
-        const list = await checkClis();
-        setClis(list);
-        return cliReadiness(list.find((c) => c.id === id)) === "ready";
-      },
-      onDone: endPoll,
-      onGiveUp: () => {
-        endPoll();
-        setSignInError(WIZARD_TEXT.signInTimeout);
-      },
-    });
+    signInCli.current = target.cli;
+    await flow.signIn();
   }
 
-  /** "Check again": one fresh read, with any running poll stopped. */
+  /** "Check again": one fresh read, with any running poll stopped (the Bedrock status poll starts afresh). */
   async function checkAgain(): Promise<void> {
     endPoll();
     setSignInError(undefined);
-    if (target.kind === "cli") await checkTools();
-    else await readStatus().catch(() => setSignInError(WIZARD_TEXT.checkFailed));
+    if (target.kind === "cli") return void (await checkTools());
+    if (target.kind === "bedrock") setBedrockPollRun((n) => n + 1);
+    await readStatus().catch(() => setSignInError(WIZARD_TEXT.checkFailed));
   }
 
   let phase: SignInPhase = "idle";
@@ -368,41 +386,48 @@ function SetupWizardInner() {
   }
 
   /** What Next saves on each step. Answers whether the step counts as done or as skipped. */
-  async function saveStep(): Promise<"next" | "skip"> {
+  async function saveStep(): Promise<"next" | "skip" | "pass"> {
     const s = useStore.getState();
     const cfg = s.config;
     if (!cfg || !step) throw new Error("The settings are not loaded yet. Wait a moment, then press Next.");
     let apps = 0;
-    let toolMissing = false;
+    let ai: AiStepPlan | undefined;
+    let signedIn: Exclude<SignInPlan["kind"], "blocked"> | undefined;
     if (step === "ai") {
       const c = aiChoice(pick);
       if (!c) throw new Error(WIZARD_TEXT.noPick);
-      if (!c.cli) {
-        // AWS Bedrock becomes the chat default now (created on the default
-        // region when it is not there); the next step signs in to it.
-        if (choiceFromConfig(cfg) !== "bedrock") await s.saveConfig(bedrockDefaultBody(cfg, bedrockProviderName(cfg)));
-      } else if (choiceFromConfig(cfg) !== c.id) {
-        // A tool that is already signed in becomes the default now. One that
-        // is not yet is only remembered: the Sign in step finishes the job.
-        const row = clis?.find((x) => x.id === c.cli);
-        if (cliReadiness(row) === "ready") await makeDefault(row);
-      }
+      // A tool that is already signed in becomes the default now. Anything
+      // else (a tool to sign in to, AWS Bedrock before its test, a tool that
+      // is not installed) is only remembered and the chat default is left
+      // alone: the Sign in step finishes the job once the check passes.
+      const row = c.cli ? clis?.find((x) => x.id === c.cli) : undefined;
+      ai = aiStepPlan(c, choiceFromConfig(cfg), row);
+      if (ai === "make-default") await makeDefault(row);
       setChosen(c.id);
     } else if (step === "sign-in") {
-      // A tool that is not installed is not an error: Next moves on and the step counts as skipped.
-      toolMissing = target.kind === "cli" && clis !== undefined && cliReadiness(cliRow) === "missing";
-      if (target.kind === "cli" && !toolMissing && choiceFromConfig(cfg) !== target.choice.id) await makeDefault(cliRow);
-      if (target.kind === "bedrock" && !bedrockDone) throw new Error("Not signed in yet. Press Test connection, or press Skip for now.");
+      const isDefault = target.kind === "cli" ? choiceFromConfig(cfg) === target.choice.id : target.kind === "bedrock" && choiceFromConfig(cfg) === "bedrock";
+      const plan = signInStepPlan({ target, tool: cliRow, isDefault, bedrockTested: bedrockDone, providerTested });
+      if (plan.kind === "blocked") throw new Error(plan.line);
+      if (plan.kind === "make-default") {
+        // The check passed: only now does chat switch to the picked AI.
+        // (AWS Bedrock keeps its saved region; its entry was made by the card's test.)
+        if (target.kind === "cli") await makeDefault(cliRow);
+        else await s.saveConfig(bedrockDefaultBody(cfg, bedrockProviderName(cfg)));
+        // "Your AI" was only remembered on step 1; its effect has happened now.
+        dispatch({ type: "done", id: "ai" });
+      }
+      signedIn = plan.kind;
     } else if (step === "apps") {
       apps = (await api.listMcpServers()).filter((x) => x.enabled).length;
     } else if (step === "safety") {
+      if (!safety) throw new Error("The settings are not loaded yet. Wait a moment, then press Next.");
       if (cfg.approvalDefault !== safety) await s.saveConfig(safetySaveBody(cfg, safety));
       // The explicit record that a level was chosen (the Home bar and the Settings tick read it).
       const next = await api.markSafetyChosen();
       setStatus(next);
       useStore.setState({ setupStatus: next });
     }
-    return advanceKind(step, { target: target.kind, toolMissing, folders: useStore.getState().config?.brain?.roots.length ?? 0, apps });
+    return advanceKind(step, { ai, signIn: signedIn, folders: useStore.getState().config?.brain?.roots.length ?? 0, apps });
   }
 
   /** The end screen's button: mark setup finished and open a new chat on the chat default. */
@@ -449,11 +474,20 @@ function SetupWizardInner() {
         target={target}
         phase={phase}
         waiting={waiting}
+        opening={opening}
         error={signInError}
         installUrl={target.kind === "cli" ? CLI_INSTALL[target.cli].docs : undefined}
         onSignIn={() => void signIn()}
         onCheck={() => void checkAgain()}
-        bedrockCard={<BedrockSignInCard onTested={() => void readStatus().catch(() => undefined)} />}
+        bedrockCard={
+          <BedrockSignInCard
+            onTested={(ok) => {
+              // The tick follows the card's own test, with or without the status poll.
+              setBedrockPassed(ok);
+              void readStatus().catch(() => undefined);
+            }}
+          />
+        }
       />
     );
   } else if (step === "folders") {
@@ -461,7 +495,15 @@ function SetupWizardInner() {
   } else if (step === "apps") {
     body = <SetupAppsStep />;
   } else if (step === "safety") {
-    body = <SafetyStepView value={safety} onChange={setSafety} />;
+    body = (
+      <SafetyStepView
+        value={safety}
+        onChange={(mode) => {
+          safetyPicked.current = true;
+          setSafety(mode);
+        }}
+      />
+    );
   } else {
     body = <EndStepView line={status ? summaryLine(w.saved, chatAiLabel(config)) : undefined} />;
   }

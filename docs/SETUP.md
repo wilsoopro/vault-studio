@@ -259,7 +259,9 @@ On the first sign-in a **setup wizard** opens over the app and walks you
 through five steps, one question each, with no config.json edit:
 
 1. **Which AI do you use?** Claude, ChatGPT (Codex), Gemini, Kiro or AWS
-   Bedrock, as one list. The answer becomes the chat default.
+   Bedrock, as one list. The answer becomes the chat default once it passes
+   its check: at once for a tool that is already signed in, otherwise on
+   step 2. Until then chat keeps the AI it had.
 2. **Sign in**: one **Sign in** button opens the tool's own sign-in window,
    from loopback only. Studio never sees your password. It asks the tool
    every 3 seconds (3 minutes at most) and shows a green tick once the tool
@@ -273,14 +275,19 @@ through five steps, one question each, with no config.json edit:
    read-only), more under **More apps**. Tools already set up in Kiro or
    Claude Code are offered on one line at the top.
 5. **Safety level**: **Ask me**, **Ask before changes** or **Don't ask**.
+   The level in force is the one selected when the step opens.
 
-The end screen shows one summary line and **Start a chat**.
+The end screen shows one summary line and **Start a chat**. A step counts as
+done only when it changed something: picking a tool that is not installed, or
+pressing **Next** with no folder or app added, counts as skipped.
 
 For an agent tool, **Next** turns on **Use for chat**, runs the provider's
 install and sign-in check, and only if that check passes saves the tool as
 the default provider with model `default`. It creates the unrestricted agent
 named `cli` if missing. A tool that is not signed in yet on step 1 is only
-remembered there; step 2 makes it the default once it is signed in. A check
+remembered there; step 2 makes it the default once it is signed in. AWS
+Bedrock follows the same rule: it becomes the default on step 2, after
+**Test connection** passes. A check
 that cannot confirm sign-in reports that limitation; it does not prove a model
 request will work. Prices, the monthly budget, API-key providers and the notes
 vault are no longer wizard steps: set them in **Settings**.

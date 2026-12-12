@@ -47,7 +47,16 @@ export interface WizardState {
   skipped: SetupStepId[];
 }
 
-export type WizardAction = { type: "next" } | { type: "skip" } | { type: "back" } | { type: "goto"; index: number } | { type: "reset" };
+export type WizardAction =
+  | { type: "next" }
+  | { type: "skip" }
+  /** Move on with the step neither done nor skipped: its answer is only remembered until a later step finishes it. */
+  | { type: "pass" }
+  /** A step's effect happened while another step was open (the Sign in step finishing "Your AI"). */
+  | { type: "done"; id: SetupStepId }
+  | { type: "back" }
+  | { type: "goto"; index: number }
+  | { type: "reset" };
 
 export const initialWizard: WizardState = { index: 0, saved: [], skipped: [] };
 
@@ -63,6 +72,11 @@ export function wizardReducer(s: WizardState, a: WizardAction): WizardState {
     case "skip":
       if (!id) return s;
       return { index: s.index + 1, saved: without(s.saved, id), skipped: [...without(s.skipped, id), id] };
+    case "pass":
+      if (!id) return s;
+      return { index: s.index + 1, saved: without(s.saved, id), skipped: without(s.skipped, id) };
+    case "done":
+      return { ...s, saved: [...without(s.saved, a.id), a.id], skipped: without(s.skipped, a.id) };
     case "back":
       return { ...s, index: Math.max(0, s.index - 1) };
     case "goto":
@@ -210,11 +224,69 @@ export function orderedClis(clis: readonly CliStatus[]): CliStatus[] {
 
 /** Why Next cannot use this tool yet, in words that say what to press; undefined when it can. */
 export function cliPickProblem(c: Pick<CliStatus, "installed" | "auth" | "label"> | undefined): string | undefined {
-  if (!c) return "The tools are still being checked. Wait a moment, or press Check again.";
+  if (!c) return "The tools are still being checked. Press Check again.";
   const state = cliReadiness(c);
-  if (state === "missing") return `${c.label} is not installed on this computer yet. Install it and press Check again, or pick another option.`;
-  if (state === "sign-in") return `${c.label} is not signed in yet. Press Sign in, finish in the window that opens, then press Check again.`;
+  // One fix per line, 12 words at most after the tool's name.
+  if (state === "missing") return `${c.label} is not installed. Install it, then press Check again.`;
+  if (state === "sign-in") return `${c.label} is not signed in. Press Sign in, then Check again.`;
   return undefined;
+}
+
+/**
+ * What Next does with the answer on step 1, and whether the step counts:
+ *   keep          chat already uses this AI: done, nothing to save
+ *   make-default  an agent tool that is signed in: it becomes the chat default now (done)
+ *   remember      not usable yet (a tool to sign in to, AWS Bedrock before
+ *                 its test): only remembered. The chat default is NOT
+ *                 changed; the Sign in step changes it once the check passes
+ *   missing       a tool that is not installed: remembered, the step is skipped
+ */
+export type AiStepPlan = "keep" | "make-default" | "remember" | "missing";
+
+export function aiStepPlan(choice: AiChoice, current: AiChoiceId | undefined, tool: Pick<CliStatus, "installed" | "auth"> | undefined): AiStepPlan {
+  if (current === choice.id) return "keep";
+  // AWS Bedrock follows the tools' rule: never the default before its test passed.
+  if (!choice.cli || !tool) return "remember";
+  const r = cliReadiness(tool);
+  return r === "ready" ? "make-default" : r === "missing" ? "missing" : "remember";
+}
+
+/** What Next finds on the Sign in step. */
+export interface SignInFacts {
+  target: SignInTarget;
+  /** The agent tool's own check; undefined while the tools are still being checked. */
+  tool?: Pick<CliStatus, "installed" | "auth" | "label"> | undefined;
+  /** Chat already uses the AI this step signs in to. */
+  isDefault: boolean;
+  /** AWS Bedrock passed its connection test. */
+  bedrockTested: boolean;
+  /** The chat default (a provider with a key) passed its test. */
+  providerTested: boolean;
+}
+
+/**
+ * What Next does on the Sign in step:
+ *   done          signed in, and chat uses it
+ *   make-default  signed in (or a tool Studio cannot check): make it the chat default, then done
+ *   skip          nothing to sign in to, or a tool that is not installed
+ *   blocked       not signed in yet: one red line with one fix, the step stays open
+ */
+export type SignInPlan = { kind: "done" } | { kind: "make-default" } | { kind: "skip" } | { kind: "blocked"; line: string };
+
+export function signInStepPlan(f: SignInFacts): SignInPlan {
+  const t = f.target;
+  if (t.kind === "none" || t.kind === "demo") return { kind: "skip" };
+  if (t.kind === "key") return f.providerTested ? { kind: "done" } : { kind: "skip" };
+  if (t.kind === "bedrock") {
+    if (!f.bedrockTested) return { kind: "blocked", line: WIZARD_TEXT.bedrockNotTested };
+    return f.isDefault ? { kind: "done" } : { kind: "make-default" };
+  }
+  const problem = cliPickProblem(f.tool);
+  // Not installed is not an error: Next moves on and the step counts as skipped.
+  if (f.tool && cliReadiness(f.tool) === "missing") return { kind: "skip" };
+  // Not signed in blocks Next even when the tool is already the chat default.
+  if (problem) return { kind: "blocked", line: problem };
+  return f.isDefault ? { kind: "done" } : { kind: "make-default" };
 }
 
 /**
@@ -384,6 +456,89 @@ export function startSignInPoll(o: PollOptions): () => void {
   };
 }
 
+/** Starts a poll and returns its stop(); startSignInPoll in the app, a fake in tests. */
+export type PollStarter = (o: PollOptions) => () => void;
+
+/**
+ * One poll at a time. start() stops the poll before it, so a handle is
+ * never lost and a restart ("Check again") cannot leave two running.
+ */
+export function pollSlot(startPoll: PollStarter = startSignInPoll): { start: (o: PollOptions) => void; stop: () => void } {
+  let stop: (() => void) | undefined;
+  const end = (): void => {
+    stop?.();
+    stop = undefined;
+  };
+  return {
+    start: (o) => {
+      end();
+      stop = startPoll(o);
+    },
+    stop: end,
+  };
+}
+
+export interface SignInFlowDeps {
+  /** Open the tool's own sign-in window (POST /api/cli/:id/login). */
+  login: () => Promise<unknown>;
+  /** One check; true = the tool reports a sign-in. */
+  check: () => Promise<boolean>;
+  /** The login call is in flight: the Sign in button is disabled. */
+  onOpening: (opening: boolean) => void;
+  /** A sign-in window is open and the tool is being asked every few seconds. */
+  onWaiting: (waiting: boolean) => void;
+  /** The one red line, or undefined to clear it. */
+  onError: (line: string | undefined) => void;
+  startPoll?: PollStarter;
+}
+
+/**
+ * The Sign in button's flow: open the window, then poll until the tool
+ * reports a sign-in. A second press while the window is still opening does
+ * nothing, so two polls never run. cancel() (the wizard closed, the step
+ * changed, Check again) stops the poll, and also holds when it lands while
+ * the login call is still in flight: no poll starts after it.
+ */
+export function createSignInFlow(deps: SignInFlowDeps): { signIn: () => Promise<void>; cancel: () => void } {
+  const slot = pollSlot(deps.startPoll);
+  let opening = false;
+  // Bumped by cancel(): a login call that returns under an older number was cancelled.
+  let run = 0;
+  const cancel = (): void => {
+    run += 1;
+    slot.stop();
+    deps.onWaiting(false);
+  };
+  const signIn = async (): Promise<void> => {
+    if (opening) return;
+    cancel();
+    const mine = run;
+    opening = true;
+    deps.onOpening(true);
+    deps.onError(undefined);
+    try {
+      await deps.login();
+    } catch (e) {
+      if (mine === run) deps.onError(signInOpenFailedLine(e));
+      return;
+    } finally {
+      opening = false;
+      deps.onOpening(false);
+    }
+    if (mine !== run) return;
+    deps.onWaiting(true);
+    slot.start({
+      check: deps.check,
+      onDone: cancel,
+      onGiveUp: () => {
+        cancel();
+        deps.onError(WIZARD_TEXT.signInTimeout);
+      },
+    });
+  };
+  return { signIn, cancel };
+}
+
 /**
  * What the Sign in step shows:
  *   idle       nothing pressed yet
@@ -450,9 +605,16 @@ export function droppedFolderPath(dt: DroppedData | null | undefined): string | 
 
 export type SafetyMode = "ask" | "trust-reads" | "trust";
 
-/** The choice step 5 opens on: "Ask before changes", unless what is in force is safer. */
+/**
+ * The choice step 5 opens on: the level IN FORCE, so Next never loosens it
+ * unpicked. YOLO (set under Advanced) is not one of the three, and opens on
+ * "Don't ask", the nearest level that is not looser. With no value it opens
+ * on "Ask me": the server's own default is `ask` (ConfigSchema), and "Ask
+ * before changes" would be looser than that.
+ */
 export function initialSafety(current: string | undefined): SafetyMode {
-  return current === "ask" ? "ask" : "trust-reads";
+  if (current === "ask" || current === "trust-reads" || current === "trust") return current;
+  return current === "yolo" ? "trust" : "ask";
 }
 
 /** The POST /api/config body that sets the safety level and changes nothing else. */
@@ -467,11 +629,12 @@ export function safetySaveBody(config: PublicConfig, mode: SafetyMode) {
 
 /* ------------------------------- Next or skip --------------------------------- */
 
-/** What Next finds when it is pressed on a step. */
+/** What Next finds when it is pressed on a step, after its save ran. */
 export interface AdvanceFacts {
-  target: SignInTarget["kind"];
-  /** The agent tool to sign in to is not installed. */
-  toolMissing?: boolean;
+  /** Step 1: what was done with the answer. */
+  ai?: AiStepPlan;
+  /** Step 2: what was done about the sign-in (never "blocked": that stops Next). */
+  signIn?: Exclude<SignInPlan["kind"], "blocked">;
   /** Vault Brain folders set. */
   folders: number;
   /** Apps switched on. */
@@ -479,13 +642,17 @@ export interface AdvanceFacts {
 }
 
 /**
- * Next on a step where nothing was done counts as a skip, so the end screen
- * and the step list never call an untouched step done: no AI to sign in to,
- * a tool that is not installed (which is not an error, so Next shows no red
- * line for it), no folder added, no app switched on.
+ * How Next leaves a step. A step counts as done ("next") only when its
+ * effect really happened: chat uses the picked AI, the sign-in shows its
+ * tick, a folder is set, an app is on, the safety level is saved. So the end
+ * screen and the step list never call a step done that changed nothing:
+ *   skip  nothing was done (a tool that is not installed, which is not an
+ *         error and shows no red line; no AI to sign in to; no folder; no app)
+ *   pass  the AI answer is only remembered: the Sign in step finishes it
  */
-export function advanceKind(step: SetupStepId, facts: AdvanceFacts): "next" | "skip" {
-  if (step === "sign-in" && (facts.target === "none" || facts.toolMissing === true)) return "skip";
+export function advanceKind(step: SetupStepId, facts: AdvanceFacts): "next" | "skip" | "pass" {
+  if (step === "ai") return facts.ai === "keep" || facts.ai === "make-default" ? "next" : facts.ai === "missing" ? "skip" : "pass";
+  if (step === "sign-in") return facts.signIn === "done" || facts.signIn === "make-default" ? "next" : "skip";
   if (step === "folders" && facts.folders === 0) return "skip";
   if (step === "apps" && facts.apps === 0) return "skip";
   return "next";
@@ -524,6 +691,7 @@ export const WIZARD_HELP = {
   apps: "Apps give your AI extra tools. Google starts read-only.",
   moreApps: "Outlook, Slack and other apps.",
   safety: "How often Studio asks before your AI acts.",
+  safetyLoading: "Reading your safety level…",
   end: "Change anything later in Settings.",
 } as const;
 
@@ -536,4 +704,5 @@ export const WIZARD_TEXT = {
   signInTimeout: "Not signed in yet. Finish in the sign-in window, then press Check again.",
   signInOpenFailed: "The sign-in window did not open. Press Sign in again.",
   checkFailed: "Could not check the tool. Press Check again.",
+  bedrockNotTested: "Not signed in yet. Press Test connection, or press Skip for now.",
 } as const;

@@ -55,6 +55,8 @@ export interface SignInStepViewProps {
   phase: SignInPhase;
   /** A sign-in window is open and Studio is checking every few seconds. */
   waiting?: boolean;
+  /** The sign-in window is being opened: the Sign in button is off until that call answers. */
+  opening?: boolean;
   /** The one red line, with its fix (phase "failed"). */
   error?: string | undefined;
   /** The tool's official install page (phase "missing"). */
@@ -105,7 +107,7 @@ export function SignInStepView(p: SignInStepViewProps) {
           </a>
         )}
         {t.kind === "cli" && p.phase !== "missing" && (
-          <button type="button" className={p.phase === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} data-testid="setup-signin-button" disabled={busy && !p.waiting} onClick={p.onSignIn}>
+          <button type="button" className={p.phase === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} data-testid="setup-signin-button" disabled={p.opening === true || (busy && !p.waiting)} onClick={p.onSignIn}>
             {p.phase === "done" ? "Sign in again" : "Sign in"}
           </button>
         )}
@@ -215,8 +217,13 @@ export function AppsStepView(p: AppsStepViewProps) {
 
 /* ----------------------------- step 5: safety ------------------------------ */
 
-/** Step 5: the three safety levels as one list, safest first, one help line each. */
-export function SafetyStepView({ value, onChange }: { value: SafetyMode; onChange: (mode: SafetyMode) => void }) {
+/**
+ * Step 5: the three safety levels as one list, safest first, one help line
+ * each. `value` undefined: the level in force is not known yet (the settings
+ * are still loading), so nothing is preselected and a loading line shows.
+ */
+export function SafetyStepView({ value, onChange }: { value: SafetyMode | undefined; onChange: (mode: SafetyMode) => void }) {
+  if (!value) return <p role="status" aria-busy="true" className="vs-setup-note" data-testid="setup-safety-loading">{WIZARD_HELP.safetyLoading}</p>;
   return (
     <div>
       <p className="vs-setup-lead">{WIZARD_HELP.safety}</p>

@@ -52,7 +52,11 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   page.on("request", (r) => { if (r.url().includes("/api/clis")) probes.push(r.url()); });
   await page.goto(`${base}/?token=${encodeURIComponent(token)}&intro=skip&view=connections`);
   await expect(page.getByTestId("setup-wizard")).toBeVisible();
-  await expect(page.getByTestId("setup-choice-mock")).toHaveCount(0);
+  // A fresh home opens the five-step wizard on its first question, with its
+  // five answers (Claude, ChatGPT, Gemini, Kiro, AWS Bedrock) and no demo AI.
+  // One read only: the wizard is closed at once, before its own tool check
+  // lands, because the guides below must still read "Not checked".
+  await expect(page.getByTestId("setup-ai-list")).toHaveText(/^Claude.*ChatGPT \(Codex\).*Gemini.*Kiro.*AWS Bedrock((?!demo).)*$/is);
   await page.getByTestId("setup-close").click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
   await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");

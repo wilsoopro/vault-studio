@@ -68,7 +68,7 @@ export function bedrockSaveBody(config: PublicConfig, name: string, region: stri
 
 /**
  * The save that makes the card's Bedrock entry the default provider (the
- * setup wizard's Next on step 1, with AWS Bedrock picked). Its saved region and, when it already
+ * setup wizard's Next on the Sign in step, once the card's test passed). Its saved region and, when it already
  * is the default, its model are kept; an entry the card never saved is
  * created on the default region.
  */

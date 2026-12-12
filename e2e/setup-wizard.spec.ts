@@ -18,8 +18,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
-import { test, expect, appUrl, openSettings, closeSettings } from "./fixtures";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { test, expect, appUrl, openSettings, closeSettings, type ServerHandle } from "./fixtures";
 
 const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "server", "mcp", "__fixtures__", "echo-server.mjs");
 
@@ -61,7 +61,49 @@ function freshHome(server: { home: string }): void {
 
 const title = (page: Page) => page.getByTestId("setup-step-title");
 
+type SavedConfig = { defaultProvider: string; approvalDefault: string };
+
+/**
+ * Change the chat default or the safety level through the real save route,
+ * sending everything else back as it is (the route resets omitted fields).
+ * Does nothing when the config already reads that way.
+ */
+async function patchConfig(request: APIRequestContext, server: ServerHandle, patch: Partial<SavedConfig> & { defaultModel?: string }): Promise<void> {
+  const headers = { "x-vault-token": server.token };
+  const cfg = (await (await request.get(`${server.baseURL}/api/config`, { headers })).json()) as SavedConfig & {
+    providers: Record<string, { type: string; region?: string; cli?: string }>;
+    defaultModel?: string | null;
+    modelPrices?: object;
+    bindHost?: string;
+    port?: number;
+    allowRemote?: boolean;
+    yolo?: object;
+  };
+  if (Object.entries(patch).every(([k, v]) => (cfg as unknown as Record<string, unknown>)[k] === v)) return;
+  const providers = Object.fromEntries(Object.entries(cfg.providers).map(([name, p]) => [name, { type: p.type, ...(p.region ? { region: p.region } : {}), ...(p.cli ? { cli: p.cli } : {}) }]));
+  const data = {
+    providers,
+    defaultProvider: cfg.defaultProvider,
+    ...(cfg.defaultModel ? { defaultModel: cfg.defaultModel } : {}),
+    approvalDefault: cfg.approvalDefault,
+    modelPrices: cfg.modelPrices ?? {},
+    ...(cfg.bindHost !== undefined ? { bindHost: cfg.bindHost } : {}),
+    ...(cfg.port !== undefined ? { port: cfg.port } : {}),
+    ...(cfg.allowRemote !== undefined ? { allowRemote: cfg.allowRemote } : {}),
+    ...(cfg.yolo !== undefined ? { yolo: cfg.yolo } : {}),
+    ...patch,
+  };
+  const res = await request.post(`${server.baseURL}/api/config`, { headers, data });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
 test.describe("setup wizard: five steps", () => {
+  // Some specs here switch the chat default on purpose. The server is shared
+  // with the specs after this file, so chat goes back to the demo AI each time.
+  test.afterEach(async ({ request, server }) => {
+    await patchConfig(request, server, { defaultProvider: "mock", defaultModel: "mock-small" });
+  });
+
   test("fresh home: a full run through all five steps ends in a chat that answers, in under 60 s", async ({ page, server }) => {
     freshHome(server);
     // A notes folder with one project in it, for step 3.
@@ -157,10 +199,13 @@ test.describe("setup wizard: five steps", () => {
     await shot(page, "step5-safety-1280.png");
     await page.getByTestId("setup-next").click();
 
-    // End: one summary line. Sign in was skipped, so four of five; the demo AI stays the chat AI.
+    // End: one summary line. The picked tool is not installed, so "Your AI" changed nothing
+    // and counts as skipped like Sign in: three of five; the demo AI stays the chat AI.
     await expect(title(page)).toHaveText("You are set up");
-    await expect(page.getByTestId("setup-summary")).toHaveText("4 of 5 steps done. The demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-summary")).toHaveText("3 of 5 steps done. The demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "skipped");
     await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "skipped");
+    for (const id of ["folders", "apps", "safety"]) await expect(page.getByTestId(`setup-steps-${id}`)).toHaveAttribute("data-mark", "saved");
     await expect(page.getByTestId("setup-skip")).toHaveCount(0);
     await expectNoScroll(page, "end screen at 1280x800");
     await shot(page, "end-1280.png");
@@ -230,10 +275,10 @@ test.describe("setup wizard: five steps", () => {
     await page.getByTestId("setup-close").click();
     await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
 
-    // Reopened from Settings: step 3, with step 1 saved and step 2 skipped.
+    // Reopened from Settings: step 3, with steps 1 and 2 skipped (the picked tool is not installed, so nothing changed).
     await page.getByTestId("settings-run-setup").click();
     await expect(title(page)).toHaveText("Step 3 of 5: Add your folders");
-    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "saved");
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "skipped");
     await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "skipped");
     // Back to step 2: it still knows the AI picked on step 1.
     await page.getByTestId("setup-back").click();
@@ -249,7 +294,8 @@ test.describe("setup wizard: five steps", () => {
     await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
   });
 
-  test("AWS Bedrock: step 2 shows the sign-in card, and Next waits for a passing test", async ({ page, server }) => {
+  test("AWS Bedrock: step 2 shows the sign-in card; chat switches only once its test passed", async ({ page, server }) => {
+    const chatDefault = (): string => (JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultProvider: string }).defaultProvider;
     await stubTools(page, notInstalled);
     await page.goto(appUrl(server));
     await expect(page.getByTestId("sidebar")).toBeVisible();
@@ -271,14 +317,97 @@ test.describe("setup wizard: five steps", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "the card at 390 px").toBe(0);
     await page.setViewportSize({ width: 1280, height: 800 });
-    // AWS Bedrock is the chat default from step 1 on, as in Settings.
-    const config = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultProvider: string };
-    expect(config.defaultProvider).toBe("bedrock");
-    // No test has passed: Next is one red line with the fix; Skip for now still moves on.
+    // Picking AWS Bedrock on step 1 did NOT change the chat default: it is untested.
+    expect(chatDefault()).toBe("mock");
+    // "Your AI" is only remembered so far: neither done nor skipped.
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "todo");
+    // No test has passed: Next is one red line with the fix, and chat still is not switched.
     await page.getByTestId("setup-next").click();
     await expect(page.getByTestId("setup-error")).toHaveText("Not signed in yet. Press Test connection, or press Skip for now.");
+    expect(chatDefault()).toBe("mock");
+
+    // The card's test passes (answered here: this machine has no AWS sign-in).
+    await page.route(/\/api\/providers\/test$/, (route) => route.fulfill({ json: { ok: true, models: [] } }));
+    await step.getByTestId("bedrock-test").click();
+    await expect(step.getByTestId("bedrock-test-pass")).toBeVisible();
+    // The tick follows the card's own test; chat switches at Next, not before.
+    await expect(step.getByTestId("setup-signin-ok")).toHaveText("Signed in");
+    expect(chatDefault()).toBe("mock");
+    await page.getByTestId("setup-next").click();
+    await expect(title(page)).toHaveText("Step 3 of 5: Add your folders");
+    expect(chatDefault()).toBe("bedrock");
+    // Both steps are done now: the AI was picked on step 1 and took effect on step 2.
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "saved");
+    await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "saved");
+    await page.getByTestId("setup-close").click();
+  });
+
+  test("AWS Bedrock picked, then sign-in skipped: a working chat default is left alone", async ({ page, server }) => {
+    await stubTools(page, notInstalled);
+    await page.goto(appUrl(server));
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await openSettings(page);
+    await page.getByTestId("settings-run-setup").click();
+    await page.getByTestId("setup-ai-bedrock").click();
+    await page.getByTestId("setup-next").click();
     await page.getByTestId("setup-skip").click();
     await expect(title(page)).toHaveText("Step 3 of 5: Add your folders");
+    const config = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultProvider: string };
+    expect(config.defaultProvider).toBe("mock");
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "todo");
+    await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "skipped");
+    await page.getByTestId("setup-close").click();
+  });
+
+  test("a signed-in tool becomes the chat default at Next on step 1, through the real save", async ({ page, server }) => {
+    // The tool's own answers are given here (no tool is installed on a test machine):
+    // its install and sign-in state, and its provider check. Everything else is the
+    // real server: "Use for chat", the agent, and the save of the chat default.
+    await stubTools(page, () => ({ installed: true, auth: "ok" }));
+    await page.route(/\/api\/providers\/test$/, (route) => route.fulfill({ json: { ok: true, detail: "Claude Code is installed and signed in." } }));
+    // "Use for chat" is saved by the real server; only the tool's state in its answer is the stubbed one.
+    await page.route(/\/api\/cli\/claude$/, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const real = await route.fetch();
+      const body = (await real.json()) as { cli: object };
+      await route.fulfill({ response: real, json: { cli: { ...body.cli, installed: true, auth: "ok" } } });
+    });
+    await page.goto(appUrl(server));
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await openSettings(page);
+    await page.getByTestId("settings-run-setup").click();
+    await page.getByTestId("setup-ai-claude").click();
+    await page.getByTestId("setup-next").click();
+    await expect(title(page)).toHaveText("Step 2 of 5: Sign in");
+    await expect(page.getByTestId("setup-error")).toHaveCount(0);
+    // Step 1 is done because its effect happened: config.json names the tool as the chat default.
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "saved");
+    const config = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultProvider: string; providers: Record<string, { type: string; cli?: string }> };
+    expect(config.defaultProvider).toBe("claude");
+    expect(config.providers["claude"]).toMatchObject({ type: "cli", cli: "claude" });
+    // Step 2 shows the tick, and Next counts it as done with nothing more to save.
+    await expect(page.getByTestId("setup-signin-ok")).toHaveText("Signed in");
+    await page.getByTestId("setup-next").click();
+    await expect(title(page)).toHaveText("Step 3 of 5: Add your folders");
+    await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "saved");
+    await page.getByTestId("setup-close").click();
+  });
+
+  test("a tool that is installed but not signed in: Next on step 2 is one red line, and chat is not switched", async ({ page, server }) => {
+    await stubTools(page, () => ({ installed: true, auth: "login-needed" }));
+    await page.goto(appUrl(server));
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await openSettings(page);
+    await page.getByTestId("settings-run-setup").click();
+    await page.getByTestId("setup-ai-kiro").click();
+    await page.getByTestId("setup-next").click();
+    // Only remembered: not done, not skipped.
+    await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "todo");
+    await page.getByTestId("setup-next").click();
+    await expect(page.getByTestId("setup-error")).toHaveText("Kiro CLI is not signed in. Press Sign in, then Check again.");
+    await expect(title(page)).toHaveText("Step 2 of 5: Sign in");
+    const config = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { defaultProvider: string };
+    expect(config.defaultProvider).toBe("mock");
     await page.getByTestId("setup-close").click();
   });
 
@@ -310,6 +439,94 @@ test.describe("setup wizard: five steps", () => {
     await expect(step).toHaveAttribute("data-phase", "done");
     await expect(page.getByTestId("setup-signin-button")).toHaveText("Sign in again");
     await page.getByTestId("setup-close").click();
+  });
+
+  test("sign in: the button is off while its window opens, so a second press cannot start a second check", async ({ page, server }) => {
+    let logins = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    await stubTools(page, () => ({ installed: true, auth: "login-needed" }));
+    await page.route(/\/api\/cli\/claude\/login$/, async (route) => {
+      logins += 1;
+      await held;
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto(appUrl(server));
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await openSettings(page);
+    await page.getByTestId("settings-run-setup").click();
+    await page.getByTestId("setup-ai-claude").click();
+    await page.getByTestId("setup-next").click();
+    const button = page.getByTestId("setup-signin-button");
+    await button.click();
+    // The login call has not answered yet: the button is off, and a forced press does nothing.
+    await expect(button).toBeDisabled();
+    await button.click({ force: true });
+    release();
+    await expect(page.getByTestId("setup-signin-help")).toHaveText("Finish in the window that opened. Studio checks every few seconds.");
+    await expect(button).toBeEnabled();
+    expect(logins).toBe(1);
+    await page.getByTestId("setup-close").click();
+  });
+
+  test("sign in: leaving the step while the window is still opening starts no check afterwards", async ({ page, server }) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    let toolReads = 0;
+    await stubTools(page, () => ({ installed: true, auth: "login-needed" }));
+    page.on("request", (r) => {
+      if (r.method() === "GET" && /\/api\/cli(\?.*)?$/.test(r.url())) toolReads += 1;
+    });
+    await page.route(/\/api\/cli\/claude\/login$/, async (route) => {
+      await held;
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto(appUrl(server));
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await openSettings(page);
+    await page.getByTestId("settings-run-setup").click();
+    await page.getByTestId("setup-ai-claude").click();
+    await page.getByTestId("setup-next").click();
+    await page.getByTestId("setup-signin-button").click();
+    await expect(page.getByTestId("setup-signin-button")).toBeDisabled();
+    // The step changes DURING the login call, which answers only afterwards.
+    await page.getByTestId("setup-skip").click();
+    await expect(title(page)).toHaveText("Step 3 of 5: Add your folders");
+    const answered = page.waitForResponse((r) => r.url().endsWith("/api/cli/claude/login"));
+    release();
+    await answered;
+    const before = toolReads;
+    // Two poll periods (3 s each): a poll started after the login call would have read the tools by now.
+    await page.waitForTimeout(7000);
+    expect(toolReads).toBe(before);
+    // Back on the step nothing is waiting: the idle help line, not "Studio checks every few seconds".
+    await page.getByTestId("setup-back").click();
+    await expect(page.getByTestId("setup-signin-help")).toHaveText("The tool opens its own window. Studio never sees your password.");
+    await page.getByTestId("setup-close").click();
+  });
+
+  test("safety: the level in force is preselected, and Next unpicked leaves it as it is", async ({ page, server, request }) => {
+    const approval = (): string => (JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as SavedConfig).approvalDefault;
+    const was = approval();
+    await patchConfig(request, server, { approvalDefault: "trust" });
+    try {
+      await stubTools(page, notInstalled);
+      await page.goto(appUrl(server));
+      await expect(page.getByTestId("sidebar")).toBeVisible();
+      await openSettings(page);
+      await page.getByTestId("settings-run-setup").click();
+      for (let n = 1; n <= 4; n++) await page.getByTestId("setup-skip").click();
+      await expect(title(page)).toHaveText("Step 5 of 5: Safety level");
+      // A user on "Don't ask" sees "Don't ask", never a looser or a different level.
+      await expect(page.getByTestId("setup-safety-trust")).toHaveAttribute("data-selected", "true");
+      await expect(page.getByTestId("setup-safety-list").locator('[data-selected="true"]')).toHaveCount(1);
+      await page.getByTestId("setup-next").click();
+      await expect(title(page)).toHaveText("You are set up");
+      expect(approval()).toBe("trust");
+      await page.getByTestId("setup-close").click();
+    } finally {
+      await patchConfig(request, server, { approvalDefault: was });
+    }
   });
 
   test("sign in: Check again reads the tool afresh; a window that cannot open is one red line", async ({ page, server }) => {
