@@ -2,94 +2,88 @@
 
 ![Vault Studio](docs/brand/vault-studio-logo.png)
 
-An open-source, self-hosted **agent workbench**. Chat with your coding agents through
-the sign-ins you already have, let them build in a separate git worktree, and approve
-what lands. It runs entirely on your own machine and binds to loopback by default.
+Vault Studio is a free app that runs on your own computer and lets you chat with
+the AI you already use. The AI can read and change files in the folders you choose,
+and it asks you first, at the safety level you set.
 
-![Connections workbench](docs/screenshots/connections-desktop.png)
+![Vault Studio](docs/screenshots/connections-desktop.png)
 
-**Status: developer preview.** Ready to evaluate, not a production agent runtime.
-Native Windows is not release-ready: the interface works, but built-in shell execution,
-permissions and process isolation are not resolved, so prefer a separately reviewed
-Linux environment (WSL included) for running tools. Read [START-HERE.md](START-HERE.md)
-and the [integration and security audit](docs/AUDIT-2026-10-12.md) before enabling tools.
+## Start in 3 steps
 
-## Try it
+You need [Node.js](https://nodejs.org/) 22 or newer.
 
-You need Node.js 22 or newer.
+1. **Get the code.** Download it from GitHub and unzip it, or run
+   `git clone https://github.com/wilsoopro/vault-studio.git`.
+2. **Run one command** in the Vault Studio folder: `npm start`.
+   On Windows you can double-click `START.cmd`. On Mac or Linux you can run
+   `sh start.sh`. The first run takes a few minutes. It installs what is missing,
+   builds the app and opens it in your browser.
+3. **Follow the setup.** Five short steps, each one can be skipped: which AI,
+   sign in, add folders, connect apps, safety level.
 
-```sh
-git clone https://github.com/wilsoopro/vault-studio.git
-cd vault-studio
-npm ci
-npm run build
-node scripts/start-local.mjs
-```
+More detail: [docs/INSTALL.md](docs/INSTALL.md). Your first day:
+[START-HERE.md](START-HERE.md).
 
-Open the private `127.0.0.1` link it prints. This is the read-only preview: the real
-app on empty temporary storage, with nothing connected and nothing saved. On Windows,
-`INSTALL.cmd` sets it up and `START-PREVIEW.cmd` starts it. For the desktop app and the
-full app see [START-HERE.md](START-HERE.md); for everything else,
-[docs/SETUP.md](docs/SETUP.md).
+## What you can do
 
-## What you do in it
+- Chat with your AI in tabs, side by side.
+- Let the AI work in folders you choose, and nowhere else.
+- Start a project and review each change before you keep it.
+- Search your project notes in one place, Vault Brain.
+- Connect mail, calendar and files, read-only to start.
 
-- **Chat with your agents.** Tabs and split panes, agents with their own system prompt
-  and tool allowlist, built-in file, shell and web tools, and any MCP stdio server.
-- **Let agents build, then accept or reject.** A build works in its own git worktree;
-  you read the diff in Builds and decide.
-- **Turn the jobs you repeat into fixes.** An opt-in recorder notes which pages and
-  buttons you use, never page content, and ranks repeated steps by minutes a day.
-- **Run your day beside them.** A morning brief of unread mail with drafted replies,
-  a calendar with free gaps, and a memory you can correct.
-- **See your time, spend and health.** Session time, a monthly budget that can block
-  model calls, and health checks.
-- **Keep desktop apps and commands close.** On Windows, open Claude desktop, the
-  Antigravity IDE or Chrome inside Studio or dock them over it; Voice commands runs your
-  listed commands by typing or voice.
-
-Every view and feature: [docs/FEATURES.md](docs/FEATURES.md). New here? Follow the
-[30-day guide](docs/30-DAY-GUIDE.md), one small job a day.
+The menu starts with six pages: Home, Chat, Projects, Vault Brain, Connections and
+Settings. **Show all tools** at the bottom of the menu shows the rest. Every page is
+described in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Works with
 
-- **Agent CLIs, with your own sign-in:** Claude Code, Kiro CLI, Antigravity CLI and
-  Codex CLI.
-- **API providers:** Amazon Bedrock (default), Anthropic, and any OpenAI-compatible
-  endpoint (OpenAI, Ollama, LM Studio, vLLM).
+- **AI tools with your own sign-in:** Claude Code, Codex CLI, Antigravity CLI
+  (Gemini) and Kiro CLI.
+- **AWS Bedrock:** sign in with AWS, use access keys, or use a Bedrock API key.
+- **Anthropic API**, and any OpenAI-compatible endpoint. That includes models that
+  run on your own computer, such as Ollama and LM Studio.
+- **Apps:** Gmail, Google Drive and Google Calendar (one read-only Google
+  connection, with your own Google client id and secret), Outlook and Slack.
 
-No provider is configured on a fresh install. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
+No AI is set up when you first start, and nothing is sent to any AI until you
+choose one. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 
-## Approvals and security
+## Safety
 
-Studio's own tools follow one of four approval modes: `ask`, `trust-reads`, `trust`
-and a timed `yolo`. In every mode a denylist blocks catastrophic commands, a tool
-whose name says it sends needs a human approval card, and every auto-approved call
-is audited. That send check is a name match, and agent CLIs run their own tools
-under their own permission modes, so read the limits in
-[docs/SECURITY.md](docs/SECURITY.md) before you rely on it.
+- The app listens on your own computer only (`127.0.0.1`).
+- One private sign-in token opens it. Do not share the token or the sign-in link.
+- No usage data is sent anywhere. Your AI provider sees what you send to it.
+- Safety levels: **Ask me**, **Ask before changes**, **Don't ask**, and
+  **No limits (timed)**.
+- On Linux, commands can be boxed in with bubblewrap. On Windows and Mac they are
+  not, so keep **Ask before changes** on.
 
-## More documentation
+The limits are written down in [docs/SECURITY.md](docs/SECURITY.md). To report a
+security problem, see [SECURITY.md](SECURITY.md).
 
-- [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md): scheduled jobs, webhooks and unattended approvals
-- [docs/CONFIG.md](docs/CONFIG.md): every config field
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layout and the SSE event protocol
-- [docs/ROADMAP-30-DAYS.md](docs/ROADMAP-30-DAYS.md): what is planned next
+## Status
 
-## Development
+Version 0.2.0. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-```bash
-npm run dev          # API (tsx watch, --dev-origins) + Vite dev server on :5173, proxied to the API
-npm test             # unit + API tests (mock provider) + leak-scan
-npm run e2e          # Playwright end-to-end against the mock provider
-```
+| System | Status |
+|---|---|
+| Linux | Tested. |
+| Windows | Preview. The Windows unit tests run on GitHub and are not yet proven. The built-in shell tool is switched off on Windows on purpose. |
+| macOS | Not tested. |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layout and the SSE
-event protocol. `--dev-origins` (on in `npm run dev`) trusts anything served on
-`localhost:5173`: it gets full API access, so run only the Vite dev server there.
+## More to read
 
-## License
+- [START-HERE.md](START-HERE.md): your first day
+- [docs/30-DAY-GUIDE.md](docs/30-DAY-GUIDE.md): one small job a day for a month
+- [docs/SETUP.md](docs/SETUP.md): setup by hand, and where your data is kept
+- [docs/CONFIG.md](docs/CONFIG.md): every setting
+- [docs/AUTOMATIONS.md](docs/AUTOMATIONS.md): scheduled jobs
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is laid out
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and send a change
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Vault Studio's prompt
-optimiser rubric and timed-approval design are modelled on patterns from the
-open-source Kiro Crew project (credited in NOTICE).
+## Licence and credit
+
+Free to use under the Apache-2.0 licence. See [LICENSE](LICENSE) and
+[NOTICE](NOTICE). The timed safety level and the prompt optimiser were inspired by
+the open-source [Kiro Crew](https://github.com/kirodotdev/kirocrew) project.
