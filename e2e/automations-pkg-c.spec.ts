@@ -2,7 +2,7 @@
  * e2e/automations-pkg-c.spec.ts — edition 3 (package C) in the browser:
  *  - Services: a win32-only entry on a non-Windows host sits under "Not
  *    available here" with the "Windows only" badge and the sentence
- *    "Windows only — open the Vault on your Windows laptop.", and offers no
+ *    "Windows only — open the Vault on your Windows computer.", and offers no
  *    Start; a cross-platform entry sits under "Available" with a :port chip
  *    and no Open link while nothing listens.
  *  - The quick-launch dock on Home lists the quickLaunch commands (a Windows
@@ -21,7 +21,7 @@ import type { Page } from "@playwright/test";
 import { test, expect, appUrl, type ServerHandle } from "./fixtures";
 import { ADVANCED_KEY } from "../web/src/lib/views";
 
-const WINDOWS_NOTE = "Windows only — open the Vault on your Windows laptop.";
+const WINDOWS_NOTE = "Windows only — open the Vault on your Windows computer.";
 
 /** The dock is on Home with "Show all tools" only; a plain browser context starts in Simple view. */
 async function showAllTools(page: Page): Promise<void> {

@@ -128,7 +128,7 @@ export function safeOpenUrl(url: string | undefined): string | null {
 }
 
 export const DESKTOP_ONLINE_TEXT = "Desktop agent online (Windows)";
-export const DESKTOP_OFFLINE_TEXT = "Desktop agent offline — launch/PowerShell intents need your Windows laptop";
+export const DESKTOP_OFFLINE_TEXT = "Desktop agent offline — launch/PowerShell intents need your Windows computer";
 
 /** True when an intent runs on the Windows desktop agent (mirrors server/jarvis.ts runsInStudio). */
 const DESKTOP_BUILTINS = new Set(["vpn_status", "start_shift", "start_workplace", "restart_crew", "add_task", "list_tasks", "complete_task", "clear_tasks"]);

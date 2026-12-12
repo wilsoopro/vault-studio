@@ -8,7 +8,7 @@
 import type { AppView } from "./views";
 
 export const SECTION_INTROS: Record<AppView, string> = {
-  connections: "Set up your agent logins, choose AWS access, and attach folders, MCP tools and reviewed skills. Connection status only reflects actual checks.",
+  connections: "Connect the AI tools and services Studio can use. A status only reflects a real check.",
   home: "Your starting point: today's note, sessions, builds waiting for review and the next automation at a glance. Open it first, then jump into any view.",
   chat: "Chat with your AI. Each pane is a separate chat.",
   "command-centre": "One operating picture: what needs action, what needs attention and what is healthy, your saved commands, and the build loop with its kill switch below.",
@@ -28,7 +28,7 @@ export const SECTION_INTROS: Record<AppView, string> = {
   cli: "A small terminal for one command at a time, run without a shell inside your workspace. Output is streamed, capped and cleaned of secrets, and can be saved into your vault.",
   files: "Browse, preview and upload files inside your workspace roots, and import notes into the Brain or Memory, or a CI export into capture. Nothing outside the roots is ever shown or written.",
   artifacts: "Every file your runs made, newest first: files chat tools wrote, files a build changed on its branch, and CLI runs you saved. Preview images and notes here, or open one in Files.",
-  jarvis: "Type or say what you want in your own words. Voice commands finds the matching command, shows how it read you, and asks before anything that opens a link or runs on your laptop. Laptop commands need the desktop agent online.",
+  jarvis: "Type or say what you want in your own words. Voice commands finds the matching command, shows how it read you, and asks before anything that opens a link or runs on your computer. Those commands need the desktop agent online.",
   inbox: "Your mail and messages in one place. Nothing is shown until a read connection is configured in Connections; a disconnected or failed source says so rather than showing sample items.",
   settings: "Providers, folders, tools, appearance, privacy and data. The same editor as the Settings dialog; changes apply without a restart.",
   slacker: "Type a site and a goal. Site Decoder maps the screens, finds the real API behind them, freezes a recipe and explains the impact. It drives the Site Decoder CLI, which you set up in Settings.",

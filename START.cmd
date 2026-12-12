@@ -24,7 +24,7 @@ goto done
 
 :full
 echo Full app can access configured folders and credentials, upload files and run tools.
-echo Native Windows execution is NOT release-ready. Read START-HERE.md first.
+echo Windows is a Preview. Read START-HERE.md first.
 choice /C YN /N /M "Start full app anyway? [Y/N] "
 set "result=0"
 if errorlevel 2 goto done

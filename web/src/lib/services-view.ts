@@ -32,7 +32,7 @@ export function onlyLabel(platforms: readonly string[] | undefined): string {
 /** The sentence under the badge. The Windows one is the old dashboard's own wording. */
 export function onlyNote(platforms: readonly string[] | undefined): string {
   const list = platforms && platforms.length > 0 ? platforms : ["win32"];
-  if (list.length === 1 && list[0] === "win32") return "Windows only — open the Vault on your Windows laptop.";
+  if (list.length === 1 && list[0] === "win32") return "Windows only — open the Vault on your Windows computer.";
   return `${onlyLabel(list)} — open the Vault on a ${list.map(osLabel).join(" or ")} computer.`;
 }
 

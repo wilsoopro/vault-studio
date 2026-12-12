@@ -40,8 +40,8 @@ describe("the Windows-only badge", () => {
   });
 
   it("keeps the old dashboard's sentence for Windows", () => {
-    expect(onlyNote(["win32"])).toBe("Windows only — open the Vault on your Windows laptop.");
-    expect(onlyNote(undefined)).toBe("Windows only — open the Vault on your Windows laptop.");
+    expect(onlyNote(["win32"])).toBe("Windows only — open the Vault on your Windows computer.");
+    expect(onlyNote(undefined)).toBe("Windows only — open the Vault on your Windows computer.");
     expect(onlyNote(["darwin"])).toBe("macOS only — open the Vault on a macOS computer.");
   });
 });
