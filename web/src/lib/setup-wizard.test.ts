@@ -27,10 +27,12 @@ import {
   parseProgress,
   phaseOfCli,
   pollSlot,
+  progressAtStepOne,
   progressPct,
   providerSaveBody,
   safetySaveBody,
   serializeProgress,
+  setUpAiTarget,
   signInOpenFailedLine,
   signInStepPlan,
   signInTarget,
@@ -119,6 +121,19 @@ describe("progress kept between opens", () => {
     for (const raw of [null, undefined, "", "{not json", "null", "[]", '{"index":"2"}', '{"index":-1}', '{"index":6}', '{"index":1.5}']) {
       expect(parseProgress(raw)).toEqual(initialWizard);
     }
+  });
+
+  it("progressAtStepOne moves back to step 1 and keeps what was saved, skipped and chosen", () => {
+    const raw = serializeProgress({ index: 3, saved: ["folders"], skipped: ["ai"], chosen: "kiro" });
+    expect(parseProgress(progressAtStepOne(raw))).toEqual({ index: 0, saved: ["folders"], skipped: ["ai"], chosen: "kiro" });
+    expect(parseProgress(progressAtStepOne(null))).toEqual(initialWizard);
+    expect(parseProgress(progressAtStepOne("{not json"))).toEqual(initialWizard);
+  });
+
+  it("setUpAiTarget is the wizard until setup was finished, then Settings", () => {
+    expect(setUpAiTarget(undefined)).toBe("wizard");
+    expect(setUpAiTarget(false)).toBe("wizard");
+    expect(setUpAiTarget(true)).toBe("settings");
   });
 
   it("drops step ids and an AI it does not know, and never lists a step as both saved and skipped", () => {

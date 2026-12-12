@@ -73,18 +73,46 @@ test.describe("settings — first run with no provider", () => {
     await page.goto(appUrl(next));
     await page.getByTestId("sidebar").waitFor({ state: "visible" });
 
-    // The banner is shown and opens Connections (Phase B); Settings carries the setup prompt.
-    await expect(page.getByTestId("setup-banner")).toBeVisible();
+    // The chat list is headed "Chats": the brand shows once, in the top bar.
+    await expect(page.getByTestId("sidebar").locator("strong").first()).toHaveText("Chats");
+
+    // The banner says it in plain words. Setup was finished on this home, so its
+    // button opens Settings > Your AI, which carries the setup prompt.
+    await expect(page.getByTestId("setup-banner")).toContainText("No AI is set up yet.");
+    await expect(page.getByTestId("setup-banner")).not.toContainText(/provider/i);
+    await expect(page.getByTestId("setup-open-settings")).toHaveText("Set up your AI");
     await page.getByTestId("setup-open-settings").click();
-    await expect(page.getByTestId("connections-view")).toBeVisible();
-    await openSettings(page);
+    await expect(page.getByTestId("settings-section-panel-ai")).toBeVisible();
     await expect(page.getByTestId("setup-prompt")).toBeVisible();
-    await closeSettings(page);
+    // Opened from the banner, Settings is a dialog over Chat.
+    await page.getByTestId("settings-close").click();
+    await expect(page.getByTestId("settings-page")).toHaveCount(0);
 
     // Sending a message explains the missing provider rather than crashing.
     await page.getByTestId("composer-input").fill("hello");
     await page.getByTestId("send-button").click();
     await expect(page.getByTestId("error-item").first()).toContainText(/no provider is configured/i);
+  });
+
+  test("before setup is finished the banner's button opens the setup wizard at step 1", async ({ page, server }) => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    fs.writeFileSync(path.join(server.home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "mock", workspaceRoots: [server.root] }));
+    fs.rmSync(path.join(server.home, "setup.json"), { force: true });
+    const next = await server.restart();
+
+    // A home that never finished setup opens the wizard by itself: skip two steps, then close it.
+    await page.goto(appUrl(next));
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
+    await page.getByTestId("setup-skip").click();
+    await page.getByTestId("setup-skip").click();
+    await expect(page.getByTestId("setup-step-folders")).toBeVisible();
+    await page.getByTestId("setup-close").click();
+    await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
+
+    await page.getByTestId("setup-open-settings").click();
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
+    await expect(page.getByTestId("setup-step-ai")).toBeVisible();
   });
 
   test("with no Bedrock provider the sign-in card offers to add one", async ({ page, server }) => {

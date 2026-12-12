@@ -52,7 +52,7 @@ export function RetentionSection() {
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>Retention</h3>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <label htmlFor={ids.sessions} className="vs-field-label">Delete chat sessions idle for more than (days; 0 = keep forever)</label>
+          <label htmlFor={ids.sessions} className="vs-field-label">Delete chats idle for more than (days; 0 = keep forever)</label>
           <input id={ids.sessions} className="vs-input mono" inputMode="numeric" style={{ width: 120 }} data-testid="retention-sessions-days" value={sessionsDays} onChange={(e) => setSessionsDays(e.target.value)} />
         </div>
         <div>
@@ -68,7 +68,7 @@ export function RetentionSection() {
       <ConfirmDialog
         open={confirmDays !== null}
         testId="retention-confirm"
-        title="Start deleting old chat sessions?"
+        title="Start deleting old chats?"
         confirmLabel={`Delete after ${confirmDays ?? 0} days`}
         tone="danger"
         onConfirm={() => void save(true)}
@@ -113,7 +113,7 @@ export function DataPrivacySection() {
       <p style={{ margin: "0 0 6px", fontSize: 13 }}>
         Everything lives on this server, in{" "}
         <span className="mono" data-testid="data-home-path">{info?.dataHome ?? (err ? "(unavailable)" : "…")}</span>
-        {" "}(<span className="mono">config.json</span>, <span className="mono">secrets.json</span>, sessions, memory, usage, plugins). Nothing is sent anywhere except the model providers and CLIs you turn on.
+        {" "}(<span className="mono">config.json</span>, <span className="mono">secrets.json</span>, sessions, memory, usage, plugins). Nothing is sent anywhere except the AI services and tools you turn on.
       </p>
       {err && <div style={{ color: "var(--danger)", fontSize: 12 }}>{err}</div>}
       <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>

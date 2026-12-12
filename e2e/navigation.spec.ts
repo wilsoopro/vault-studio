@@ -51,10 +51,12 @@ test.describe("Simple view (a new user)", () => {
     // Back on one of the six: the extra entry goes.
     await page.getByTestId("view-home").click();
     expect(await railNames(page)).toEqual(SIMPLE);
-    // Home links to pages outside the six, and says so.
-    await expect(page.getByTestId("home-simple-note")).toHaveText("Some links here open tools that are not in the Simple menu.");
+    // Home in Simple view links only to pages in the six: no stat tiles, and they come back with Show all tools.
+    await expect(page.getByTestId("home-pickup")).toBeVisible();
+    await expect(page.getByTestId("home-stat-builds")).toHaveCount(0);
     await page.getByTestId("nav-show-all").click();
-    await expect(page.getByTestId("home-simple-note")).toHaveCount(0);
+    await expect(page.getByTestId("home-pickup")).toHaveCount(0);
+    await expect(page.getByTestId("home-stat-builds")).toBeVisible();
   });
 
   test("phone width: the drawer holds the same six", async ({ page, server }) => {
@@ -72,6 +74,17 @@ test.describe("Simple view (a new user)", () => {
 
 test.describe("destination navigation", () => {
   test.beforeEach(async ({ page }) => showAllTools(page));
+
+  test("no menu label is cut short, the open Command Centre row included", async ({ page, server }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(appUrl(server, "intro=skip&view=command-centre"));
+    await expect(page.getByTestId("view-command-centre")).toHaveAttribute("aria-current", "page");
+    const cut = await page.locator(".vs-nav .vs-nav-text").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => `${el.textContent} needs ${el.scrollWidth}px, has ${el.clientWidth}px`));
+    expect(cut).toEqual([]);
+    // The fit does not come from smaller text: every row, nested or not, has one size.
+    const sizes = await page.locator(".vs-nav .vs-nav-item").evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).fontSize))]);
+    expect(sizes).toHaveLength(1);
+  });
 
   test("rail lists exactly the eight destinations; no empty Panels tool", async ({ page, server }) => {
     await gotoApp(page, server);

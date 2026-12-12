@@ -68,10 +68,15 @@ folders alone does not isolate a program that is already running.
   signed out with the sign-in command, failed with Retry). A pick the provider
   no longer offers is kept and shown, never swapped.
 
-- **Home:** a landing view with a greeting (your `displayName`, in your
-  `timezone`), live ring stats (sessions today, builds to review, the next
-  automation, active lessons) and today's note from your notes vault. Every
-  view carries a one-line intro you can dismiss.
+- **Home:** a greeting (your `displayName`, in your `timezone`), one line that
+  says what to do next, and two buttons: **Continue setup** (**Start a chat**
+  once setup is done) and **Open Projects**. Until setup is done a **Setup X
+  of 5** bar opens the setup again. In Simple view the rest of the page is
+  **Pick up where you left off**: your five most recent chats and the active
+  project. With **Show all tools**, Home instead shows four counts (sessions
+  today, builds to review, the next automation, active lessons), a **Get
+  started** checklist, today's note from your notes vault and today's inbox,
+  and every page carries a one-line intro you can dismiss.
 - **Plugins:** private panels live in your data home
   (`$VAULT_STUDIO_HOME/plugins/<id>/plugin.mjs`), never in the repo, and render
   in a sandboxed frame in the **Panels** view.
@@ -82,17 +87,23 @@ folders alone does not isolate a program that is already running.
 - **Inbox:** a Home card with today's follow-ups (email, Slack, tasks) from your
   daily note and the Morning brief, with filter chips, dismiss and undo.
 - **Email drafts and sending:** Inbox → Messages reads your mail through your own
-  mail server (Settings → Apps), lets you write a draft, and can send it through
+  mail server (Settings → Tools & connections → Apps), lets you write a draft, and can send it through
   that server's send tool. Sending is off until you set the tool, and each
   message goes only after you approve its own card. Nothing is sent
   automatically.
 - **Inbox set up:** Inbox → Set up makes a small notes vault and schedules the
   Daily brief, one click per step. Mail, calendar and Slack are added in
-  Settings → Apps and chosen in Settings → Home and notes. See
+  Settings → Tools & connections → Apps and chosen in Settings → Workspace → Home and notes. See
   [docs/INBOX-SETUP.md](INBOX-SETUP.md).
 - **Vault Brain:** a map of your projects (built from each project's STATE.md,
   FEATURES.md, BACKLOG.md and journal/) with tag connections and full-text
   search.
+
+  ![Vault Brain with one project made from a starter note](screenshots/brain.png)
+- **Projects:** one list of your projects. An open project shows its folder,
+  notes, tasks and recent builds, with **Start a build**.
+
+  ![The Projects page with one project open: folder, notes, tasks and recent builds](screenshots/projects.png)
 - **CI Engine (learning from you):** an opt-in browser sensor (the bundled
   *Vault Capture* userscript) records which pages and known buttons you use —
   route patterns only, never page content — and the CI Engine mines them into
@@ -171,7 +182,8 @@ folders alone does not isolate a program that is already running.
   (for example "Windows only") instead of failing. Example files with the
   exact shape: `catalog/services/services.example.json` and
   `catalog/services/commands.example.json` (`quickLaunch: true` puts a saved
-  command on the quick-launch dock on Home and the Command Centre).
+  command on the quick-launch dock on the Command Centre and, with **Show all
+  tools**, on Home).
 - **Meeting notes from transcripts** (optional local script): turns transcripts
   you already have from Teams, Zoom or Meet (`.vtt`, `.srt`, `.txt`) into a
   notes file each: who spoke, how long, and the lines that look like actions,
@@ -193,7 +205,9 @@ folders alone does not isolate a program that is already running.
   on, and even then each one runs only after you approve that exact text.
 - **Voice commands:** a command HUD in Studio:
   type or say a command (open a view, the time, build status, open a link).
-  Open it from the floating orb, **Ctrl+Alt+J** or the Voice commands view. Commands
+  It is off until you tick **Turn on Voice commands** in Settings → Assistant →
+  Advanced. That adds a Voice commands button to the top bar and makes
+  **Ctrl+Alt+J** open it; the Voice commands page is under Work. Commands
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
   import yours in Settings → Assistant → Advanced) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
@@ -211,12 +225,16 @@ folders alone does not isolate a program that is already running.
   Morning brief block and the CLI panel limits); Advanced holds retention and
   Data & privacy. **Assistant**: Safety level and Agents; Advanced holds the
   timed "No limits" setting and Voice commands. **Look & devices**: Appearance
-  and Phone; Advanced holds Updates. Older docs that say "Settings → MCP" mean
-  Apps, "Settings → Providers" means Your AI and its Advanced part, and
-  "Settings → Home" means Home and notes.
-- **Site Decoder:** needs a separate program on this computer. The page is
-  hidden unless that program is set up; a direct link to it then shows "This
-  tool needs a program that is not installed."
+  and Phone; Advanced holds Updates.
+
+  ![Settings, Tools & connections, Your AI: the AI for new chats and the AWS Bedrock sign-in card](screenshots/settings-your-ai.png)
+
+  ![Settings, Tools & connections, Apps: one Connect button per app](screenshots/settings-apps.png)
+- **Site Decoder:** needs a separate program on this computer. Vault Studio
+  finds it in two ways only: the command already saved in its settings, or a
+  program named `slacker` on your PATH. It does not search folders for it.
+  The page is hidden unless the program is found; a direct link to it then
+  shows "This tool needs a program that is not installed."
 - **Navigation:** the menu described at the top of this page. A page opened by
   a link, a shortcut or the command palette while in Simple view shows as a
   seventh entry tagged **Not in menu**. Every page is a `?view=` link.

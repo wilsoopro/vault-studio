@@ -42,7 +42,7 @@ can share.
 | 2 | Find the kill switch | 5 | Work → Command Centre |
 | 3 | Connect a model | 15 | Settings (setup wizard) |
 | 4 | Set a monthly spending limit | 5 | Activity → Usage |
-| 5 | Choose the folders the app may touch | 10 | Settings → Folders |
+| 5 | Choose the folders the app may touch | 10 | Settings → Workspace → Folders |
 | 6 | Send your first chat with Ask me on | 10 | Chat |
 | 7 | Know what stays on your computer | 10 | Settings → Workspace |
 | **Week 2** | **Make it your daily driver** | | |
@@ -66,7 +66,7 @@ can share.
 | 23 | Run a build and review the diff | 15 | Command Centre, then Projects |
 | 24 | Fill the backlog | 10 | Command Centre, then Pipeline |
 | 25 | Write a spec | 15 | Work → Specs |
-| 26 | Connect one app | 15 | Settings → Apps |
+| 26 | Connect one app | 15 | Settings → Tools & connections → Apps |
 | 27 | Read mail and calendar, read-only | 10 | Inbox → Messages, then Calendar |
 | 28 | Share your setup safely | 10 | Userscripts, Lessons, Settings |
 | 29 | Review your month | 10 | Activity → Usage, then CI Engine |
@@ -224,7 +224,7 @@ a paid provider later.
 
 ## Day 5: Choose the folders the app may touch (10 minutes)
 
-**Where:** Settings → Folders
+**Where:** Settings → Workspace → Folders
 
 **Goal:** the app can only read and write where you say.
 
@@ -589,7 +589,11 @@ by design, not a fault. <!-- README.md:739-807 -->
 
 **Goal:** run three commands by typing or by voice.
 
-1. Press **Ctrl+Alt+J**, or open **Work**, then **Voice commands**.
+1. Voice commands is off until you turn it on. Open **Settings**, then
+   **Assistant**, open **Advanced** and tick **Turn on Voice commands**.
+   <!-- web/src/components/JarvisSettingsSection.tsx:64; web/src/lib/jarvis.ts:25 -->
+   Then press **Ctrl+Alt+J**, press the Voice commands button in the top bar,
+   or open **Work**, then **Voice commands**.
    <!-- README.md:172-184 -->
 2. Type `help` and press Enter.
 3. Type `what time is it`.
@@ -733,7 +737,7 @@ create the spec again with a clearer sentence. Approval is the gate.
 
 ## Day 26: Connect one MCP server (15 minutes)
 
-**Where:** Settings → Apps
+**Where:** Settings → Tools & connections → Apps
 
 **Goal:** the app can read from one outside service, with your sign-in.
 

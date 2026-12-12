@@ -110,7 +110,6 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await page.getByRole("button", { name: /^Claude Code/ }).click();
   await page.getByTestId("connections-view").evaluate((el) => { el.scrollTop = 0; });
   await expect(page.getByTestId("connections-head")).toBeInViewport();
-  if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/connections-desktop.png") });
   await page.getByRole("button", { name: "AWS & API access", exact: true }).click();
   await expect(page.getByText("aws configure sso", { exact: true })).toBeVisible();
   await expect(page.getByText(/aws sts get-caller-identity/)).toHaveCount(0);
@@ -135,16 +134,13 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   const mobile = await width();
   expect(mobile.body).toBeLessThanOrEqual(mobile.viewport);
   expect(mobile.content).toBeLessThanOrEqual(mobile.client);
-  if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/connections-mobile.png") });
   await page.getByTestId("nav-toggle").click();
   await page.getByRole("link", { name: /^Home/ }).click();
   await expect(page.getByTestId("home-view")).toBeVisible();
   await expect(page.getByTestId("home-ai-line")).toContainText("Chat has no real AI yet.");
   await expect(page.locator(".vs-workbench-hero")).toHaveCSS("display", "grid");
   await expect(page.locator(".vs-nav-shell")).toBeHidden();
-  if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/home-workbench-mobile.png") });
   await page.setViewportSize({ width: 1366, height: 850 });
-  if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/home-workbench.png") });
   await expect(page.getByTestId("home-primary")).toHaveText("Continue setup");
   await page.getByRole("link", { name: /^Connections/ }).click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
@@ -156,7 +152,6 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("connections-view")).toBeVisible();
   await expect(page.getByTestId("connections-head")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/connections-light.png") });
   expect(errors).toEqual([]);
   // The only tool checks in the whole visit are the wizard's own: one when it
   // first opened and at most one more if it opened again after the reload.
