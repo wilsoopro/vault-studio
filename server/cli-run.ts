@@ -69,7 +69,7 @@ import { programName } from "./commands-argv.js";
 import { resolveCommandCwd } from "./commands.js";
 import { resolveExportTarget } from "./deck.js";
 import { todayInZone } from "./notes.js";
-import { shellArgv } from "./platform-shell.js";
+import { shellArgv, shellSpawnOptions } from "./platform-shell.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 
 const MAX_ARGS = 64;
@@ -250,6 +250,8 @@ export function createCliRun(deps: CreateCliRunDeps) {
       // Scrubbed (no secrets, no VAULT_STUDIO_*), plus git hooks/fsmonitor/ext:: off for any git this run starts.
       env: { ...scrubEnv(process.env), ...USER_RUN_GIT_ENV },
       shell: false,
+      // A shell line on Windows must reach cmd.exe with its quotes as written (see platform-shell.ts).
+      ...(opts.shell ? shellSpawnOptions() : {}),
       // Own process group (posix), so the timeout and a disconnect reach every descendant.
       detached: !isWin,
       stdio: ["ignore", "pipe", "pipe"],
