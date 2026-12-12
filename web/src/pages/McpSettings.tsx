@@ -252,6 +252,14 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
  * Optional fields keep their safe defaults (Google starts read-only) and can
  * be changed later with Edit.
  */
+/**
+ * How the form shows a preset field: masked unless the preset marks it plain
+ * (a region, a profile name). An unmarked field is treated as a secret.
+ */
+export function presetFieldInputType(field: Pick<McpPresetField, "plain">): "text" | "password" {
+  return field.plain === true ? "text" : "password";
+}
+
 export function fieldsToAsk(preset: McpPreset, server: McpServerPublic | undefined): McpPresetField[] {
   const all = [...preset.env, ...(preset.headers ?? [])];
   return server ? all.filter((f) => server.missing.includes(f.key)) : all.filter((f) => f.required);
@@ -289,8 +297,8 @@ function ConnectForm({ preset, fields, testId, onSubmit, onCancel }: { preset: M
         <Field key={f.key} label={f.label} htmlFor={`${base}-${f.key}`}>
           <input
             id={`${base}-${f.key}`}
-            type="password"
-            autoComplete="new-password"
+            type={presetFieldInputType(f)}
+            autoComplete={f.plain === true ? "off" : "new-password"}
             className="vs-input mono"
             data-testid={`mcp-preset-field-${f.key}`}
             aria-required="true"

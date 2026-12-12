@@ -19,6 +19,7 @@ import { useStore, type ChatItem, type ChatState, type ToolItem } from "../store
 import { ApprovalCard, DiffCard, LessonsAppliedChip, Markdown, OptionsChips, TokenCostBadge, ToolCallCard, parseOptions } from "./cards";
 import { ProviderSetupPrompt } from "./OnboardingPrompts";
 import { sessionProviderPrompt, showProviderPrompt } from "../lib/onboarding";
+import { NEW_CHAT_LINE, startersFor } from "../lib/starters";
 import { friendlyError, type FixAction } from "../lib/friendly-errors";
 import { CLI_AGENT_SPEC } from "../lib/cli-agent";
 import type { ThemeId } from "../lib/theme";
@@ -253,6 +254,8 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
   // S1 onboarding: a fresh mock chat, or a send that failed on credentials /
   // provider set-up, offers Settings → Providers under the transcript.
   const providerPrompt = sessionProviderPrompt(items, providerType);
+  // Only once the chat is loaded and idle: not while its turns are still being read or a reply is on its way.
+  const starters = chat && !chat.streaming ? startersFor(items.length) : [];
 
   return (
     <div className="vs-transcript-wrap">
@@ -261,6 +264,21 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
           a reply still streaming is aria-busy, so it is read once complete. */}
       <div key={sessionId} ref={scrollRef} className="vs-scroll vs-transcript" data-testid="transcript" role="log" aria-label="Conversation">
         <div ref={contentRef} className="vs-transcript-col">
+          {/* A new chat is not a blank pane: one line and a short list of starters (put in the box, not sent). */}
+          {starters.length > 0 && (
+            <div className="vs-chat-starters" data-testid="chat-starters">
+              <p>{NEW_CHAT_LINE}</p>
+              <ul>
+                {starters.map((s) => (
+                  <li key={s}>
+                    <button type="button" className="vs-link" data-testid="chat-starter" onClick={() => pickOption(s)}>
+                      {s}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {items.map((item, i) => {
             // Each item keeps its own key (uid) when items before it go away.
             const key = item.uid ?? `i${i}`;

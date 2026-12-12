@@ -173,10 +173,11 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     args: ["awslabs.aws-api-mcp-server@1.5.6"],
     version: "1.5.6",
     env: [
-      { key: "AWS_REGION", label: "Region (e.g. us-east-1)", required: true },
-      { key: "AWS_API_MCP_PROFILE_NAME", label: "Named profile from your AWS config", required: true },
-      { key: "READ_OPERATIONS_ONLY", label: "Read operations only", required: false, default: "true", help: "Leave as true unless you need writes." },
-      { key: "REQUIRE_MUTATION_CONSENT", label: "Ask before any change", required: false, default: "true" },
+      // None of these is a secret (the credentials stay in the user's AWS config), so the form shows them as typed.
+      { key: "AWS_REGION", label: "Region (e.g. us-east-1)", required: true, plain: true },
+      { key: "AWS_API_MCP_PROFILE_NAME", label: "Named profile from your AWS config", required: true, plain: true },
+      { key: "READ_OPERATIONS_ONLY", label: "Read operations only", required: false, default: "true", help: "Leave as true unless you need writes.", plain: true },
+      { key: "REQUIRE_MUTATION_CONSENT", label: "Ask before any change", required: false, default: "true", plain: true },
     ],
     licence: "Apache-2.0",
     docsUrl: "https://github.com/awslabs/mcp/tree/main/src/aws-api-mcp-server",

@@ -57,6 +57,16 @@ describe("MCP presets are pinned", () => {
     expect(p.version).toBe("1.5.6");
   });
 
+  it("AWS asks for a region and a profile name as plain text: neither is a secret", () => {
+    const fields = getPreset("aws-account")!.env ?? [];
+    expect(fields.filter((f) => f.plain).map((f) => f.key)).toEqual(["AWS_REGION", "AWS_API_MCP_PROFILE_NAME", "READ_OPERATIONS_ONLY", "REQUIRE_MUTATION_CONSENT"]);
+  });
+  it("no field whose name looks like a secret is ever marked plain", () => {
+    const secretLooking = /TOKEN|SECRET|PASSWORD|API_KEY|AUTHORIZATION|CREDENTIAL/i;
+    const plain = MCP_PRESETS.flatMap((p) => [...(p.env ?? []), ...(p.headers ?? [])]).filter((f) => f.plain);
+    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.filter((f) => secretLooking.test(f.key)).map((f) => f.key)).toEqual([]);
+  });
   it("no preset launches an unpinned or @latest package", () => {
     for (const p of MCP_PRESETS) {
       expect(p.args.join(" "), p.id).not.toMatch(/@latest/);

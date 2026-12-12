@@ -2187,6 +2187,12 @@ export interface McpPresetField {
   default?: string;
   help?: string;
   /**
+   * The value is not a secret (a region, a profile name, an on/off flag), so
+   * the form shows it as typed. Unset = secret: the form masks it. Storage is
+   * the same either way (a secret ref).
+   */
+  plain?: boolean;
+  /**
    * S6: text put in front of the typed value when it does not already start
    * with it (e.g. "Bearer " for an Authorization header).
    */

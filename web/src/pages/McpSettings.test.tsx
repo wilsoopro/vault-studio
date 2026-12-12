@@ -23,6 +23,7 @@ import {
   importFoundAll,
   importPlan,
   presetAdded,
+  presetFieldInputType,
   presetLaunchLine,
   presetLookalike,
   presetServer,
@@ -142,6 +143,13 @@ describe("connect cards (setup brief item 2)", () => {
     expect(html).toContain("Install uv, then press Connect again.");
     expect(html).toContain('data-testid="mcp-app-gmail-connect"');
     expect(html).not.toContain("mcp-app-gmail-ok");
+  });
+
+  it("masks a field unless the preset marks it plain", () => {
+    expect(presetFieldInputType({ plain: true })).toBe("text");
+    expect(presetFieldInputType({ plain: false })).toBe("password");
+    // Unmarked counts as a secret.
+    expect(presetFieldInputType({})).toBe("password");
   });
 
   it("the form asks only for what Connect must have", () => {

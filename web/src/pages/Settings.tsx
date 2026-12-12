@@ -32,7 +32,7 @@ import type { AgentSpec, CliId, CliStatus, ModelPrice } from "@shared/types";
 import { CLI_CONFIG_DIR_VAR } from "@shared/cli-engines";
 import { SETTINGS_LEAVE_QUESTION, useStore } from "../store";
 import { useModalFocus } from "../lib/modalFocus";
-import { api, logOut, type CliSaveBody } from "../api/client";
+import { api, type CliSaveBody } from "../api/client";
 import { CliEngineRow } from "../components/CliEngineRow";
 import { ShellIsolationNote } from "../components/cards";
 import { McpSection } from "./McpSettings";
@@ -1280,8 +1280,7 @@ function SettingsBody({ page }: { page: boolean }) {
         {page ? <h1 style={{ margin: 0, flex: 1, fontSize: 20 }}>Settings</h1> : <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>Settings</h2>}
         {/* S7: the first-run setup wizard, again (each step shows what is set now). */}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-run-setup" onClick={openSetup}>Run setup again</button>
-        {/* S5: sign this browser out (a paired phone is also revoked). */}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-logout" onClick={() => void logOut()}>Log out</button>
+        {/* Log out is in the left rail's footer (NavRail nav-logout), once, not repeated here. */}
         {!page && <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-close" onClick={() => setSettings(false)}>Close</button>}
       </div>
 

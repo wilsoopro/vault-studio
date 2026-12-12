@@ -77,7 +77,7 @@ function AgentPanel({ pane, onPick, onClose }: { pane: Pane; onPick: (agent: str
   const [adding, setAdding] = useState<string | undefined>();
   const [active, setActive] = useState(-1);
   const pc = pane.provider ? config?.providers[pane.provider] : undefined;
-  const providerLabel = pane.provider ? providerDisplayName(pane.provider, pc) : "This provider";
+  const providerLabel = pane.provider ? providerDisplayName(pane.provider, pc) : "This AI";
   // An agent that names its own provider is judged on that one: picking it moves the chat there.
   const fitOf = (a: AgentSpec) => {
     const ownPc = a.provider ? config?.providers[a.provider] : undefined;
@@ -129,7 +129,7 @@ function AgentPanel({ pane, onPick, onClose }: { pane: Pane; onPick: (agent: str
       {a.description && <div className="vs-agent-row-desc">{a.description}</div>}
       {(a.provider || a.model) && (
         <div className="vs-agent-row-desc">
-          Runs on {a.provider ? providerDisplayName(a.provider, config?.providers[a.provider]) : "this chat's provider"}
+          Runs on {a.provider ? providerDisplayName(a.provider, config?.providers[a.provider]) : "this chat's AI"}
           {a.model ? ` with ${a.model}` : ""}
         </div>
       )}
