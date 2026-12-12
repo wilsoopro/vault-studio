@@ -40,7 +40,7 @@ import { SectionIntro } from "../components/SectionIntro";
 import "../styles/jarvis.css";
 
 type OrbState = "idle" | "listening" | "thinking" | "speaking";
-const STATUS_TEXT: Record<OrbState, string> = { idle: "standing by", listening: "listening", thinking: "processing", speaking: "responding" };
+const STATUS_TEXT: Record<OrbState, string> = { idle: "Ready", listening: "Listening", thinking: "Thinking", speaking: "Speaking" };
 const TARGETS: Record<OrbState, number> = { idle: 0.25, listening: 0.85, thinking: 0.6, speaking: 1.0 };
 /** The optional backdrop video follows the orb: it speeds up while JARVIS listens, thinks or speaks. */
 const BACKDROP_RATE: Record<OrbState, number> = { idle: 0.6, listening: 1.0, thinking: 1.5, speaking: 1.2 };
@@ -416,7 +416,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
     [addMsg, say, act],
   );
   // Polish fix 4a: a command typed (or spoken) before the greeting is held
-  // and sent, in order, right after it, so "J.A.R.V.I.S online…" always
+  // and sent, in order, right after it, so "Voice commands ready…" always
   // comes first; the boot screen lasts about BOOT_HOLD_MS.
   const greetedRef = useRef(false);
   const heldRef = useRef<{ text: string; source: "text" | "voice" }[]>([]);
@@ -448,8 +448,8 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
     const started = Date.now();
     const name = displayName ? `, ${displayName}` : "";
     const welcome = () => {
-      addMsg(`Voice commands online. All systems nominal. What do you need${name}?`, "javas");
-      say(`Voice commands online. All systems nominal. What do you need${name}?`);
+      addMsg(`Voice commands ready. What do you need${name}?`, "javas");
+      say(`Voice commands ready. What do you need${name}?`);
       void releaseHeld();
     };
     void (async () => {
@@ -462,16 +462,16 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
       }
       bootedThisPage = true;
       const lines: { text: string; cls: string }[] = [
-        { text: "> initializing voice command core ...", cls: "ok" },
-        { text: "> reactor visuals ................ ONLINE", cls: "ok" },
-        s ? { text: "> command router ................. ONLINE", cls: "ok" } : { text: "> command router ................. NOT RESPONDING", cls: "warn" },
+        { text: "> starting voice commands ...", cls: "ok" },
+        { text: "> display ........................ READY", cls: "ok" },
+        s ? { text: "> commands ....................... READY", cls: "ok" } : { text: "> commands ....................... NOT RESPONDING", cls: "warn" },
         s?.desktopAgent === "online"
           ? { text: "> desktop agent .................. ONLINE (Windows)", cls: "ok" }
           : { text: "> desktop agent .................. OFFLINE — launch/PowerShell need your Windows laptop", cls: "warn" },
         { text: `> command map .................... ${s ? `${s.actions} commands${s.source === "example" ? " (example set)" : ""}` : "unavailable"}`, cls: s ? "ok" : "warn" },
         voiceIn ? { text: "> speech recognition ............. READY", cls: "ok" } : { text: "> speech recognition ............. unavailable (typing works)", cls: "warn" },
-        { text: hasSynthesis() ? "> neural voice ................... READY" : "> neural voice ................... unavailable", cls: "ok" },
-        { text: `> all systems nominal. Good ${greetingPart()}${name}.`, cls: "ok" },
+        { text: hasSynthesis() ? "> spoken replies ................. READY" : "> spoken replies ................. unavailable", cls: "ok" },
+        { text: `> ready. Good ${greetingPart()}${name}.`, cls: "ok" },
       ];
       for (const l of lines) {
         await new Promise((res) => setTimeout(res, BOOT_LINE_MS));
@@ -606,7 +606,7 @@ export function JarvisHud({ overlay = false, onClose }: JarvisHudProps) {
         <div className={`jh-boot${bootFading ? " fading" : ""}`} data-testid="jarvis-boot" aria-hidden="true">
           <div className="jh-boot-inner">
             <div className="jh-boot-title">VOICE COMMANDS</div>
-            <div className="jh-boot-sub">Just A Rather Very Intelligent System</div>
+            <div className="jh-boot-sub">Speak or type a command</div>
             <div className="jh-boot-ring">
               <div className="jh-boot-ring-spin" />
             </div>

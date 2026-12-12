@@ -82,7 +82,7 @@ test.describe("jarvis", () => {
     await view.getByTestId("jarvis-input").press("Enter");
     await expect(view.getByTestId("jarvis-msg").filter({ hasText: /^It's / })).toBeVisible({ timeout: 10_000 });
     const order = await view.locator(".jh-feed .msg").allInnerTexts();
-    expect(order[0], order.join(" | ")).toMatch(/^Voice commands online/);
+    expect(order[0], order.join(" | ")).toMatch(/^Voice commands ready/);
     expect(order[1]).toBe("what time is it");
     expect(order[2]).toMatch(/^It's /);
     await ctx.close();
