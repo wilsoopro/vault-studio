@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SkillImportPreview, SkillImportResult, SkillListing } from "@shared/types";
-import { SETUP_SKILLS_HINT, SkillImportPreviewView, SkillImportResultView, SkillsListView, SkippedList, formatBytes } from "./SkillsSection";
+import { SkillImportPreviewView, SkillImportResultView, SkillsListView, SkippedList, formatBytes } from "./SkillsSection";
 
 const noop = () => {};
 
@@ -70,10 +70,9 @@ describe("SkillImportPreviewView", () => {
     expect(html).not.toContain("<b>steps</b>");
   });
 
-  it("formats sizes and pins the wizard pointer", () => {
+  it("formats sizes", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(1536)).toBe("1.5 KiB");
-    expect(SETUP_SKILLS_HINT).toBe("Have Kiro skills? Import them in Settings > Skills.");
   });
 });
 
