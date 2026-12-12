@@ -16,11 +16,12 @@
  * SkillsListView and SkillImportPreviewView are stateless (rendered in node
  * by the tests); SkillsSection owns the fetches.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SkillImportPreview, SkillImportResult, SkillImportSkipped, SkillListing } from "@shared/types";
 import { SKILL_IMPORT_PREVIEW_LINES } from "@shared/types";
 import { api } from "../api/client";
 import { FolderPicker } from "./FolderPicker";
+import { useSettingsFocus } from "./useSettingsFocus";
 
 /** "12.3 KiB" / "512 B". */
 export function formatBytes(n: number | undefined): string {
@@ -211,6 +212,9 @@ export function SkillsSection() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | undefined>();
   const [result, setResult] = useState<SkillImportResult | undefined>();
+  // The Connections Skills row lands here (store.openSettingsAt).
+  const sectionRef = useRef<HTMLElement>(null);
+  useSettingsFocus("skills", sectionRef);
 
   const fail = (e: unknown) => setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
   const reload = () => api.listSkills().then(setSkills).catch(fail);
@@ -254,7 +258,7 @@ export function SkillsSection() {
     });
 
   return (
-    <section data-testid="skills-settings" style={{ marginBottom: 16 }}>
+    <section ref={sectionRef} data-testid="skills-settings" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 4 }}>Skills</h3>
       <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--text-dim)" }}>
         Accepted skills are added to every chat as reference text. Import your own Kiro skill folders (SKILL.md, references/, templates/); scripts are never imported

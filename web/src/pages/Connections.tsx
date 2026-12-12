@@ -16,7 +16,7 @@ import { useShowAllTools } from "../lib/rail-mode";
 
 const GUIDES: { id: CliId; name: string; initial: string; description: string; source: string; detail: string }[] = [
   { id: "claude", name: "Claude Code", initial: "C", description: "Your external Claude account", source: "https://code.claude.com/docs/en/authentication", detail: "Sign in through the official CLI with your subscription or Console account. This does not set up Anthropic as an AI service with a key. For AWS billing, use the Bedrock connection below." },
-  { id: "antigravity", name: "Antigravity CLI", initial: "A", description: "Your Google account", source: "https://antigravity.google/docs/cli/headless", detail: "Google's agent CLI, run as `agy` (it replaced the Gemini CLI). Install it from the official page, run `agy` once and sign in with the Google account that holds your subscription. Studio checks the sign-in with the zero-turn `agy -p /quota` query. Chat uses the default sign-in; a build finds it only with “Use my own agents & plugins” on." },
+  { id: "antigravity", name: "Antigravity CLI", initial: "A", description: "Your Google account", source: "https://antigravity.google/docs/cli/headless", detail: "Google's AI tool, run as `agy` (it replaced the Gemini CLI). Install it from the official page, run `agy` once and sign in with the Google account that holds your subscription. Studio checks the sign-in with the zero-turn `agy -p /quota` query. Chat uses the default sign-in; a build finds it only with “Use my own agents & plugins” on." },
   { id: "kiro", name: "Kiro CLI", initial: "K", description: "Your Kiro account", source: "https://repost.aws/knowledge-center/kiro-iam-identity-center-auth", detail: "Use the login options offered by your installed Kiro CLI. Signing in through IAM Identity Center needs a start URL and a region. A Kiro login is separate from AWS credentials for Bedrock." },
   { id: "codex", name: "Codex CLI", initial: "O", description: "Existing Codex integration", source: "https://developers.openai.com/codex/auth/", detail: "The existing Codex adapter remains available. Complete its own login first, then enable it for chat. Your CLI owns its account credentials." },
 ];
@@ -100,7 +100,7 @@ export function Connections() {
     if (t.kind === "slacker") return openSettingsAt("slacker");
     if (t.kind === "mcp" && t.action === "import") return openSettingsAt("mcp-import");
     // Simple view has no guides on this page: a row opens its place in Settings.
-    if (!showAll) return openSettingsAt(t.kind === "mcp" ? "apps" : t.kind === "skills" ? "slacker" : "providers");
+    if (!showAll) return openSettingsAt(t.kind === "mcp" ? "apps" : t.kind === "skills" ? "skills" : "providers");
     if (t.kind === "cli") { showGuide("agents"); setSelected(t.id); }
     else if (t.kind === "providers") showGuide(t.type === "bedrock" ? "aws" : "agents");
     else showGuide("attachments");
@@ -129,9 +129,9 @@ export function Connections() {
     </nav>
     {section === "agents" && <section aria-labelledby="agent-connections-title">
       <div className="vs-connection-heading"><div><h2 id="agent-connections-title">Sign in to an AI tool.</h2><p className="vs-connection-muted">Login stays with the tool's own program. Studio never asks for your password or browser login token.</p></div><button type="button" className="vs-btn vs-btn-ghost" disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check installed tools"}</button></div>
-      <p className="vs-connection-muted" role="status">{busy ? "Running version and supported login-status commands on this computer. No model prompt is sent." : checkedAt ? `CLI check completed at ${checkedAt}. Login status can expire; this does not prove a model call works.` : "Not checked this visit. Configuration and installed software are not proof of access."}</p>
+      <p className="vs-connection-muted" role="status">{busy ? "Running version and supported login-status commands on this computer. No model prompt is sent." : checkedAt ? `Tool check completed at ${checkedAt}. Login status can expire; this does not prove a model call works.` : "Not checked this visit. Configuration and installed software are not proof of access."}</p>
       {error && <p role="alert" className="vs-connection-error">Check failed: {error}. No current login result is available.</p>}
-      <div className="vs-provider-layout"><div className="vs-provider-list" role="group" aria-label="Agent login guides">
+      <div className="vs-provider-layout"><div className="vs-provider-list" role="group" aria-label="AI tool login guides">
         {GUIDES.map((g) => <button type="button" key={g.id} className="vs-provider-choice" aria-pressed={selected === g.id} onClick={() => setSelected(g.id)}><span className="vs-provider-initial" aria-hidden="true">{g.initial}</span><span><strong>{g.name}</strong><small>{g.description}</small><StatusLabel state={plainStatus(connectionState(clis?.find((c) => c.id === g.id), busy, Boolean(error)))} /></span><ArrowUpRight size={18} aria-hidden="true" /></button>)}
       </div><article className="vs-provider-guide" aria-label={`${guide.name} login guide`}>
         <p className="vs-eyebrow">OFFICIAL LOGIN / YOUR ACCOUNT</p><h3>{guide.name}</h3><p>{guide.detail}</p>

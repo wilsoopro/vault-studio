@@ -62,6 +62,7 @@ describe("focusPlace", () => {
     ["providers", { tab: "tools", section: "ai", advanced: false }],
     ["mcp-import", { tab: "tools", section: "apps", advanced: false }],
     ["slacker", { tab: "tools", advanced: true }],
+    ["skills", { tab: "tools", advanced: true }],
     ["agents", { tab: "assistant", section: "agents", advanced: false }],
     ["brain", { tab: "workspace", section: "notes", advanced: false }],
   ] as const)("puts %s on its tab and section", (focus, place) => {

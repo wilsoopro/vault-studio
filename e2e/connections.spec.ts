@@ -92,10 +92,10 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   const guides = page.getByTestId("connections-guides");
   await expect(guides).toBeVisible();
   await expect(guides).not.toHaveAttribute("open", "");
-  await expect(page.getByRole("group", { name: "Agent login guides" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "AI tool login guides" })).toHaveCount(0);
   await guides.locator("summary").first().click();
   await expect(guides.locator("summary").first()).toHaveText("Guides");
-  await expect(page.getByRole("group", { name: "Agent login guides" }).getByText("Not checked", { exact: true })).toHaveCount(4);
+  await expect(page.getByRole("group", { name: "AI tool login guides" }).getByText("Not checked", { exact: true })).toHaveCount(4);
   await expect(guides).not.toContainText(/Organisation|corporate|data classification|Guidance researched|ECC hooks|Studio host|Bring your own agent/i);
   // Tools board: on Connections it waits for a click (no probe on open), like the guides.
   const board = page.getByTestId("tools-board");
@@ -157,6 +157,12 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("mcp-import-panel")).toHaveCount(0);
   await page.getByTestId("settings-close").click();
   await expect(page.getByTestId("settings-section-panel-apps")).toHaveCount(0);
+  // The Skills row lands on Skills (under Advanced) and leaves Site Decoder's settings hidden.
+  await page.getByTestId("tool-open-skills").click();
+  await expect(page.getByTestId("skills-settings")).toBeInViewport();
+  await expect(page.getByTestId("slacker-settings")).toHaveCount(0);
+  await page.getByTestId("settings-close").click();
+  await expect(page.getByTestId("skills-settings")).toHaveCount(0);
   const width = () => page.evaluate(() => ({ viewport: innerWidth, body: document.documentElement.scrollWidth, content: document.querySelector('[data-testid="connections-view"]')!.scrollWidth, client: document.querySelector('[data-testid="connections-view"]')!.clientWidth }));
   expect((await width()).body).toBeLessThanOrEqual(1366);
   await page.setViewportSize({ width: 390, height: 844 });

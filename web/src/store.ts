@@ -71,7 +71,8 @@ import {
 /** "apps": the same Apps section, with no panel opened (the Connections list in Simple view). */
 /** "brain": Settings > Workspace at the Vault Brain folders, with the folder picker button focused. */
 /** "voice": Settings > Assistant > Advanced at Voice commands (its page links here while it is off). */
-export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "apps" | "agents" | "brain" | "voice";
+/** "skills": Settings > Tools & connections > Advanced at Skills (the Connections Skills row in Simple view). */
+export type SettingsFocus = "providers" | "slacker" | "skills" | "mcp-import" | "apps" | "agents" | "brain" | "voice";
 
 /* ----------------------------- chat item model ---------------------------- */
 
