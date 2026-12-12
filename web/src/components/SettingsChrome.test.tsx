@@ -120,6 +120,17 @@ describe("SetupProgressBarView", () => {
     expect(html.match(/class="vs-setup-bar-step"[^>]*data-done="true"/g)).toHaveLength(3);
   });
 
+  // The lit segments are the done steps, each at its own place in step order,
+  // and the number in "Setup X of 5" is the number lit.
+  it("lights exactly the done steps, in step order, and counts them", () => {
+    const html = renderToStaticMarkup(<SetupProgressBarView progress={setupProgress({ ...NOTHING, foldersAdded: true })} onOpen={noop} />);
+    const segments = [...html.matchAll(/data-testid="home-setup-step-([a-z-]+)" data-done="(true|false)"/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(segments).toEqual(["ai:false", "sign-in:false", "folders:true", "apps:false", "safety:false"]);
+    expect(html).toContain("Setup 1 of 5");
+    expect(html).toMatch(/aria-valuenow="1"/);
+    expect(html).toContain("Next: choose your AI");
+  });
+
   it("is gone at 5 of 5", () => {
     const all: SetupFacts = { aiChosen: true, signedIn: true, foldersAdded: true, appConnected: true, safetyChosen: true, vaultSet: false };
     expect(renderToStaticMarkup(<SetupProgressBarView progress={setupProgress(all)} onOpen={noop} />)).toBe("");

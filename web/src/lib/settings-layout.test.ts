@@ -20,6 +20,7 @@ import {
   type MainFormState,
   type SetupFacts,
 } from "./settings-layout";
+import { SETUP_STEPS } from "./setup-wizard";
 
 const NOTHING: SetupFacts = { aiChosen: false, signedIn: false, foldersAdded: false, appConnected: false, safetyChosen: false, vaultSet: false };
 const EVERYTHING: SetupFacts = { aiChosen: true, signedIn: true, foldersAdded: true, appConnected: true, safetyChosen: true, vaultSet: true };
@@ -154,6 +155,20 @@ describe("setupProgress", () => {
     const p = setupProgress({ ...NOTHING, aiChosen: true, foldersAdded: true });
     expect(p.done).toBe(2);
     expect(p.steps.filter((s) => s.done).map((s) => s.id)).toEqual(["ai", "folders"]);
+  });
+
+  it("lists the steps in the wizard's own order, whatever is done", () => {
+    const wizardOrder = SETUP_STEPS.map((s) => s.id);
+    expect(setupProgress(NOTHING).steps.map((s) => s.id)).toEqual(wizardOrder);
+    expect(setupProgress(EVERYTHING).steps.map((s) => s.id)).toEqual(wizardOrder);
+  });
+
+  // A later step can be done before an earlier one (folders added in Settings
+  // before an AI is chosen): the count is the number done, and only that step is marked.
+  it("counts a later step done on its own as 1, marked at its own place", () => {
+    const p = setupProgress({ ...NOTHING, foldersAdded: true });
+    expect(p.done).toBe(1);
+    expect(p.steps.map((s) => s.done)).toEqual([false, false, true, false, false]);
   });
 
   it("is finished at 5 of 5; the notes vault is not one of the five", () => {

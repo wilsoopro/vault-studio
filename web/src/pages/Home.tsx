@@ -19,14 +19,16 @@ import { api, type DailyNote, type PluginInfo } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
 import { QuickLaunchDock } from "../components/QuickLaunchDock";
-import { agendaFromSections, clockIn, countTasks, dailyCounts, friendlyDate, greetingLine, nextAutomation, sameDayCount, safeZone, todayIn } from "../lib/home";
+import { agendaFromSections, clockIn, countTasks, dailyCounts, friendlyDate, greetingLine, homeNextStep, nextAutomation, sameDayCount, safeZone, todayIn } from "../lib/home";
 import { renderMarkdown } from "../lib/markdown";
 import { BriefCard, InboxCard, useBriefView } from "../components/HomeInbox";
 import { QuickNote } from "../components/QuickNote";
 import { ArrowRight, PlugsConnected } from "@phosphor-icons/react";
 import { HomeAppCard, useApps } from "../components/Apps";
 import { GetStarted } from "../components/GetStarted";
-import { SetupProgressBar } from "../components/SetupProgressBar";
+import { SetupProgressBarView } from "../components/SettingsChrome";
+import { useSetupFacts } from "../components/useSetupFacts";
+import { setupProgress } from "../lib/settings-layout";
 import { useShowAllTools } from "../lib/rail-mode";
 
 const SPARK_DAYS = 14;
@@ -126,6 +128,8 @@ export function Home() {
   const setAutomations = useStore((s) => s.setAutomations);
   const setLessons = useStore((s) => s.setLessons);
   const setSettings = useStore((s) => s.setSettings);
+  const openSetup = useStore((s) => s.openSetup);
+  const setupFacts = useSetupFacts();
   const now = useNow();
   const tz = safeZone(config?.timezone);
   const today = todayIn(now, tz);
@@ -207,50 +211,73 @@ export function Home() {
   const recorded = (key: string, value: ReactNode) => sourceState[key] === "loaded" ? value : sourceState[key] === "error" ? "Unavailable" : "Loading…";
   const provider = config?.providers[config.defaultProvider];
   const needsConnection = !provider || provider.type === "mock";
+  const progress = setupProgress(setupFacts.facts);
+  // Until the setup state is read, "no real AI yet" stands in for "setup not finished", so the button does not flip.
+  const nextStep = homeNextStep(setupFacts.loaded ? progress.finished : !needsConnection);
+  // The provider card is for "Show all tools" with a real AI; everyone else gets one plain line.
+  const providerCard = showAll && !needsConnection;
   return (
     <section aria-label="Home" data-testid="home-view" className="vs-scroll vs-home">
-      <div className="vs-home-strip mono" data-testid="home-strip">
-        WORKBENCH <span aria-hidden="true">·</span> {friendlyDate(now, tz).toUpperCase()} <span aria-hidden="true">·</span> {clockIn(now, tz)}
-        <span className="vs-topbar-spacer" />
-        <span>{config?.vault ? "VAULT CONFIGURED" : "NO VAULT"}</span>
-      </div>
+      {showAll && (
+        <div className="vs-home-strip mono" data-testid="home-strip">
+          WORKBENCH <span aria-hidden="true">·</span> {friendlyDate(now, tz).toUpperCase()} <span aria-hidden="true">·</span> {clockIn(now, tz)}
+          <span className="vs-topbar-spacer" />
+          <span>{config?.vault ? "VAULT CONFIGURED" : "NO VAULT"}</span>
+        </div>
+      )}
 
       {/* vs-anim: data-drift pauses the hero's slow gradient drift while the tab is hidden. */}
-      <section className="vs-hero vs-workbench-hero" aria-labelledby="home-greeting">
+      <section className={providerCard ? "vs-hero vs-workbench-hero" : "vs-hero vs-workbench-hero vs-workbench-hero-plain"} aria-labelledby="home-greeting">
         <div className="vs-hero-body">
-          <p className="vs-eyebrow">YOUR WORKSPACE, IN FOCUS</p>
+          {showAll && <p className="vs-eyebrow">YOUR WORKSPACE, IN FOCUS</p>}
           <h1 id="home-greeting" data-testid="home-greeting">
             {greetingLine(now, tz, config?.displayName)}
           </h1>
-          <p className="vs-hero-sub">
-            It is <strong>{friendlyDate(now, tz)}</strong>.{" "}
-            {upNext ? (
-              <>
-                Next up at <span className="mono">{upNext.time}</span>: {upNext.title}.
-              </>
-            ) : config?.vault ? (
-              <>{note ? "No upcoming agenda items in the loaded note." : "Your daily note has not loaded yet."}</>
-            ) : (
-              <>Connect your tools, choose a task and review what changes.</>
-            )}
-          </p>
+          {showAll ? (
+            <p className="vs-hero-sub">
+              It is <strong>{friendlyDate(now, tz)}</strong>.{" "}
+              {upNext ? (
+                <>
+                  Next up at <span className="mono">{upNext.time}</span>: {upNext.title}.
+                </>
+              ) : config?.vault ? (
+                <>{note ? "No upcoming agenda items in the loaded note." : "Your daily note has not loaded yet."}</>
+              ) : (
+                <>{nextStep.line}</>
+              )}
+            </p>
+          ) : (
+            // Simple view: one line that says what to do next.
+            <p className="vs-hero-sub" data-testid="home-next-line">{nextStep.line}</p>
+          )}
           <div className="vs-home-actions">
-            <button type="button" className="vs-btn" onClick={() => setView(needsConnection ? "connections" : "chat")}>{needsConnection ? "Connect an agent" : "Open Chat"}<ArrowRight size={18} aria-hidden="true" /></button>
-            <button type="button" className="vs-btn vs-btn-ghost" onClick={() => setView("builds")}>Review builds</button>
+            <button type="button" className="vs-btn" data-testid="home-primary" onClick={() => (nextStep.action === "setup" ? openSetup() : setView("chat"))}>{nextStep.label}<ArrowRight size={18} aria-hidden="true" /></button>
+            <button type="button" className="vs-btn vs-btn-ghost" data-testid="home-open-projects" onClick={() => setView("builds")}>Open Projects</button>
           </div>
+          {needsConnection && (
+            <p className="vs-home-ai-line" data-testid="home-ai-line">
+              Chat has no real AI yet.{" "}
+              <button type="button" className="vs-link" data-testid="home-setup-ai" onClick={openSetup}>Set up your AI</button>
+            </p>
+          )}
         </div>
-        <aside className="vs-home-connection">
-          <PlugsConnected size={22} aria-hidden="true" /><strong>{needsConnection ? "Start with a real connection" : "Your default provider"}</strong>
-          <p>{needsConnection ? "Claude Code, Kiro CLI, Antigravity CLI, Codex CLI or your own AWS account. Sign in with the provider, then enable it here." : `${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
-          <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
-        </aside>
+        {providerCard && (
+          <aside className="vs-home-connection">
+            <PlugsConnected size={22} aria-hidden="true" /><strong>Your default provider</strong>
+            <p>{`${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
+            <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
+          </aside>
+        )}
       </section>
-      {/* Setup X of 5, until the five setup steps are done; opens the setup wizard. */}
-      <SetupProgressBar />
-      {sourceState["builds"] === "loaded" && <GetStarted buildsCount={builds.length} />}
-      <nav className="vs-home-flow" aria-label="Workspace workflow">
-        {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}
-      </nav>
+      {/* Setup X of 5, until the five setup steps are done; opens the setup wizard. Nothing shows before the first read ends. */}
+      {setupFacts.loaded && <SetupProgressBarView progress={progress} onOpen={openSetup} />}
+      {/* Simple view shows one checklist (the Setup bar); Get started and the workflow strip are for "Show all tools". */}
+      {showAll && sourceState["builds"] === "loaded" && <GetStarted buildsCount={builds.length} />}
+      {showAll && (
+        <nav className="vs-home-flow" aria-label="Workspace workflow">
+          {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}
+        </nav>
+      )}
       {/* Simple view: Home also links to pages the six-entry menu leaves out (Memory, Inbox, Daily brief, Command Centre). */}
       {!showAll && (
         <p className="vs-home-simple-note" data-testid="home-simple-note">

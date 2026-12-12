@@ -11,6 +11,7 @@ import {
   friendlyDate,
   greetingFor,
   greetingLine,
+  homeNextStep,
   hourIn,
   nextAutomation,
   sameDayCount,
@@ -19,6 +20,16 @@ import {
 
 // 08:00 in Asia/Singapore (UTC+8, no DST) is 00:00 UTC.
 const AT_8AM_UTC8 = new Date("2026-10-09T00:00:00Z");
+
+describe("homeNextStep", () => {
+  it("sends the user to setup until it is finished", () => {
+    expect(homeNextStep(false)).toEqual({ line: "Finish setup, then start your first chat.", action: "setup", label: "Continue setup" });
+  });
+
+  it("offers a chat once setup is finished", () => {
+    expect(homeNextStep(true)).toEqual({ line: "Start a chat, or open a project.", action: "chat", label: "Start a chat" });
+  });
+});
 
 describe("greeting", () => {
   it("greetingFor splits the day at 12 and 17", () => {

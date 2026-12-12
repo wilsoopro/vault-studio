@@ -102,13 +102,14 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await page.getByTestId("nav-toggle").click();
   await page.getByRole("link", { name: /^Home/ }).click();
   await expect(page.getByTestId("home-view")).toBeVisible();
-  await expect(page.getByText("Start with a real connection", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("home-ai-line")).toContainText("Chat has no real AI yet.");
   await expect(page.locator(".vs-workbench-hero")).toHaveCSS("display", "grid");
   await expect(page.locator(".vs-nav-shell")).toBeHidden();
   if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/home-workbench-mobile.png") });
   await page.setViewportSize({ width: 1366, height: 850 });
   if (process.env["VS_CAPTURE_UI"] === "1") await page.screenshot({ path: path.join(repo, "docs/screenshots/home-workbench.png") });
-  await page.getByRole("button", { name: "Connect an agent", exact: true }).click();
+  await expect(page.getByTestId("home-primary")).toHaveText("Continue setup");
+  await page.getByRole("link", { name: /^Connections/ }).click();
   await expect(page.getByTestId("connections-view")).toBeVisible();
   await expect(page.locator(".vs-connections-hero")).toHaveCSS("display", "grid");
   await page.setViewportSize({ width: 1366, height: 850 });

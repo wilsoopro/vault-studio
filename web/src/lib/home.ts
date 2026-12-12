@@ -11,6 +11,21 @@
 import type { Schedule } from "../../../shared/types";
 import { nextRun } from "../../../shared/cron";
 
+/** What Home's hero tells the user to do next: one line and the main button. */
+export interface HomeNextStep {
+  line: string;
+  /** "setup" opens the setup wizard; "chat" opens Chat. */
+  action: "setup" | "chat";
+  label: string;
+}
+
+/** Setup comes first; once all its steps are done the next thing is a chat. */
+export function homeNextStep(setupFinished: boolean): HomeNextStep {
+  return setupFinished
+    ? { line: "Start a chat, or open a project.", action: "chat", label: "Start a chat" }
+    : { line: "Finish setup, then start your first chat.", action: "setup", label: "Continue setup" };
+}
+
 /** `tz` if this runtime knows it, else undefined (= the runtime's own zone). */
 export function safeZone(tz: string | null | undefined): string | undefined {
   if (!tz) return undefined;
