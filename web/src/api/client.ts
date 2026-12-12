@@ -108,6 +108,7 @@ import type {
   FileRoot,
   FoldersSaveResult,
   FsDirsResponse,
+  FsInsideResponse,
   RootStatus,
   SetupStatus,
   SlackerAnalysis,
@@ -703,7 +704,9 @@ export const api = {
   undoInbox: (date: string, id: string) => req<{ ok: boolean }>("/api/inbox/undo", { method: "POST", body: JSON.stringify({ date, id }) }),
   /** Wave 2 (#5). */
   getBrain: () => req<BrainSnapshot>("/api/brain"),
-  rebuildBrain: () => req<{ ok: boolean; projects: number; generatedAt: number; truncated: boolean }>("/api/brain/rebuild", { method: "POST", body: "{}" }),
+  /** Rescan. `folders`: per Brain folder as configured, how many projects it gave. */
+  rebuildBrain: () =>
+    req<{ ok: boolean; projects: number; generatedAt: number; truncated: boolean; folders?: { folder: string; projects: number }[] }>("/api/brain/rebuild", { method: "POST", body: "{}" }),
   /** Write a short starter STATE.md into `folder` (inside the allowed folders; never over an existing one), then rescan. */
   makeBrainStarter: (folder: string) => req<{ ok: boolean; file: string; projects: number }>("/api/brain/starter", { method: "POST", body: JSON.stringify({ folder }) }),
   searchBrain: (q: string) => req<{ q: string; hits: BrainSearchHit[]; total: number }>(`/api/brain/search?q=${encodeURIComponent(q)}`),
@@ -1222,6 +1225,8 @@ export const api = {
   /** One level of sub-folders for the picker (scope "roots" stays inside the workspace roots). */
   listDirs: (path: string | undefined, scope: "home" | "roots" = "home") =>
     req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
+  /** Whether a folder is already an allowed folder or inside one; `path` comes back resolved. */
+  folderInside: (path: string) => req<FsInsideResponse>(`/api/fs/inside?path=${encodeURIComponent(path)}`),
   /* ---------------- S4: Artifacts view ---------------- */
 
   /** Every file chat runs, builds and CLI saves made, newest first (optionally only some kinds). */

@@ -32,7 +32,7 @@ import { useStore } from "../store";
 import { greetingLine } from "../lib/home";
 import { homeDraftProblem, parseArgsJson } from "../lib/wave6";
 import { addBrainLine } from "../lib/folders";
-import { GOOGLE_DRIVE_HINT } from "../lib/brain-folders";
+import { BRAIN_PAGE_HINT } from "../lib/brain-folders";
 import { FolderPicker } from "./FolderPicker";
 import { useSettingsFocus } from "./useSettingsFocus";
 
@@ -336,7 +336,8 @@ export function HomeSettingsSection() {
         <textarea className="vs-textarea mono" rows={2} data-testid="brain-roots" aria-label="Vault Brain project folders" value={brainRoots} placeholder="e.g. /path/to/vault/Projects" onChange={(e) => setBrainRoots(e.target.value)} />
         {/* S2: add a line with the folder picker (inside the workspace roots). */}
         <button ref={brainPickRef} type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Pick a folder to add</button>
-        <p data-testid="brain-roots-drive-hint" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>{GOOGLE_DRIVE_HINT}</p>
+        {/* This field refuses a folder outside the allowed folders, so the drive hint points to the page that allows it. */}
+        <p data-testid="brain-roots-drive-hint" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>{BRAIN_PAGE_HINT}</p>
         <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           Names, tracks and tags come from your own <span className="mono">$VAULT_STUDIO_HOME/brain/inventory.json</span> (optional).
         </p>

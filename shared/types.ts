@@ -2594,7 +2594,12 @@ export interface BrainConnection {
 
 export interface BrainSnapshot {
   generatedAt: number;
-  roots: { root: string; ok: boolean; error?: string }[];
+  /**
+   * One entry per Brain folder, in the order they are configured.
+   * `projects`: how many projects this folder gave. `watch: "too-big"`: the
+   * folder has too many sub-folders to rebuild by itself (press Refresh).
+   */
+  roots: { root: string; ok: boolean; error?: string; projects?: number; watch?: "too-big" }[];
   stats: {
     projectCount: number;
     activeLast7Days: number;
@@ -2731,6 +2736,16 @@ export interface FsDirEntry {
   name: string;
   /** The folder holds `.git` (a candidate for sync.repos). */
   git: boolean;
+}
+
+/** GET /api/fs/inside — asked before "Add a folder" allows a folder. */
+export interface FsInsideResponse {
+  /** The path resolved (no trailing slash, no ".." parts). */
+  path: string;
+  /** The folder is an allowed folder or inside one (real paths compared). */
+  insideRoot: boolean;
+  /** Only when `insideRoot`: the path is an existing folder. Never said for a path outside. */
+  isFolder?: boolean;
 }
 
 /** S2: GET /api/fs/dirs — the Settings folder picker's one level. */

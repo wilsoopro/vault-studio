@@ -60,7 +60,7 @@ export function newProjectProblem(d: NewProjectDraft): string | undefined {
 }
 
 /** Shown BEFORE the user confirms a folder Studio may not use yet. */
-export const FOLDER_ACCESS_LINE = "Studio will get read and write access to this folder.";
+export { FOLDER_ACCESS_LINE } from "./brain-folders";
 
 /** The one-line reason builds cannot be set up, with its one fix. */
 export const NEEDS_GIT_LINE = "Builds need a git folder. Run git init in the folder, then press Refresh.";

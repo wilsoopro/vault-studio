@@ -7,7 +7,7 @@
  */
 import { useId, type ReactNode } from "react";
 import { Check } from "@phosphor-icons/react";
-import { foundLine, GOOGLE_DRIVE_HINT, type AddBrainFolderResult } from "../lib/brain-folders";
+import { FOLDER_ACCESS_LINE, FOLDER_GRANT_HELP, foundLine, GOOGLE_DRIVE_HINT, type AddBrainFolderResult } from "../lib/brain-folders";
 
 export interface BrainPathRowProps {
   value: string;
@@ -37,8 +37,33 @@ export function BrainPathRow({ value, busy, onChange, onAdd }: BrainPathRowProps
         <input id={id} className="vs-input mono" data-testid="brain-path-input" style={{ flex: 1, minWidth: 0 }} value={value} placeholder="e.g. G:\My Drive" onChange={(e) => onChange(e.target.value)} />
         <button type="submit" className="vs-btn-ghost vs-btn" data-testid="brain-path-add" disabled={busy || value.trim() === ""}>Add</button>
       </div>
+      {/* Said before the add, not after: adding a folder also allows it. */}
+      <span className="vs-home-dim" data-testid="brain-grant-help" style={{ margin: 0, fontSize: 12 }}>{FOLDER_GRANT_HELP}</span>
       <span className="vs-home-dim" data-testid="brain-drive-hint" style={{ margin: 0, fontSize: 12 }}>{GOOGLE_DRIVE_HINT}</span>
     </form>
+  );
+}
+
+/** What the confirm step shows for a folder outside the allowed folders: the grant, then the folder by name. */
+export function BrainAllowConfirmBody({ folder }: { folder: string }) {
+  return (
+    <>
+      <span data-testid="brain-allow-line">{FOLDER_ACCESS_LINE}</span>
+      <span className="mono" data-testid="brain-allow-folder" style={{ display: "block", marginTop: 6, overflowWrap: "anywhere" }}>{folder}</span>
+    </>
+  );
+}
+
+/** One grey line per Brain folder the server cannot watch (too many sub-folders): Refresh is the way. */
+export function BrainWatchNoteView({ roots }: { roots: readonly { root: string; watch?: "too-big" }[] }) {
+  const big = roots.filter((r) => r.watch === "too-big");
+  if (big.length === 0) return null;
+  return (
+    <ul className="vs-home-dim" data-testid="brain-too-big" style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13 }}>
+      {big.map((r, i) => (
+        <li key={`${r.root}-${i}`}><span className="mono">{r.root}</span>: Too big to watch. Press Refresh after changes.</li>
+      ))}
+    </ul>
   );
 }
 
@@ -56,7 +81,7 @@ export function BrainEmptyView({ busy, onAdd, onOpenSettings, children }: BrainE
   return (
     <div className="vs-card vs-home-card vs-home-empty" data-testid="brain-empty">
       <strong>No folders yet.</strong>
-      <p>Add a folder of notes. Each sub-folder with a STATE.md becomes a project.</p>
+      <p>Add a notes folder. Each sub-folder with a STATE.md becomes a project.</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
         <button type="button" className="vs-btn" data-testid="brain-add-folder" disabled={busy} onClick={onAdd}>
           {busy ? "Adding…" : "Add a folder"}
@@ -97,7 +122,7 @@ export function BrainAddResultView({ result, starter, onStarter }: BrainAddResul
         {result.added && result.found > 0 && <Check size={16} weight="bold" color="var(--ok)" aria-hidden="true" />}
         <span>{foundLine(result)}</span>
       </p>
-      {/* Adding a folder also allows it: say so once, in plain words. */}
+      {/* Adding a folder also allows it. It was said before the add; this confirms it happened. */}
       {result.added && <p className="vs-home-dim" data-testid="brain-add-allowed" style={{ margin: "2px 0 0" }}>Studio can now read and write in that folder.</p>}
       {offer && (
         <p style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "6px 0 0" }}>

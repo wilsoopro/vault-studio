@@ -71,6 +71,14 @@ describe("starterTarget (path checks)", () => {
     expect(starterTarget(path.join(ws, ".secret", "deep"), [ws])).toMatchObject({ ok: false, status: 403, error: "that is a hidden folder; pick a normal folder" });
   });
 
+  it("a folder that vanishes after its path was resolved is a 404, not a throw", () => {
+    const ws = tmp("vs-starter-ws-");
+    const gone = (): boolean => {
+      throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    };
+    expect(starterTarget(ws, [ws], gone)).toEqual({ ok: false, status: 404, error: "that folder does not exist" });
+  });
+
   it("refuses a folder that already has a STATE.md, a dangling symlink of that name included", () => {
     const ws = tmp("vs-starter-ws-");
     fs.mkdirSync(path.join(ws, "has"));

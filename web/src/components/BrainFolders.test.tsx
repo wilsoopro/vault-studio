@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BrainAddResultView, BrainEmptyView, BrainPathRow } from "./BrainFolders";
+import { BrainAddResultView, BrainAllowConfirmBody, BrainEmptyView, BrainPathRow, BrainWatchNoteView } from "./BrainFolders";
 
 describe("BrainEmptyView", () => {
   it("offers Add a folder right there, with Open Settings as the second choice", () => {
@@ -29,6 +29,8 @@ describe("BrainPathRow", () => {
     expect(empty).toContain("Or paste a folder path");
     expect(empty).toMatch(/data-testid="brain-path-add" disabled="">Add</);
     expect(empty).toContain("Using Google Drive? Add your G:\\My Drive folder.");
+    // The grant is stated by the Add button, before anything is added.
+    expect(empty).toMatch(/data-testid="brain-grant-help"[^>]*>Studio can read and write in folders you add\.</);
     const typed = renderToStaticMarkup(<BrainPathRow value="G:\My Drive" busy={false} onChange={() => {}} onAdd={() => {}} />);
     expect(typed).toMatch(/data-testid="brain-path-add">Add</);
     expect(renderToStaticMarkup(<BrainPathRow value="G:\My Drive" busy onChange={() => {}} onAdd={() => {}} />)).toMatch(/data-testid="brain-path-add" disabled=""/);
@@ -41,6 +43,36 @@ describe("BrainPathRow", () => {
       </BrainEmptyView>,
     );
     expect(html.indexOf("brain-path-row")).toBeGreaterThan(html.indexOf("brain-add-folder"));
+  });
+});
+
+describe("BrainEmptyView copy", () => {
+  it("the empty-state line is 12 words or fewer", () => {
+    const html = renderToStaticMarkup(<BrainEmptyView busy={false} onAdd={() => {}} onOpenSettings={() => {}} />);
+    const line = /<p>([^<]+)<\/p>/.exec(html)![1]!;
+    expect(line).toBe("Add a notes folder. Each sub-folder with a STATE.md becomes a project.");
+    expect(line.split(/\s+/).length).toBeLessThanOrEqual(12);
+  });
+});
+
+describe("BrainAllowConfirmBody", () => {
+  it("states the grant and names the folder, as text", () => {
+    const html = renderToStaticMarkup(<BrainAllowConfirmBody folder={'G:\\My Drive\\<b>notes</b>'} />);
+    expect(html).toContain("Studio will get read and write access to this folder.");
+    expect(html).toContain("G:\\My Drive\\&lt;b&gt;notes&lt;/b&gt;");
+  });
+});
+
+describe("BrainWatchNoteView", () => {
+  it("shows nothing when every folder is watched", () => {
+    expect(renderToStaticMarkup(<BrainWatchNoteView roots={[{ root: "notes" }]} />)).toBe("");
+  });
+
+  it("names each folder that is too big to watch, with the one fix, never in red", () => {
+    const html = renderToStaticMarkup(<BrainWatchNoteView roots={[{ root: "notes" }, { root: "My Drive", watch: "too-big" }]} />);
+    expect(html).toContain("My Drive</span>: Too big to watch. Press Refresh after changes.");
+    expect(html).not.toContain(">notes<");
+    expect(html).not.toContain("var(--danger)");
   });
 });
 

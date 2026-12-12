@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { createApp } from "./index.js";
 import { studioPaths } from "./config.js";
 import { ConfigSchema, type BrainSearchHit, type BrainSnapshot } from "../shared/types.js";
-import { BRAIN_LIMITS, brainRootsProblem, scanBrain, searchBrain } from "./brain.js";
+import express from "express";
+import { BRAIN_LIMITS, brainRootsProblem, registerBrainRoutes, scanBrain, searchBrain } from "./brain.js";
 
 /** Directory link: a junction on Windows (no privilege needed), a dir symlink elsewhere. Same confinement semantics via realpath. File symlinks stay fs.symlinkSync. */
 function dirLink(target: string, linkPath: string): void {
@@ -276,6 +277,119 @@ describe("HTTP (acceptance)", () => {
     const snap = (await (await fetch(`${base}/api/brain`, { headers: h })).json()) as BrainSnapshot;
     expect(snap.projects.map((p) => p.dir)).toEqual(["."]);
     expect(snap.projects[0]!.state.present).toBe(true);
+  });
+
+  it("POST /api/brain/starter over HTTP: 403 outside or hidden, 404 missing, 400 a file, 409 already there, and nothing is written", async () => {
+    // Real paths: a missing folder is matched against the allowed folders as written.
+    const ws = fs.realpathSync(tmp("vs-brain-ws-"));
+    const outside = fs.realpathSync(tmp("vs-brain-out-"));
+    fs.mkdirSync(path.join(ws, ".hidden"));
+    fs.mkdirSync(path.join(ws, "has"));
+    fs.writeFileSync(path.join(ws, "has", "STATE.md"), "mine\n");
+    fs.writeFileSync(path.join(ws, "a.txt"), "x");
+    fs.symlinkSync(outside, path.join(ws, "link"));
+    const { base, h } = await boot({ workspaceRoots: [ws] });
+    const starter = async (folder: unknown) => {
+      const res = await fetch(`${base}/api/brain/starter`, { method: "POST", headers: h, body: JSON.stringify({ folder }) });
+      return { status: res.status, body: JSON.stringify(await res.json()) };
+    };
+    const cases: [unknown, number][] = [
+      [outside, 403],
+      [path.join(outside, "missing"), 403],
+      [path.join(ws, "link"), 403],
+      [path.join(ws, ".hidden"), 403],
+      [path.join(ws, "missing"), 404],
+      [path.join(ws, "a.txt"), 400],
+      ["relative/folder", 400],
+      [path.join(ws, "has"), 409],
+    ];
+    for (const [folder, status] of cases) {
+      const r = await starter(folder);
+      expect([folder, r.status]).toEqual([folder, status]);
+      // An error never echoes a full path back.
+      expect(r.body).not.toContain(ws);
+      expect(r.body).not.toContain(outside);
+    }
+    expect(fs.readFileSync(path.join(ws, "has", "STATE.md"), "utf8")).toBe("mine\n");
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(fs.existsSync(path.join(ws, ".hidden", "STATE.md"))).toBe(false);
+    // No token: refused before any path is looked at.
+    expect((await fetch(`${base}/api/brain/starter`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folder: ws }) })).status).toBe(401);
+  });
+
+  it("POST /api/brain/rebuild says how many projects each Brain folder gave", async () => {
+    const ws = tmp("vs-brain-ws-");
+    for (const d of ["one/a", "one/b", "two/c", "three"]) fs.mkdirSync(path.join(ws, d), { recursive: true });
+    for (const d of ["one/a", "one/b", "two/c"]) fs.writeFileSync(path.join(ws, d, "STATE.md"), "**x**\n");
+    const roots = [path.join(ws, "one"), path.join(ws, "two"), path.join(ws, "three"), path.join(ws, "missing")];
+    const { base, h } = await boot({ workspaceRoots: [ws], brain: { roots } });
+    const r = (await (await fetch(`${base}/api/brain/rebuild`, { method: "POST", headers: h, body: "{}" })).json()) as { projects: number; folders: unknown };
+    expect(r.projects).toBe(3);
+    expect(r.folders).toEqual([
+      { folder: roots[0], projects: 2 },
+      { folder: roots[1], projects: 1 },
+      { folder: roots[2], projects: 0 },
+      { folder: roots[3], projects: 0 },
+    ]);
+  });
+
+  /** The Brain routes alone on a loopback port, with the watcher on and its settings open to the test. */
+  async function bootRoutes(ws: string, roots: string[], watchOptions: NonNullable<Parameters<typeof registerBrainRoutes>[1]["watchOptions"]>) {
+    const app = express();
+    const router = express.Router();
+    const config = ConfigSchema.parse({ workspaceRoots: [ws], brain: { roots } });
+    const routes = registerBrainRoutes(router, { config, inventoryFile: path.join(ws, "no-inventory.json"), watch: true, watchOptions });
+    app.use("/api", router);
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((r) => server!.once("listening", () => r()));
+    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, routes };
+  }
+
+  it("a Brain folder with too many sub-folders is not watched and GET /api/brain says so", async () => {
+    const ws = fs.realpathSync(tmp("vs-brain-ws-"));
+    for (const d of ["big/a/x", "big/b/node_modules/pkg", "big/c", "small/p"]) fs.mkdirSync(path.join(ws, d), { recursive: true });
+    fs.writeFileSync(path.join(ws, "small", "p", "STATE.md"), "**x**\n");
+    const watched: string[] = [];
+    const { base, routes } = await bootRoutes(ws, [path.join(ws, "big"), path.join(ws, "small")], {
+      perDirectory: true,
+      maxDirs: 3,
+      watch: (dir) => {
+        watched.push(dir);
+        return { on: () => undefined, close: () => undefined };
+      },
+    });
+    try {
+      await fetch(`${base}/api/brain`);
+      // The folder count ends shortly after the first scan started it.
+      await expect
+        .poll(async () => ((await (await fetch(`${base}/api/brain`)).json()) as BrainSnapshot).roots)
+        .toEqual([
+          { root: "big", ok: true, projects: 0, watch: "too-big" },
+          { root: "small", ok: true, projects: 1 },
+        ]);
+      expect(watched.sort()).toEqual([path.join(ws, "small"), path.join(ws, "small", "p")]);
+    } finally {
+      routes.close();
+    }
+  });
+
+  it("a note written while a scan runs is in the next automatic rescan (the running scan is waited out, not joined)", async () => {
+    const ws = fs.realpathSync(tmp("vs-brain-ws-"));
+    fs.mkdirSync(path.join(ws, "one"));
+    fs.writeFileSync(path.join(ws, "one", "STATE.md"), "**x**\n");
+    const { routes } = await bootRoutes(ws, [ws], { perDirectory: false, watch: () => ({ on: () => undefined, close: () => undefined }) });
+    try {
+      // A scan is running; the note lands after it started; the watcher's rescan is asked for at once.
+      const first = routes.refresh();
+      fs.mkdirSync(path.join(ws, "two"));
+      fs.writeFileSync(path.join(ws, "two", "STATE.md"), "**y**\n");
+      const second = routes.refresh();
+      expect((await second).projects).toBe(2);
+      await first;
+      expect((await routes.snapshot()).projects.map((p) => p.dir)).toEqual(["one", "two"]);
+    } finally {
+      routes.close();
+    }
   });
 
   it("with no roots configured GET /api/brain is an empty map, not an error", async () => {

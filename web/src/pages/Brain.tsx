@@ -13,10 +13,12 @@ import type { BrainProject, BrainSearchHit, BrainSnapshot } from "@shared/types"
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
-import { BrainAddResultView, BrainEmptyView, BrainPathRow, type BrainStarterState } from "../components/BrainFolders";
+import { BrainAddResultView, BrainAllowConfirmBody, BrainEmptyView, BrainPathRow, BrainWatchNoteView, type BrainStarterState } from "../components/BrainFolders";
 import { FolderPicker } from "../components/FolderPicker";
+import { ConfirmDialog } from "../components/ops";
+import { brainChanged, startBrainPoll } from "../lib/brain-poll";
 import { ageLabel, highlightParts } from "../lib/brain";
-import { starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
+import { MISSING_FOLDER_LINE, starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
 import { addBrainFolderLive } from "../lib/brain-folders-live";
 import { activeProjectOf } from "../lib/projects";
 
@@ -80,6 +82,8 @@ export function Brain() {
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<AddBrainFolderResult | undefined>();
+  // A folder outside the allowed folders waits here until the user agrees to allow it.
+  const [toAllow, setToAllow] = useState<string | undefined>();
   // A folder the picker cannot walk to (another drive) is pasted as a path.
   const [typedPath, setTypedPath] = useState("");
   const [starter, setStarter] = useState<BrainStarterState>({ busy: false });
@@ -110,7 +114,17 @@ export function Brain() {
       api.getBrain().then(setSnap).catch(() => undefined);
     };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    // An open page also asks every 15 seconds while it is visible, and shows
+    // the map only when it is a newer build (the same object is kept otherwise).
+    const stopPoll = startBrainPoll({
+      read: () => api.getBrain(),
+      onSnapshot: (next) => setSnap((prev) => (brainChanged(prev, next) ? next : prev)),
+      isVisible: () => document.visibilityState === "visible",
+    });
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      stopPoll();
+    };
   }, []);
 
   async function rebuild(): Promise<void> {
@@ -146,13 +160,25 @@ export function Brain() {
     setAdding(false);
   }
 
-  /** A pasted path: ask the server whether it is already inside an allowed folder, then add it the same way. */
+  /**
+   * A folder was chosen. One already inside the allowed folders is added at
+   * once; any other folder is named in a confirm step first, because adding
+   * it lets Studio read and write there.
+   */
+  function chooseFolder(folder: string, insideRoot: boolean): void {
+    if (insideRoot) void addFolder(folder, true);
+    else setToAllow(folder);
+  }
+
+  /** A pasted path: ask the server whether it is already inside an allowed folder, then go on the same way. */
   async function addTyped(): Promise<void> {
-    const folder = typedPath.trim();
-    if (!folder) return;
-    // A folder the picker may not walk (another drive) answers with an error: not inside yet.
-    const insideRoot = await api.listDirs(folder, "home").then((d) => d.insideRoot, () => false);
-    await addFolder(folder, insideRoot);
+    const typed = typedPath.trim();
+    if (!typed) return;
+    // No answer (a path the server refuses outright) counts as not inside yet: the confirm step shows.
+    const r = await api.folderInside(typed).catch(() => ({ path: typed, insideRoot: false, isFolder: undefined }));
+    // Inside an allowed folder the server also says when nothing is there: stop before any save.
+    if (r.insideRoot && r.isFolder === false) return setAdded({ ok: false, error: MISSING_FOLDER_LINE });
+    chooseFolder(r.path, r.insideRoot);
   }
 
   /** "Make a starter": a short STATE.md in the folder just added, so it becomes a project. */
@@ -216,8 +242,23 @@ export function Brain() {
       )}
       {snap && snap.roots.length > 0 && <BrainPathRow value={typedPath} busy={adding} onChange={setTypedPath} onAdd={() => void addTyped()} />}
       {picking && (
-        <FolderPicker title="Add a folder to Vault Brain" scope="home" onPick={(p, info) => void addFolder(p, info.insideRoot)} onClose={() => setPicking(false)} />
+        <FolderPicker title="Add a folder to Vault Brain" scope="home" onPick={(p, info) => chooseFolder(p, info.insideRoot)} onClose={() => setPicking(false)} />
       )}
+      <ConfirmDialog
+        open={toAllow !== undefined}
+        title="Allow this folder?"
+        confirmLabel="Allow and add"
+        testId="brain-allow-confirm"
+        onCancel={() => setToAllow(undefined)}
+        onConfirm={() => {
+          const folder = toAllow;
+          setToAllow(undefined);
+          if (folder) void addFolder(folder, false);
+        }}
+      >
+        {toAllow !== undefined && <BrainAllowConfirmBody folder={toAllow} />}
+      </ConfirmDialog>
+      {snap && <BrainWatchNoteView roots={snap.roots} />}
 
       {snap && snap.roots.length > 0 && (
         <>

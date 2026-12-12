@@ -22,7 +22,12 @@ const PATH_MAX = 4096;
 export type StarterTarget = { ok: true; file: string; name: string } | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 /** Where the starter would be written for `folder`, or why not. Creates nothing. */
-export function starterTarget(folder: unknown, workspaceRoots: readonly string[]): StarterTarget {
+export function starterTarget(
+  folder: unknown,
+  workspaceRoots: readonly string[],
+  /** Whether a real path is a folder; throws when it is gone (replaced in tests). */
+  statFolder: (real: string) => boolean = (real) => fs.statSync(real).isDirectory(),
+): StarterTarget {
   if (typeof folder !== "string" || folder.trim() === "") return { ok: false, status: 400, error: "folder must be a folder path" };
   if (folder.includes("\0") || folder.length > PATH_MAX) return { ok: false, status: 400, error: "folder is not a valid folder path" };
   if (!path.isAbsolute(folder)) return { ok: false, status: 400, error: "folder must be an absolute path" };
@@ -33,7 +38,14 @@ export function starterTarget(folder: unknown, workspaceRoots: readonly string[]
   const root = roots.find((r) => isWithin(real ?? path.resolve(folder), r));
   if (root === undefined) return { ok: false, status: 403, error: "that folder is not inside your allowed folders; add it first" };
   if (!real) return { ok: false, status: 404, error: "that folder does not exist" };
-  if (!fs.statSync(real).isDirectory()) return { ok: false, status: 400, error: "that path is not a folder" };
+  // The folder can vanish between the realpath and here: that is a 404, never a throw.
+  let isFolder: boolean;
+  try {
+    isFolder = statFolder(real);
+  } catch {
+    return { ok: false, status: 404, error: "that folder does not exist" };
+  }
+  if (!isFolder) return { ok: false, status: 400, error: "that path is not a folder" };
   if (path.relative(root, real).split(path.sep).some((part) => part.startsWith("."))) {
     return { ok: false, status: 403, error: "that is a hidden folder; pick a normal folder" };
   }
