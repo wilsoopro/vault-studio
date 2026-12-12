@@ -14,8 +14,9 @@ import { AUTOMATION_STREAM, BUILD_STREAM, type CommandCentreAction, type Command
 import { api, ApiError } from "../api/client";
 import { useStore } from "../store";
 import { isAppView } from "../lib/views";
-import { formatArgv, summaryTiles } from "../lib/wave4";
+import { formatArgv, shownPicture, summaryTiles } from "../lib/wave4";
 import { ConfirmDialog, useStreamNudges } from "./ops";
+import { useJarvisPrefs } from "./useJarvisPrefs";
 
 const errMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -82,7 +83,10 @@ function SavedCommands({ commands, error, onRun, runs }: { commands: SavedComman
 export function OperatingPicture() {
   const setView = useStore((s) => s.setView);
   const setSettings = useStore((s) => s.setSettings);
-  const [snap, setSnap] = useState<CommandCentreSnapshot | undefined>();
+  const [loaded, setSnap] = useState<CommandCentreSnapshot | undefined>();
+  // The Voice commands card is drawn only while Voice commands is on (the same switch the menu uses).
+  const voiceCommands = useJarvisPrefs().orb;
+  const snap = loaded && shownPicture(loaded, voiceCommands);
   const [commands, setCommands] = useState<SavedCommandView[]>([]);
   const [commandsErr, setCommandsErr] = useState<string | undefined>();
   const [err, setErr] = useState<string | undefined>();

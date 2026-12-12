@@ -177,6 +177,11 @@ test.describe("package C: PC automations and service tiles", () => {
     await expect(card).toContainText("Services");
     await expect(card).toContainText("Windows only");
     await expect(page.getByTestId("cc-domain-status-services")).toHaveText("0 of 3 online");
+    // The Voice commands card stays hidden while Voice commands is off in this browser.
+    await expect(page.getByTestId("cc-domain-jarvis")).toHaveCount(0);
+    await page.evaluate(() => window.localStorage.setItem("vault-studio.jarvis", JSON.stringify({ orb: true, hotkey: true, voice: true })));
+    await page.reload();
+    await expect(page.getByTestId("cc-domain-services")).toBeVisible();
     // Review m1: package B's jarvis.cardSummary() is wired into the Command Centre.
     await expect(page.getByTestId("cc-domain-jarvis")).toBeVisible();
     await expect(page.getByTestId("cc-domain-jarvis")).toContainText(/Desktop agent (offline|online)/);

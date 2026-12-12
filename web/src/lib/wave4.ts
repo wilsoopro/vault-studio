@@ -21,6 +21,21 @@ export function summaryTiles(s: CommandCentreSnapshot["summary"]): SummaryTile[]
   ];
 }
 
+/** The Voice commands card's id in the snapshot (server/jarvis.ts cardSummary). */
+export const VOICE_COMMANDS_CARD_ID = "jarvis";
+
+/**
+ * The cards and tile counts to draw. The server cannot see this browser's
+ * Voice commands switch, so its card is dropped here while the switch is off,
+ * and the tiles are counted again from the cards that are left.
+ */
+export function shownPicture(snap: Pick<CommandCentreSnapshot, "summary" | "domains">, voiceCommands: boolean): Pick<CommandCentreSnapshot, "summary" | "domains"> {
+  if (voiceCommands || !snap.domains.some((d) => d.id === VOICE_COMMANDS_CARD_ID)) return snap;
+  const domains = snap.domains.filter((d) => d.id !== VOICE_COMMANDS_CARD_ID);
+  const count = (tone: CommandCentreTone) => domains.filter((d) => d.tone === tone).length;
+  return { domains, summary: { errors: count("error"), attention: count("warn"), healthy: count("ok"), idle: count("idle"), domains: domains.length } };
+}
+
 /**
  * An argv for DISPLAY only (the server never joins it into a shell line).
  * Args a reader could misread (spaces, quotes, shell characters, empty) are

@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, appUrl } from "./fixtures";
+import { test, expect, appUrl, voiceCommandsOn } from "./fixtures";
 import { makeRepo, registerProject } from "./builds-helpers";
 import { pickAgent, pickApproval } from "./pickers";
 
@@ -47,6 +47,8 @@ test.describe("wave 4: Command Centre, Command Deck, Pipeline", () => {
       ]),
     );
     await server.restart();
+    // Voice commands on: every card the server counts is drawn, so the tiles match its summary.
+    await voiceCommandsOn(page);
     await page.goto(appUrl(server, "intro=skip&view=command-centre"));
     const picture = page.getByTestId("cc-operating-picture");
     await expect(picture).toBeVisible();
