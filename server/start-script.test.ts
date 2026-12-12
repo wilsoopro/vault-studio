@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MIN_NODE_MAJOR, needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, parseStartArgs, START_HELP } from "../scripts/start-lib.mjs";
+import { BUILD_STAMP_FILE, buildStamp, MIN_NODE_MAJOR, needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, npmCliCandidates, parseBuildStamp, parseStartArgs, START_HELP } from "../scripts/start-lib.mjs";
 import { defaultOpenerArgv } from "./desktop-browser.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -48,14 +48,66 @@ describe("needsInstall", () => {
 });
 
 describe("needsBuild", () => {
+  const commitA = "a".repeat(40);
+  const commitB = "b".repeat(40);
+
   it.each([
-    ["there is no build", { sourceCommitMs: 100 }, true],
-    ["no build and no git history", {}, true],
-    ["the build is newer than the newest commit", { distMtimeMs: 200, sourceCommitMs: 100 }, false],
-    ["the build is older than the newest commit", { distMtimeMs: 100, sourceCommitMs: 200 }, true],
-    ["a built copy without git history", { distMtimeMs: 100 }, false],
-  ])("%s", (_name, state, expected) => {
+    ["there is no build", { hasBuild: false, builtStamp: { version: "0.2.0", commit: commitA }, currentStamp: { version: "0.2.0", commit: commitA } }, true],
+    ["a build without a stamp (made before stamps existed)", { hasBuild: true, currentStamp: { version: "0.2.0", commit: commitA } }, true],
+    ["the build matches this version and commit", { hasBuild: true, builtStamp: { version: "0.2.0", commit: commitA }, currentStamp: { version: "0.2.0", commit: commitA } }, false],
+    ["a zip copy whose build matches its version", { hasBuild: true, builtStamp: { version: "0.2.0", commit: null }, currentStamp: { version: "0.2.0", commit: null } }, false],
+    ["a newer zip was unpacked over the old folder", { hasBuild: true, builtStamp: { version: "0.2.0", commit: null }, currentStamp: { version: "0.3.0", commit: null } }, true],
+    ["a newer commit was pulled", { hasBuild: true, builtStamp: { version: "0.2.0", commit: commitA }, currentStamp: { version: "0.2.0", commit: commitB } }, true],
+    ["an older tag was checked out", { hasBuild: true, builtStamp: { version: "0.3.0", commit: commitB }, currentStamp: { version: "0.2.0", commit: commitA } }, true],
+    ["a zip was unpacked over a git-built folder", { hasBuild: true, builtStamp: { version: "0.2.0", commit: commitA }, currentStamp: { version: "0.2.0", commit: null } }, true],
+  ])("%s -> %s", (_name, state, expected) => {
     expect(needsBuild(state)).toBe(expected);
+  });
+});
+
+describe("buildStamp and parseBuildStamp", () => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+
+  it("keeps the version and a full commit hash", () => {
+    expect(buildStamp({ version: "0.2.0", commit: `${commit}\n` })).toEqual({ version: "0.2.0", commit });
+  });
+
+  it.each([undefined, "", "not a hash", "abc123"])("records no commit for %j", (value) => {
+    expect(buildStamp({ version: "0.2.0", commit: value })).toEqual({ version: "0.2.0", commit: null });
+  });
+
+  it("reads back what was written", () => {
+    const stamp = buildStamp({ version: "0.2.0", commit });
+
+    expect(parseBuildStamp(JSON.stringify(stamp))).toEqual(stamp);
+  });
+
+  it.each([undefined, "", "{", "null", "[]", '{"commit":"x"}', '{"version":""}', '{"version":2}'])("treats %j as no stamp", (text) => {
+    expect(parseBuildStamp(text)).toBeUndefined();
+  });
+
+  it("the stamp is a dotfile, which the static file handler does not serve", () => {
+    expect(BUILD_STAMP_FILE.startsWith(".")).toBe(true);
+  });
+});
+
+describe("npmCliCandidates", () => {
+  const nodeDir = "/opt/node/bin";
+  const windowsLayout = "/opt/node/bin/node_modules/npm/bin/npm-cli.js";
+  const unixLayout = "/opt/node/lib/node_modules/npm/bin/npm-cli.js";
+
+  it("uses npm's own path from the environment when it is inside the running Node's install", () => {
+    expect(npmCliCandidates(nodeDir, unixLayout, path.posix.join, "/")).toEqual([unixLayout, windowsLayout, unixLayout]);
+  });
+
+  it.each([
+    ["is not set", undefined],
+    ["points outside the Node install", "/tmp/elsewhere/node_modules/npm/bin/npm-cli.js"],
+    ["climbs out of the Node install", "/opt/node/lib/node_modules/../../../../tmp/npm-cli.js"],
+    ["only shares a name prefix with the install", "/opt/node/lib/node_modules-other/npm-cli.js"],
+    ["is not npm's entry script", "/opt/node/lib/node_modules/yarn/bin/yarn.js"],
+  ])("ignores the environment path when it %s", (_name, fromEnv) => {
+    expect(npmCliCandidates(nodeDir, fromEnv, path.posix.join, "/")).toEqual([windowsLayout, unixLayout]);
   });
 });
 
