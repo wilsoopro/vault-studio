@@ -102,7 +102,7 @@ describe("Bedrock credentials in the secrets store", () => {
       bedrock: { mode: "keys", accessKeyId: KEY_ID, secretAccessKey: SECRET, sessionToken: SESSION },
     });
     expect(readSecretRefs(file())).toEqual({ "secret://x/y": "ref-value" });
-    expect(fs.statSync(file()).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file()).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
 
     setProviderBedrockCredentials(file(), "bedrock", { mode: "bearer", apiKey: API_KEY });
     expect(readSecrets(file())["bedrock"]?.bedrock).toEqual({ mode: "bearer", apiKey: API_KEY });

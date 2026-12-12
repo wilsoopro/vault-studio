@@ -213,7 +213,8 @@ describe("loadHomePlugins", () => {
     expect(lines.join("\n")).toContain("plugin rejected: money");
   });
 
-  it.skipIf(process.getuid?.() === 0)("review m2: an unreadable entry is skipped with a log line and the others still load", async () => {
+  // win32: chmod 000 does not make a folder unreadable there, so the fault cannot be set up.
+  it.skipIf(process.getuid?.() === 0 || process.platform === "win32")("review m2: an unreadable entry is skipped with a log line and the others still load", async () => {
     const { plugins } = homeWithHello();
     writePlugin(plugins, "aaa-locked", `export default { title: "Locked" };`);
     writePlugin(plugins, "zzz-after", `export default { title: "After" };`);

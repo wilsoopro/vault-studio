@@ -87,7 +87,8 @@ describe("scanHistories (bounded, read-only)", () => {
       const texts = all.rows.map((r) => r.text);
       expect(texts).toContain("a big one");
       expect(texts).not.toContain("from outside");
-      if (process.getuid?.() !== 0) {
+      // chmod 000 hides nothing from root, nor on win32 (no POSIX mode bits).
+      if (process.getuid?.() !== 0 && process.platform !== "win32") {
         expect(texts).not.toContain("locked");
         expect(all.skipped).toBeGreaterThan(0);
       }

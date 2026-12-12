@@ -156,7 +156,7 @@ describe("config + providers API", () => {
     );
     // Key is in secrets.json (0600), NOT in config.json, NOT echoed by GET.
     expect(readSecrets(paths.secretsJson).anthropic?.apiKey).toBe(secretValue);
-    expect(fs.statSync(paths.secretsJson).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(paths.secretsJson).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     expect(fs.readFileSync(paths.configJson, "utf8")).not.toContain(secretValue);
     const cfg = (await (await fetch(`${base}/api/config`, auth(token))).json()) as {
       providers: Record<string, { hasApiKey: boolean }>;

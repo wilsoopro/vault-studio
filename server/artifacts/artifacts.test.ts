@@ -191,6 +191,6 @@ describe("artifacts: the CLI save log", () => {
     const rows = log.list();
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain("hunter2-secret-value");
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
   });
 });

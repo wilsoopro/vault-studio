@@ -213,7 +213,7 @@ describe("S5 item 3: paired devices get their own token, listed and revocable", 
     const b = await boot();
     const phone = await pairPhone(b);
     const file = path.join(b.home, "devices.json");
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     const text = fs.readFileSync(file, "utf8");
     expect(text).not.toContain(phone);
     expect(text).not.toContain(b.token);

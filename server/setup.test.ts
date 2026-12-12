@@ -92,7 +92,7 @@ describe("setup status: fresh home, then every step through the existing routes"
     expect(done.body.complete).toBe(true);
     expect(done.body.completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const file = path.join(h.home, "setup.json");
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     const onDisk = JSON.parse(fs.readFileSync(file, "utf8")) as { completedAt: string; tested: Record<string, { fp: string }> };
     expect(Object.keys(onDisk.tested)).toEqual(["bedrock"]);
     expect(JSON.stringify(onDisk)).not.toMatch(/eu-west-1|work/);
@@ -158,7 +158,7 @@ describe("the five-step wizard: the safety flag and the folders step", () => {
     expect(String(onDisk()["safetyChosenAt"])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // It keeps what was already there, and the file stays private.
     expect(typeof onDisk()["completedAt"]).toBe("string");
-    expect(fs.statSync(file()).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file()).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     expect((await status()).steps.safety.chosen).toBe(true);
   });
 

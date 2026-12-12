@@ -321,7 +321,7 @@ describe("review M2: every model call is metered into <home>/usage-ledger.jsonl"
     for (const w of ["chat", "automation", "optimizer", "subagent"]) expect(whats, w).toContain(w);
     // Each line carries the model, the tokens and (priced) the cost; the file is 0600.
     expect(ledgerLines(r)[0]).toMatchObject({ what: "chat", model: "mock-small", in: expect.any(Number), out: expect.any(Number), costUsd: expect.any(Number) });
-    expect((fs.statSync(path.join(r.home, "usage-ledger.jsonl")).mode & 0o777).toString(8)).toBe("600");
+    if (process.platform !== "win32") expect((fs.statSync(path.join(r.home, "usage-ledger.jsonl")).mode & 0o777).toString(8)).toBe("600"); // NTFS has no POSIX mode bits
   });
 
   it("the budget counts the ledger, so a metered call outside chat (the optimiser) spends the budget", async () => {
