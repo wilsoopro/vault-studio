@@ -673,6 +673,32 @@ export function summaryLine(saved: readonly SetupStepId[], aiLabel: string | und
   return aiLabel ? `${count} ${aiLabel} is your chat AI.` : `${count} No chat AI is set yet.`;
 }
 
+/** What the end screen says and offers; it follows how many steps were really done. */
+export interface EndScreen {
+  heading: string;
+  /** The steps not done, by their short names, in step order (empty at 5 of 5). */
+  left: string[];
+  /** One line naming what is left; undefined when nothing is, or when nothing was done (the heading says it). */
+  leftLine: string | undefined;
+  backLabel: string;
+  primaryLabel: string;
+}
+
+/**
+ * The end screen for the steps that were saved. Nothing done: it says so and
+ * offers the demo AI (when that is what chat is on). Some done: "Setup saved"
+ * and what is left. All five: "You are set up".
+ */
+export function endScreen(saved: readonly SetupStepId[], aiLabel: string | undefined): EndScreen {
+  const done = new Set(saved);
+  const left = SETUP_STEPS.filter((s) => !done.has(s.id)).map((s) => s.title);
+  if (left.length === 0) return { heading: "You are set up", left, leftLine: undefined, backLabel: "Back", primaryLabel: "Start a chat" };
+  if (left.length === SETUP_STEPS.length) {
+    return { heading: "Nothing is set up yet", left, leftLine: undefined, backLabel: "Go back", primaryLabel: aiLabel === DEMO_AI_NAME ? "Try the Demo AI" : "Start a chat" };
+  }
+  return { heading: "Setup saved", left, leftLine: `Left to do: ${left.join(", ")}.`, backLabel: "Back", primaryLabel: "Start a chat" };
+}
+
 /* ---------------------------------- copy -------------------------------------- */
 
 export const HELP_MAX_WORDS = 12;

@@ -32,9 +32,9 @@ import { SetupWizardView } from "./SetupWizard";
 import { AiStepView, AppsStepView, EndStepView, FoldersStepView, SafetyStepView, SignInStepView, signInHelp } from "./SetupSteps";
 
 const noop = () => {};
-const frame = (index: number, over: Partial<WizardState> = {}, busy = false) =>
+const frame = (index: number, over: Partial<WizardState> = {}, busy = false, aiLabel?: string) =>
   renderToStaticMarkup(
-    <SetupWizardView state={{ index, saved: [], skipped: [], ...over }} busy={busy} onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
+    <SetupWizardView state={{ index, saved: [], skipped: [], ...over }} busy={busy} aiLabel={aiLabel} onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
       <p>body</p>
     </SetupWizardView>,
   );
@@ -83,6 +83,23 @@ describe("the wizard frame", () => {
     expect(end).not.toContain('data-testid="setup-next"');
     expect(end).toMatch(/data-testid="setup-start-chat">Start a chat</);
     expect(end).toContain('data-testid="setup-step-end"');
+  });
+
+  it("the end screen's heading and buttons follow the count of steps done", () => {
+    const none = frame(SETUP_END, {}, false, "Demo AI");
+    expect(none).toMatch(/data-testid="setup-step-title"[^>]*>Nothing is set up yet</);
+    expect(none).not.toContain("You are set up");
+    expect(none).toMatch(/data-testid="setup-back">Go back</);
+    expect(none).toMatch(/data-testid="setup-start-chat">Try the Demo AI</);
+
+    const some = frame(SETUP_END, { saved: ["folders", "safety"] }, false, "Demo AI");
+    expect(some).toMatch(/data-testid="setup-step-title"[^>]*>Setup saved</);
+    expect(some).toMatch(/data-testid="setup-back">Back</);
+    expect(some).toMatch(/data-testid="setup-start-chat">Start a chat</);
+
+    const all = frame(SETUP_END, { saved: ["ai", "sign-in", "folders", "apps", "safety"] }, false, "Claude");
+    expect(all).toMatch(/data-testid="setup-step-title"[^>]*>You are set up</);
+    expect(all).toMatch(/data-testid="setup-start-chat">Start a chat</);
   });
 
   it("a save in progress says so on the button and holds Back, Skip and Next", () => {
@@ -388,6 +405,8 @@ describe("step 5 and the end screen", () => {
     const html = renderToStaticMarkup(<EndStepView line="3 of 5 steps done. Claude is your chat AI." />);
     expect(html).toMatch(/data-testid="setup-summary">3 of 5 steps done\. Claude is your chat AI\.</);
     expect(html).toContain(WIZARD_HELP.end);
+    expect(html).not.toContain("setup-left");
+    expect(renderToStaticMarkup(<EndStepView line="3 of 5 steps done. Claude is your chat AI." leftLine="Left to do: Folders, Apps." />)).toMatch(/data-testid="setup-left">Left to do: Folders, Apps\.</);
     expect(renderToStaticMarkup(<EndStepView line={undefined} />)).toContain('data-testid="setup-end-loading"');
   });
 });
