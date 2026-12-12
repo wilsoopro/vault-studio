@@ -196,6 +196,12 @@ What Vault Studio enforces, and where its limits are. For a summary see the [REA
   the note itself is never followed if it is a symlink. The daily split
   writes only `<date>/<slug>.md` files and replaces only files it wrote
   itself.
+- An agent CLI cannot be the chat AI for an agent that has a tool list or an
+  MCP server list. Vault Studio refuses the chat, because the CLI controls its
+  own tools and the list could not be enforced. A sub-agent never inherits the
+  timed "No limits" mode.
+- **Stop** ends a run; it is not an undo. Changes a tool made before you
+  pressed it stay as they are.
 - The catalogue is read-only (GET routes only, no install). An entry is
   served only when its file is a regular file inside `catalog/` whose sha256
   matches the manifest; its text is cleaned, redacted and shown as plain text.

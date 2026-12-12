@@ -11,19 +11,16 @@ provider is configured on a fresh install; installation and saved settings never
 count as verified model access.
 
 - [Account and connection setup](CONNECTIONS.md)
-- [Integration and security audit](AUDIT-2026-10-12.md)
+- [What is and is not protected](SECURITY.md)
 
-**Current release limit:** this is not a drop-in agent gateway or an ECC
-runtime. Gateway sessions/approvals are not connected. Importing a skill does not
-install ECC hooks, rules or plugins. CLI-internal tools use their own permissions,
-not Studio approval cards. Read the audit before enabling tools or own-config mode.
+**Limits to know:** an AI tool (Claude Code, Codex CLI, Antigravity CLI, Kiro CLI)
+runs its own tools under its own permission settings, not Vault Studio's approval
+cards. Importing a skill imports its text only, not hooks, rules or plugins.
 
-**Native Windows is not release-ready:** UI/browser checks work, but built-in
-shell execution still expects `/bin/sh`; filesystem modes, symlinks and process
-isolation are not portable. Prefer a separately reviewed Linux environment
-(including WSL for local evaluation). OS-level shell/build isolation requires
-Linux with bubblewrap; a folder allowlist alone is not process isolation. No live
-provider login or inference was verified in this audit.
+**Windows and macOS:** Vault Studio is tested on Linux. Windows is a preview: the
+built-in shell tool is switched off there on purpose. macOS has not been tested.
+Boxing in shell commands and builds needs Linux with bubblewrap; a list of allowed
+folders alone does not isolate a program that is already running.
 
 - **Providers:** Amazon Bedrock (default), Anthropic, and any OpenAI-compatible
   endpoint (OpenAI, Ollama, LM Studio, vLLM). A deterministic `mock` provider

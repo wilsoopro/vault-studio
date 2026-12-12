@@ -840,8 +840,8 @@ not have that much data yet. <!-- docs/CONFIG.md "Candidates", lines 748-751 -->
    not use.
 4. Open **Work**, then **Command Centre**. Leave the kill switch off only
    if you want scheduled jobs to run. Otherwise press **Pause everything**.
-5. Tell us how the month went. See
-   [ROADMAP-30-DAYS.md](ROADMAP-30-DAYS.md), "How to contribute a day".
+5. Report how the month went. See
+   [CONTRIBUTING.md](../CONTRIBUTING.md), "Test a day of the guide".
 
 **You are done when** you can list what is on, from memory.
 
