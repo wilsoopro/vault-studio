@@ -98,6 +98,7 @@ import { useShowAllTools } from "./lib/rail-mode";
 import { CalendarHubNotifier } from "./components/CalendarHubNotifier";
 import { VaultIntro } from "./components/VaultIntro";
 import { SetupWizard } from "./components/SetupWizard";
+import { SETUP_PROGRESS_KEY, progressAtStepOne, setUpAiTarget } from "./lib/setup-wizard";
 import { SectionIntro } from "./components/SectionIntro";
 
 const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
@@ -134,6 +135,20 @@ export function App() {
     // bootstrap/theme run once at mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** The "No AI is set up yet" banner's button: the wizard at step 1, or Settings > Your AI once setup was finished. */
+  function setUpAi() {
+    if (setUpAiTarget(useStore.getState().setupStatus?.complete) === "settings") {
+      useStore.getState().openProviderSetup();
+      return;
+    }
+    try {
+      window.localStorage.setItem(SETUP_PROGRESS_KEY, progressAtStepOne(window.localStorage.getItem(SETUP_PROGRESS_KEY)));
+    } catch {
+      /* blocked storage: the wizard starts at step 1 anyway */
+    }
+    useStore.getState().openSetup();
+  }
 
   // Remember the nested tool used in each destination (per tab).
   useEffect(() => {
@@ -333,9 +348,9 @@ export function App() {
               inert={sidebarOpen}
               style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "var(--bg-elevated)", borderBottom: "1px solid var(--border)" }}
             >
-              <span>No provider is configured. Connect an agent or API provider to start.</span>
-              <button type="button" className="vs-btn" data-testid="setup-open-settings" onClick={() => setView("connections")}>
-                Set up connections
+              <span>No AI is set up yet.</span>
+              <button type="button" className="vs-btn" data-testid="setup-open-settings" onClick={setUpAi}>
+                Set up your AI
               </button>
             </div>
           )}

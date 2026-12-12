@@ -382,7 +382,7 @@ export function Composer({ pane }: { pane: Pane }) {
           return true;
         }
         const pc = pane.provider ? config?.providers[pane.provider] : undefined;
-        const fit = agentFit(spec, pc, pane.provider ? providerDisplayName(pane.provider, pc) : "This provider");
+        const fit = agentFit(spec, pc, pane.provider ? providerDisplayName(pane.provider, pc) : "This AI service");
         if (!fit.ok && !spec.provider) setNote({ ok: false, text: `${spec.name} cannot run here: ${fit.reason}` });
         else pickAgent(pane.id, spec.name);
         return true;

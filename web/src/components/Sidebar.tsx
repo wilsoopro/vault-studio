@@ -114,7 +114,7 @@ export function Sidebar() {
       >
         <div style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-            <strong style={{ flex: 1, fontSize: 15 }}>Vault Studio</strong>
+            <strong style={{ flex: 1, fontSize: 15 }}>{CHAT_WORDS.list}</strong>
             <button type="button" className="vs-btn-ghost vs-btn" aria-label="Settings" data-testid="open-settings" onClick={() => setSettings(true)}>⚙</button>
           </div>
           <button

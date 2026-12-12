@@ -1,6 +1,8 @@
 /* Phase B: destination navigation, modal cards and narrow-screen overflow guards. Theme tokens only. */
 .vs-nav-dests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-.vs-nav .vs-nav-sub { margin: 1px 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--border); }
+/* Nested rows lose width to the indent, so it is small: with the 228px rail the longest label
+   with a shortcut chip ("Command Centre", bold when open) fits uncut. */
+.vs-nav .vs-nav-sub { margin: 1px 0 4px 6px; padding-left: 3px; border-left: 1px solid var(--border); }
 .vs-nav-subitem { font-size: 12.5px; }
 .vs-nav-dest[data-active="true"] > .vs-nav-item { font-weight: 600; }
 .vs-nav-dest > .vs-nav-item[aria-current="true"] { color: var(--text); }

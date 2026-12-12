@@ -270,7 +270,7 @@ export function Home() {
         </div>
         {providerCard && (
           <aside className="vs-home-connection">
-            <PlugsConnected size={22} aria-hidden="true" /><strong>Your default provider</strong>
+            <PlugsConnected size={22} aria-hidden="true" /><strong>Your default AI service</strong>
             <p>{`${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
             <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
           </aside>

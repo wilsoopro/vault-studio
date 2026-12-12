@@ -75,6 +75,17 @@ test.describe("Simple view (a new user)", () => {
 test.describe("destination navigation", () => {
   test.beforeEach(async ({ page }) => showAllTools(page));
 
+  test("no menu label is cut short, the open Command Centre row included", async ({ page, server }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(appUrl(server, "intro=skip&view=command-centre"));
+    await expect(page.getByTestId("view-command-centre")).toHaveAttribute("aria-current", "page");
+    const cut = await page.locator(".vs-nav .vs-nav-text").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => `${el.textContent} needs ${el.scrollWidth}px, has ${el.clientWidth}px`));
+    expect(cut).toEqual([]);
+    // The fit does not come from smaller text: every row, nested or not, has one size.
+    const sizes = await page.locator(".vs-nav .vs-nav-item").evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).fontSize))]);
+    expect(sizes).toHaveLength(1);
+  });
+
   test("rail lists exactly the eight destinations; no empty Panels tool", async ({ page, server }) => {
     await gotoApp(page, server);
     expect(await railNames(page)).toEqual(DESTS);

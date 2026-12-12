@@ -134,6 +134,16 @@ export function serializeProgress(p: SavedProgress): string {
   return JSON.stringify({ index: p.index, saved: p.saved, skipped: p.skipped, ...(p.chosen ? { chosen: p.chosen } : {}) });
 }
 
+/** Stored progress moved back to step 1 (choose your AI); what was saved or skipped is kept. */
+export function progressAtStepOne(raw: string | null | undefined): string {
+  return serializeProgress({ ...parseProgress(raw), index: 0 });
+}
+
+/** Where "Set up your AI" goes when no AI exists: the wizard until setup was finished, then Settings > Your AI. */
+export function setUpAiTarget(setupComplete: boolean | undefined): "wizard" | "settings" {
+  return setupComplete ? "settings" : "wizard";
+}
+
 /* ------------------------------ step 1: your AI ------------------------------- */
 
 /** The agent CLIs in the order step 1 shows them. */

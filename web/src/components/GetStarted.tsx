@@ -91,7 +91,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
               : []),
             {
               label: "Turn on for chat",
-              onClick: () => void api.saveCli(toolId, { chatEnabled: true }).then((c) => { setTool(c); void refreshConfig(); setMsg(`${c.label} is in the chat provider list now. Pick it in the dropdown above the composer.`); }).catch((e: Error) => setMsg(e.message)),
+              onClick: () => void api.saveCli(toolId, { chatEnabled: true }).then((c) => { setTool(c); void refreshConfig(); setMsg(`${c.label} is in the chat AI list now. Pick it in the dropdown above the composer.`); }).catch((e: Error) => setMsg(e.message)),
             },
           ]
         : [{ label: "How to install", onClick: openProviderSetup }],

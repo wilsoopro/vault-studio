@@ -5211,7 +5211,8 @@ div.vs-approval-item {
 .vs-nav-shell {
   display: flex;
   flex-direction: column;
-  width: 196px;
+  /* 228px (was 196): the nested "Command Centre" row, bold with its shortcut chip, fits uncut. */
+  width: 228px;
   flex-shrink: 0;
   min-height: 0;
   border-right: 1px solid var(--border);

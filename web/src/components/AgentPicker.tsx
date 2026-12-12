@@ -183,8 +183,8 @@ function AgentPanel({ pane, onPick, onClose }: { pane: Pane; onPick: (agent: str
           </div>
         )}
         {blocked.length > 0 && (
-          <div className="vs-agent-blocked" role="group" aria-label={`Need an API provider`}>
-            <div className="vs-model-section-head"><span>Need an API provider</span></div>
+          <div className="vs-agent-blocked" role="group" aria-label={`Need an AI service with a key`}>
+            <div className="vs-model-section-head"><span>Need an AI service with a key</span></div>
             <div className="vs-agent-blocked-note">{providerLabel} runs its own tools, so these agents cannot run here.</div>
             {blocked.map((a, i) => row(a, i, false, (fitOf(a) as { reason: string }).reason))}
           </div>
