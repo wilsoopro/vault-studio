@@ -1097,6 +1097,136 @@ kbd {
   padding: 5px 9px;
 }
 
+/* ---- chat window keys ----
+   Chat window keys (2026-12-12): the composer's buttons and chips take the
+   raised "key" style of the product site (voltbuild.dev/vault-studio): a
+   darker lip along the bottom that the button presses into, a faint top
+   highlight, one shared height so the row lines up, and a lit gradient on
+   Send with its Enter key shown. Faces stay on each theme's own surface
+   tokens and only Send's gradient is mixed, from --accent and --accent-hover,
+   so all eight palettes restyle it and lib/composer-keys.test.ts can hold
+   every label to AA on every theme. Scoped to the composer: the rest of the
+   app keeps its plain buttons. The press uses the motion tokens, so it takes
+   no time under prefers-reduced-motion. */
+.vs-composer {
+  --vs-key-h: 32px;
+  --vs-key-lip: color-mix(in srgb, var(--bg) 60%, #000000);
+  --vs-key-send-top: color-mix(in srgb, var(--accent) 92%, #ffffff);
+  --vs-key-send-hover-top: color-mix(in srgb, var(--accent-hover) 92%, #ffffff);
+  --vs-key-send-lip: color-mix(in srgb, var(--accent) 55%, #000000);
+  --vs-key-stop-lip: color-mix(in srgb, var(--danger) 50%, #000000);
+  --vs-key-font: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --vs-key-move: transform var(--vs-dur-fast) var(--vs-ease-out), box-shadow var(--vs-dur-fast) var(--vs-ease-out);
+}
+/* Send (and the locked composer's buttons): the lit key. The 3px lip is a
+   shadow under the key, so pressing never moves anything around it. */
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn {
+  height: var(--vs-key-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 78%, #000000);
+  background: var(--accent) linear-gradient(180deg, var(--vs-key-send-top) 0%, var(--accent) 100%);
+  box-shadow: 0 3px 0 var(--vs-key-send-lip), 0 6px 10px -6px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  font-family: var(--vs-key-font);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  transition: var(--vs-key-move);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn:hover:not([disabled]) {
+  border-color: color-mix(in srgb, var(--accent-hover) 78%, #000000);
+  background: var(--accent-hover) linear-gradient(180deg, var(--vs-key-send-hover-top) 0%, var(--accent-hover) 100%);
+}
+/* Attach, optimise and retry: plain keys on the theme's raised surface. */
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn-ghost {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--accent);
+  box-shadow: 0 3px 0 var(--vs-key-lip), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn-ghost:hover:not([disabled]) {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+/* Stop: the same key in the danger colour, so it reads as the brake. */
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn-danger {
+  border: 1px solid color-mix(in srgb, var(--danger) 60%, var(--border));
+  background: var(--bg-elevated);
+  color: var(--danger);
+  box-shadow: 0 3px 0 var(--vs-key-stop-lip), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn-danger:hover:not([disabled]) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+/* A press sinks the key onto its lip; a disabled key lies flat. */
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn:active:not([disabled]),
+.vs-composer .vs-chip-btn:active,
+.vs-composer .vs-preset-chip:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--vs-key-lip);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn:not(.vs-btn-ghost, .vs-btn-danger):active:not([disabled]) {
+  box-shadow: 0 1px 0 var(--vs-key-send-lip);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn-danger:active:not([disabled]) {
+  box-shadow: 0 1px 0 var(--vs-key-stop-lip);
+}
+:is(.vs-composer-actions, .vs-composer-locked) .vs-btn[disabled] {
+  box-shadow: none;
+}
+/* One height for every key in the row; the older padding rules for split
+   panes and phones keep their side padding only. */
+.vs-composer .vs-composer-actions .vs-btn,
+.vs-composer.vs-composer-compact .vs-composer-actions .vs-btn {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.vs-composer-compact {
+  --vs-key-h: 28px;
+}
+/* Phones: keys big enough for a thumb. */
+@media (max-width: 768px) {
+  .vs-composer {
+    --vs-key-h: 40px;
+  }
+}
+.vs-composer-actions .vs-icon-action {
+  min-width: var(--vs-key-h);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+/* The Enter key on Send, as on the site's approve key: a small key cap in the
+   theme's own surface colours, so its glyph has the body text's contrast.
+   Decorative: the button's name stays "Send". */
+.vs-key-hint {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.vs-composer-compact .vs-key-hint {
+  display: none;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .vs-key-hint {
+    display: none;
+  }
+}
+/* High Contrast: borders carry structure; no glows or highlights. */
+[data-theme="high-contrast"] :is(.vs-composer-actions .vs-btn, .vs-composer-locked .vs-btn, .vs-composer .vs-chip-btn, .vs-composer .vs-preset-chip) {
+  box-shadow: none;
+}
+
 /* The chips: one button each, opening its menu. */
 .vs-chip-btn {
   display: inline-flex;
@@ -1125,6 +1255,25 @@ kbd {
 .vs-chip-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+/* Chat window keys: the chips are keys too, with a 2px lip, on the same
+   height as the actions. These come before the state rules below (missing,
+   signed out, blocked, yolo), so a state's colours still win; the lip is a
+   shadow, which no border colour touches. An open menu holds its chip down. */
+.vs-composer .vs-chip-btn,
+.vs-composer .vs-preset-chip {
+  border-radius: 8px;
+  box-shadow: 0 2px 0 var(--vs-key-lip), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: var(--vs-key-move);
+}
+.vs-composer .vs-chip-btn {
+  height: var(--vs-key-h);
+}
+.vs-composer .vs-chip-btn[aria-expanded="true"] {
+  transform: translateY(2px);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elevated));
+  box-shadow: 0 0 0 var(--vs-key-lip);
 }
 .vs-chip-caret {
   flex: none;

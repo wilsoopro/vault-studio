@@ -710,6 +710,12 @@ export function Composer({ pane }: { pane: Pane }) {
                 }}
               >
                 Send
+                {/* Chat window keys: the key that sends, shown on the key. Hidden
+                    from assistive tech (the name stays "Send"), in split panes
+                    and on touch screens (styles.css .vs-key-hint). */}
+                <kbd className="vs-key-hint" aria-hidden="true">
+                  ⏎
+                </kbd>
               </button>
             )}
           </div>
