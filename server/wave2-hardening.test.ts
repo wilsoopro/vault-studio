@@ -99,8 +99,8 @@ describe("MINOR 10: session files are 0600", () => {
     const meta = s.create({ title: "x" });
     s.append(meta.id, { role: "user", content: "hi" });
     const mode = fs.statSync(path.join(dir, `${meta.id}.jsonl`)).mode & 0o777;
-    expect(mode.toString(8)).toBe("600");
+    if (process.platform !== "win32") expect(mode.toString(8)).toBe("600"); // NTFS has no POSIX mode bits
     const forked = s.fork(meta.id);
-    expect((fs.statSync(path.join(dir, `${forked.id}.jsonl`)).mode & 0o777).toString(8)).toBe("600");
+    if (process.platform !== "win32") expect((fs.statSync(path.join(dir, `${forked.id}.jsonl`)).mode & 0o777).toString(8)).toBe("600");
   });
 });

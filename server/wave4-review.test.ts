@@ -190,7 +190,8 @@ describe("MAJOR 1: sync git status never runs repo code", () => {
 });
 
 describe("m3: sync repos are read independently, in parallel, with a total cap", () => {
-  it("an unreadable repo is one error line, the others still report (no 500)", async () => {
+  // win32: chmod 000 does not make a folder unreadable there, so the fault cannot be set up.
+  it.skipIf(process.platform === "win32")("an unreadable repo is one error line, the others still report (no 500)", async () => {
     h = await startHarness("vs-rv-par-");
     const locked = path.join(h.fx.root, "locked");
     fs.mkdirSync(path.join(locked, "inner"), { recursive: true });

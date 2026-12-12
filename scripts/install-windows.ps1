@@ -57,7 +57,7 @@ else {
 Step 4 'Adding shortcuts'
 if ($NoShortcut) { Write-Host 'Skipped (-NoShortcut).' }
 else {
-  $target = Join-Path $root 'START-DESKTOP.cmd'
+  $target = Join-Path $root 'START.cmd'
   $shell = New-Object -ComObject WScript.Shell
   $places = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) ''))
   foreach ($dir in $places) {
@@ -73,6 +73,6 @@ else {
 
 Step 5 'Opening Vault Studio'
 if ($NoLaunch) { Write-Host 'Skipped (-NoLaunch).' }
-else { Start-Process -FilePath (Join-Path $root 'START-DESKTOP.cmd') -WorkingDirectory $root -WindowStyle Minimized }
+else { Start-Process -FilePath (Join-Path $root 'START.cmd') -WorkingDirectory $root -WindowStyle Minimized }
 
 Write-Host "`nDone. Next time, double-click 'Vault Studio' on your Desktop." -ForegroundColor Green

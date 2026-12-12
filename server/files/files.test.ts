@@ -345,7 +345,8 @@ describe("files: name bytes and kept mode (review n2, n3)", () => {
     expect(nameProblem("é".repeat(101))).toMatch(/bytes/);
   });
 
-  it("keeps the replaced file's mode on overwrite=1", async () => {
+  // win32: NTFS has no POSIX mode bits to keep.
+  it.skipIf(process.platform === "win32")("keeps the replaced file's mode on overwrite=1", async () => {
     const f = path.join(h.fx.root, "docs", "run.sh");
     fs.writeFileSync(f, "#!/bin/sh\n");
     fs.chmodSync(f, 0o750);

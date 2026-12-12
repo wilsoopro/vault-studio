@@ -101,7 +101,7 @@ describe("secret refs", () => {
 
     const refs = readSecretRefs(path.join(home, "secrets.json"));
     expect(refs["secret://mcp/echo/env/FIXTURE_TOKEN"]).toBe(SECRET);
-    expect(fs.statSync(path.join(home, "secrets.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(path.join(home, "secrets.json")).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
   });
 
   it("provider key writes keep the MCP refs, and MCP writes keep provider keys", () => {

@@ -69,6 +69,7 @@ import { programName } from "./commands-argv.js";
 import { resolveCommandCwd } from "./commands.js";
 import { resolveExportTarget } from "./deck.js";
 import { todayInZone } from "./notes.js";
+import { shellArgv } from "./platform-shell.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 
 const MAX_ARGS = 64;
@@ -473,7 +474,7 @@ export function createCliRun(deps: CreateCliRunDeps) {
         }
         if (shellAgent) deps.agentBudget?.charge(shellAgent);
         busy = true;
-        const launch = process.platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", a.command] : ["/bin/sh", "-c", a.command];
+        const launch = shellArgv(a.command);
         stream(res, { launch, shown: [redact(a.command)], shell: true, cwd: a.cwd, timeoutMs });
         return;
       }

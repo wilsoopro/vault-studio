@@ -62,7 +62,9 @@ afterEach(async () => {
     const s = servers.pop()!;
     await new Promise<void>((r) => s.close(() => r()));
   }
-  while (tmps.length) fs.rmSync(tmps.pop()!, { recursive: true, force: true });
+  // Retries: Windows can keep a just-closed database file locked for a moment
+  // (EPERM/EBUSY on delete); the retry is a no-op where the first try works.
+  while (tmps.length) fs.rmSync(tmps.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 interface Running {
@@ -112,7 +114,7 @@ describe("GET /api/memory (acceptance)", () => {
     expect(all.items[0]!.pinned).toBe(true);
     // The data lives in <home>/memory.db, mode 0600.
     const db = path.join(r.home, "memory.db");
-    expect((fs.statSync(db).mode & 0o777).toString(8)).toBe("600");
+    if (process.platform !== "win32") expect((fs.statSync(db).mode & 0o777).toString(8)).toBe("600"); // NTFS has no POSIX mode bits
   });
 
   it("prefix and multi-word search; kind and pinned filters", async () => {

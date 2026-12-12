@@ -9,9 +9,16 @@ on:
 permissions:
   contents: read
 
+# A newer commit on the same branch or pull request replaces the older run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  linux:
+    name: linux
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,10 +28,48 @@ jobs:
       - run: npm ci
       - name: Typecheck and build
         run: npm run build
-      - name: Leak scan
-        run: node scripts/leak-scan.mjs
+      # Unit tests, then the leak scan (npm test runs both).
+      - name: Unit tests and leak scan
+        run: npm test
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+      # The suite starts its own server per worker on loopback (e2e/fixtures.ts).
+      - name: Browser tests
+        run: npx playwright test -c e2e/playwright.config.ts --reporter=list,html
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: vault-studio-dist
           path: dist/
           retention-days: 14
+
+  # Nothing has proven the unit tests on native Windows yet, so this job
+  # reports but does not block. Remove continue-on-error once it is green.
+  windows:
+    name: windows (preview)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit tests and leak scan
+        run: npm test
