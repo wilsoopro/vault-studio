@@ -7,6 +7,36 @@
 .vs-nav-shell[data-collapsed="true"] .vs-nav .vs-nav-sub { margin-left: 0; padding-left: 0; border-left: 0; }
 .vs-nav-group { margin-top: 8px; }
 
+/* The active project, at the top of the rail. Collapsed: one letter, the select hidden from sight only. */
+.vs-nav-project { padding: 6px 6px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.vs-nav-project .vs-nav-label { display: block; margin: 0 2px 2px; }
+.vs-nav-project-select { width: 100%; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.vs-nav-project-mark { display: none; }
+/* A failed read of the project list: one line and Refresh, under the select. */
+.vs-nav-project-error { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 2px 0; font-size: 12px; color: var(--danger); }
+@media (min-width: 769px) {
+  /* Collapsed rail: no room for the line; the Projects page shows it too. */
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project-error { display: none; }
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project { position: relative; display: flex; justify-content: center; padding: 8px 0; }
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project-mark {
+    display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+    border: 1px solid var(--border); border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--text);
+  }
+  /* Still clickable and focusable: it covers the letter, transparent. */
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project-select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  /* The select is see-through here, so the letter shows the keyboard focus. */
+  .vs-nav-shell[data-collapsed="true"] .vs-nav-project:focus-within .vs-nav-project-mark { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
+
+/* Project home: sections in one column, a second column only when there is room. */
+.vs-project-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 24px; }
+.vs-project-home-section { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 900px) {
+  .vs-project-home { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+[data-testid="project-row"][data-current="true"] { border-left: 2px solid var(--accent); padding-left: 8px; }
+.vs-brain-project[data-current="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 .vs-modal-card { max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-wrap: anywhere; }
 .vs-modal-card:focus { outline: none; }
 .vs-settings-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }

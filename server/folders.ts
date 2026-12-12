@@ -40,7 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Request, Response, Router } from "express";
 import { z } from "zod/v3";
-import type { Config, FileRoot, FoldersSaveResult, FsDirEntry, FsDirsResponse, RootStatus } from "../shared/types.js";
+import type { Config, FileRoot, FoldersSaveResult, FsDirEntry, FsDirsResponse, FsInsideResponse, RootStatus } from "../shared/types.js";
 import { RateLimiter } from "./automations/webhook.js";
 import { brainRootsProblem } from "./brain.js";
 import { isGitToplevel } from "./builds/worktree.js";
@@ -363,6 +363,26 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
       hidden,
       truncated: entries.length > DIRS_MAX_ENTRIES,
     };
+    res.json(body);
+  });
+
+  // Whether a folder is already an allowed folder or inside one, asked before
+  // "Add a folder" widens the allowed folders. The answer is about the path
+  // and the allowed folders only (real paths, case folded where the system
+  // does): it does not say whether the folder exists. `path` comes back
+  // resolved, so a trailing slash or "a/../a" cannot make a second copy of a
+  // folder that is already listed.
+  api.get("/fs/inside", (req, res) => {
+    if (!limiter.tryAcquire("dirs", DIRS_PER_MIN)) return bad(res, 429, "rate limit exceeded");
+    const q = one(req, "path");
+    if (q === null || q === undefined || q.trim() === "") return bad(res, 400, "path must be given once");
+    if (q.length > PATH_MAX || q.includes("\0")) return bad(res, 400, "path is not a valid folder path");
+    if (!path.isAbsolute(q)) return bad(res, 400, "path must be absolute");
+    const resolved = path.resolve(q);
+    const inside = insideRoot(resolved);
+    // Inside the allowed folders (where Files already shows what exists) the
+    // answer also says whether it is a folder, so a typo is caught before a save.
+    const body: FsInsideResponse = { path: resolved, insideRoot: inside, ...(inside ? { isFolder: isDir(resolved) } : {}) };
     res.json(body);
   });
 

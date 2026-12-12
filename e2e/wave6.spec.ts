@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { test, expect, appUrl, openSettings, type ServerHandle } from "./fixtures";
+import { test, expect, appUrl, openSettings, openSettingsSection, type ServerHandle } from "./fixtures";
 
 function patchConfig(server: ServerHandle, patch: Record<string, unknown>): void {
   const file = path.join(server.home, "config.json");
@@ -162,11 +162,13 @@ test.describe("wave 6", () => {
   test("#21 Settings → Home: greeting preview, a bad timezone is refused before saving, and the brief block round-trips", async ({ page, server }) => {
     await page.goto(appUrl(server, "intro=skip&view=home"));
     await openSettings(page);
+    await openSettingsSection(page, "notes");
     await expect(page.getByTestId("home-settings")).toBeVisible();
     await page.getByTestId("home-display-name").fill("Test User");
     await expect(page.getByTestId("home-greeting-preview")).toContainText("Test User.");
     await page.getByTestId("home-timezone").fill("Mars/Olympus");
-    await page.getByTestId("home-settings-save").click();
+    // Home and notes is saved by the one sticky Save.
+    await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
     await page.getByTestId("home-timezone").fill("Asia/Singapore");
     await page.getByTestId("brief-mail-server").fill("fake-mail");
@@ -174,7 +176,7 @@ test.describe("wave 6", () => {
     await page.getByTestId("brief-mail-args").fill('{"folder":"Inbox"}');
     await page.getByTestId("brief-mail-max").fill("12");
     await page.getByTestId("cli-timeout").fill("90");
-    await page.getByTestId("home-settings-save").click();
+    await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("home-settings").getByRole("status")).toHaveText("Saved.");
     const cfg = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { displayName: string; timezone: string; brief: { mail: { args: unknown; maxMessages: number } }; cliPanel: { timeoutSec: number } };
     expect(cfg.displayName).toBe("Test User");

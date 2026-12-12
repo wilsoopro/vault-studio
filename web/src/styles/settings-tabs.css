@@ -1,0 +1,83 @@
+/* Settings: left list of tabs and sections, Basics / Advanced panels, the
+   sticky Save bar, and the Home "Setup X of 5" bar.
+   Theme variables only, so every theme (light, dark, matrix) keeps contrast. */
+
+.vs-settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+.vs-settings-panels { min-width: 0; }
+
+.vs-settings-rail { position: sticky; top: 0; align-self: start; }
+.vs-settings-tabs { display: flex; flex-direction: column; gap: 2px; }
+.vs-settings-tab {
+  display: block; width: 100%; text-align: left; min-height: 34px;
+  padding: 6px 10px; border: 0; border-left: 3px solid transparent; border-radius: 0 var(--vs-radius-sm, 6px) var(--vs-radius-sm, 6px) 0;
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.vs-settings-tab:hover { background: var(--bg-inset); }
+.vs-settings-tab:focus-visible, .vs-settings-section-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vs-settings-tab[aria-selected="true"] { border-left-color: var(--accent); background: var(--bg-inset); font-weight: 600; }
+.vs-settings-sections { list-style: none; margin: 0 0 6px; padding: 0 0 0 13px; }
+.vs-settings-section-link {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px;
+  padding: 2px 8px; border: 0; background: transparent; color: var(--text-dim);
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.vs-settings-section-link:hover { color: var(--text); }
+.vs-settings-tick { display: inline-block; width: 14px; color: var(--ok); font-weight: 700; }
+
+.vs-settings-fold-title { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); margin: 0 0 4px; }
+.vs-settings-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+.vs-settings-advanced { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
+.vs-settings-section-panel[hidden] { display: none; }
+.vs-settings-section-link[aria-current="true"] { color: var(--text); font-weight: 600; }
+.vs-settings-pair .vs-btn { white-space: nowrap; }
+.vs-settings-group { margin-bottom: 0; }
+.vs-settings-advanced > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-dim); min-height: 32px; display: flex; align-items: center; width: fit-content; }
+.vs-settings-advanced > summary::before { content: "+"; display: inline-block; width: 16px; }
+.vs-settings-advanced[open] > summary::before { content: "-"; }
+.vs-settings-advanced > summary::-webkit-details-marker { display: none; }
+.vs-settings-advanced-body { padding-top: 10px; }
+.vs-settings-group[hidden] { display: none; }
+
+/* One Save, stuck to the bottom of the Settings scroll area. */
+.vs-settings-savebar {
+  position: sticky; bottom: -20px; z-index: 3;
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  margin: 4px -20px -20px; padding: 8px 20px;
+  background: var(--bg-elevated); border-top: 1px solid var(--border);
+}
+.vs-settings-save-note { font-size: 13px; color: var(--text-dim); min-height: 18px; }
+.vs-settings-save-note[data-tone="danger"] { color: var(--danger); }
+.vs-settings-savebar[data-state="saved"] .vs-settings-save-note { color: var(--ok); }
+.vs-settings-savebar .vs-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Home: Setup X of 5. */
+.vs-setup-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%;
+  margin: 12px 0 0; padding: 10px 14px; text-align: left; cursor: pointer;
+  background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 14px;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--vs-radius-md, 8px);
+}
+.vs-setup-bar:hover { border-color: var(--accent); }
+.vs-setup-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vs-setup-bar-count { font-weight: 600; }
+.vs-setup-bar-track { display: inline-flex; gap: 4px; }
+.vs-setup-bar-step { width: 28px; height: 6px; border-radius: 3px; background: var(--border); }
+.vs-setup-bar-step[data-done="true"] { background: var(--ok); }
+.vs-setup-bar-next { color: var(--text-dim); font-size: 13px; flex: 1; min-width: 120px; }
+.vs-setup-bar-go { color: var(--accent); font-size: 13px; }
+
+/* Phone and narrow dialog: the list becomes a strip of tabs above the panel. */
+@media (max-width: 768px) {
+  .vs-settings-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .vs-settings-rail { position: static; }
+  .vs-settings-tabs { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .vs-settings-tab-block { flex: 1 1 45%; min-width: 0; }
+  .vs-settings-tab { border-left: 0; border-bottom: 3px solid transparent; border-radius: var(--vs-radius-sm, 6px) var(--vs-radius-sm, 6px) 0 0; min-height: 40px; }
+  .vs-settings-tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+  .vs-settings-tab-block[data-active="false"] .vs-settings-sections { display: none; }
+  .vs-settings-pair { grid-template-columns: minmax(0, 1fr); }
+  .vs-settings-savebar { bottom: -12px; margin: 12px -12px -12px; padding: 8px 12px; }
+  /* The dialog card keeps 14px of padding on a phone. */
+  .vs-modal-card .vs-settings-savebar { bottom: -14px; margin: 12px -14px -14px; padding: 8px 14px; }
+  .vs-setup-bar-step { width: 20px; }
+}

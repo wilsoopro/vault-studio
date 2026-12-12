@@ -30,6 +30,16 @@ export const CLI_CAPABILITY_LABEL: Readonly<Record<CliId, string | null>> = Obje
   kiro: null,
 });
 
+/**
+ * The limit line to show on a CLI's row right now (null = none). The Claude
+ * line is only about Bedrock, so it is shown only while AWS Bedrock is the
+ * provider chat uses by default; the other lines always apply.
+ */
+export function cliCapabilityLabel(id: CliId, opts: { bedrockChosen: boolean }): string | null {
+  if (id === "claude" && !opts.bedrockChosen) return null;
+  return CLI_CAPABILITY_LABEL[id];
+}
+
 export interface CliLoginStep {
   /** The exact command (or in-CLI slash command) the user runs. */
   cmd: string;

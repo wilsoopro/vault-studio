@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createApp, type AppContext } from "../index.js";
 import { studioPaths } from "../config.js";
 import { ConfigSchema } from "../../shared/types.js";
+import { DEFAULT_AGENT_NAME } from "../agents/loader.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.join(here, "__fixtures__", "echo-server.mjs");
@@ -62,6 +63,7 @@ describe("mcp api", () => {
       ["DELETE", "/mcp/servers/x"],
       ["POST", "/mcp/servers/x/test"],
       ["POST", "/mcp/servers/x/enable"],
+      ["POST", "/mcp/servers/x/connect"],
     ] as const) {
       expect((await call(m, p, m === "GET" || m === "DELETE" ? undefined : {}, false)).status, `${m} ${p}`).toBe(401);
     }
@@ -123,5 +125,89 @@ describe("mcp api", () => {
     expect(refused.status).toBe(400);
     expect(String(refused.body.error)).toMatch(/GOOGLE_OAUTH_CLIENT_SECRET/);
     expect((await call("POST", "/mcp/presets/does-not-exist", {})).status).toBe(404);
+  });
+});
+
+describe("mcp api: connect (test first, switch on only if it passes)", () => {
+  type ConnectBody = { enabled: boolean; test: { ok: boolean; error?: string }; server: { enabled: boolean; status: { connected: boolean } } };
+  // Starts, then exits at once: the test can never pass.
+  const broken = { id: "broken", name: "Broken", transport: "stdio", command: process.execPath, args: [path.join(here, "__fixtures__", "no-such-server.mjs")] };
+  const isEnabled = async (serverId: string): Promise<boolean> => {
+    const list = await call("GET", "/mcp/servers");
+    return (list.body.servers as { id: string; enabled: boolean }[]).find((s) => s.id === serverId)!.enabled;
+  };
+
+  it("a passing test switches the server on and registers its tools", async () => {
+    await call("POST", "/mcp/servers", echo);
+    const res = await call("POST", "/mcp/servers/echo/connect", {});
+    expect(res.status).toBe(200);
+    const out = res.body as unknown as ConnectBody;
+    expect(out.test.ok).toBe(true);
+    expect(out.enabled).toBe(true);
+    expect(out.server).toMatchObject({ enabled: true, status: { connected: true } });
+    expect(app.registry.has("mcp__echo__echo")).toBe(true);
+    expect(res.text).not.toContain(SECRET);
+  });
+
+  it("never switches on a server whose test failed", async () => {
+    await call("POST", "/mcp/servers", broken);
+    const res = await call("POST", "/mcp/servers/broken/connect", { defaultAgent: true });
+    expect(res.status).toBe(200);
+    const out = res.body as unknown as ConnectBody;
+    expect(out.test.ok).toBe(false);
+    expect(out.test.error).toBeTruthy();
+    expect(out.enabled).toBe(false);
+    expect(out.server.enabled).toBe(false);
+    expect(await isEnabled("broken")).toBe(false);
+    expect(fs.readFileSync(studioPaths(home).mcpServersJson, "utf8")).not.toMatch(/"enabled":\s*true/);
+  });
+
+  const usedBy = async (serverId: string): Promise<string[] | undefined> => {
+    const list = await call("GET", "/mcp/servers");
+    return (list.body.servers as { id: string; usedBy?: string[] }[]).find((s) => s.id === serverId)!.usedBy;
+  };
+
+  it("defaultAgent on a passing connect adds the server to the default agent's allow list", async () => {
+    await call("POST", "/mcp/servers", echo);
+    expect(await usedBy("echo")).toEqual([]);
+    const res = await call("POST", "/mcp/servers/echo/connect", { defaultAgent: true });
+    expect((res.body as unknown as ConnectBody).enabled).toBe(true);
+    expect((res.body.server as { usedBy?: string[] }).usedBy).toEqual([DEFAULT_AGENT_NAME]);
+    expect(await usedBy("echo")).toEqual([DEFAULT_AGENT_NAME]);
+  });
+
+  it("a passing connect without defaultAgent leaves the allow list alone", async () => {
+    await call("POST", "/mcp/servers", echo);
+    const res = await call("POST", "/mcp/servers/echo/connect", {});
+    expect((res.body as unknown as ConnectBody).enabled).toBe(true);
+    expect(await usedBy("echo")).toEqual([]);
+  });
+
+  it("defaultAgent on a failing connect leaves the allow list untouched", async () => {
+    await call("POST", "/mcp/servers", broken);
+    const res = await call("POST", "/mcp/servers/broken/connect", { defaultAgent: true });
+    expect((res.body as unknown as ConnectBody).enabled).toBe(false);
+    expect((res.body.server as { usedBy?: string[] }).usedBy).toEqual([]);
+    expect(await usedBy("broken")).toEqual([]);
+  });
+
+  it("a failed test switches off a server that was on", async () => {
+    await call("POST", "/mcp/servers", broken);
+    // Switched on by hand: the connection fails, but the server stays marked on.
+    await call("POST", "/mcp/servers/broken/enable", { enabled: true });
+    expect(await isEnabled("broken")).toBe(true);
+    const res = await call("POST", "/mcp/servers/broken/connect", {});
+    expect((res.body as unknown as ConnectBody).enabled).toBe(false);
+    expect(await isEnabled("broken")).toBe(false);
+  });
+
+  it("refuses a server that still needs a value, an unknown server and a bad body", async () => {
+    await call("POST", "/mcp/presets/google-workspace", { env: { GOOGLE_OAUTH_CLIENT_ID: "client-id-x" } });
+    const refused = await call("POST", "/mcp/servers/google-workspace/connect", {});
+    expect(refused.status).toBe(400);
+    expect(String(refused.body.error)).toMatch(/GOOGLE_OAUTH_CLIENT_SECRET/);
+    expect(await isEnabled("google-workspace")).toBe(false);
+    expect((await call("POST", "/mcp/servers/nope/connect", {})).status).toBe(404);
+    expect((await call("POST", "/mcp/servers/google-workspace/connect", { enabled: true })).status).toBe(400);
   });
 });

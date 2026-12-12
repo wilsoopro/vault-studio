@@ -6096,6 +6096,87 @@ div.vs-approval-item {
 .vs-setup-backdrop {
   z-index: 55;
 }
+/* The five-step wizard: answers are one list with divider lines (not a grid
+ * of equal cards), a tick line, one red failure line, the folder drop area. */
+.vs-setup-list {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.vs-setup-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+.vs-setup-row:first-child {
+  border-top: 0;
+}
+.vs-setup-row[data-selected="true"] {
+  background: var(--bg-inset);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.vs-setup-row strong {
+  display: block;
+}
+.vs-setup-row > span {
+  min-width: 0;
+}
+.vs-setup-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ok);
+}
+.vs-setup-fail {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.vs-setup-signin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.vs-setup-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.vs-setup-drop[data-over="true"] {
+  border-color: var(--accent);
+  background: var(--bg-inset);
+}
+.vs-setup-apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vs-setup-step-skipped {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+.vs-setup-steps li[data-mark="saved"] {
+  color: var(--ok);
+}
+.vs-setup-end-line {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
 .vs-setup-card {
   width: min(720px, 96vw);
   max-height: 92vh;
@@ -6122,9 +6203,6 @@ div.vs-approval-item {
   color: var(--text);
   font-weight: 600;
 }
-.vs-setup-steps li.vs-setup-step-past {
-  color: var(--text-dim);
-}
 .vs-setup-progress {
   height: 6px;
   border-radius: 3px;
@@ -6143,9 +6221,8 @@ div.vs-approval-item {
     transition: none;
   }
 }
-/* vs-anim (wizard): the card scales in on open, each step panel fades and
- * slides 8 px in from the side it came from, and the Done checkmarks pop in
- * 40 ms apart (--vs-i on each summary line). */
+/* vs-anim (wizard): the card scales in on open, and each step panel fades and
+ * slides 8 px in from the side it came from. */
 @keyframes vs-setup-open {
   from {
     opacity: 0;
@@ -6164,12 +6241,6 @@ div.vs-approval-item {
     transform: translateX(calc(var(--vs-shift) * -1));
   }
 }
-@keyframes vs-setup-mark-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .vs-setup-card {
     animation: vs-setup-open var(--vs-dur) var(--vs-ease-out) backwards;
@@ -6179,11 +6250,6 @@ div.vs-approval-item {
   }
   .vs-setup-panel[data-dir="back"] {
     animation: vs-setup-step-back var(--vs-dur) var(--vs-ease-out) backwards;
-  }
-  .vs-setup-summary .vs-setup-mark {
-    display: inline-block;
-    animation: vs-setup-mark-in var(--vs-dur) var(--vs-ease-out) backwards;
-    animation-delay: calc(var(--vs-i, 0) * var(--vs-stagger));
   }
 }
 .vs-setup-step-title {
@@ -6201,110 +6267,6 @@ div.vs-approval-item {
   font-size: 12px;
   color: var(--text-dim);
 }
-.vs-setup-choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.vs-setup-choice {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 10px;
-  cursor: pointer;
-  font-size: 13px;
-}
-.vs-setup-choice[data-selected="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.vs-setup-choice strong {
-  display: block;
-  margin-bottom: 2px;
-}
-.vs-setup-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
-}
-/* Step 1 "Choose your AI": one card per agent CLI, the Sign in button on the right. */
-.vs-setup-tools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.vs-setup-tools > p {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-.vs-setup-tool {
-  flex-direction: column;
-  align-items: stretch;
-  cursor: default;
-}
-.vs-setup-tool[data-state="missing"] {
-  opacity: 0.85;
-}
-.vs-setup-tool-pick {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  cursor: pointer;
-  min-width: 0;
-}
-.vs-setup-tool-pick > span {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.vs-setup-tool-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-.vs-setup-tool-head strong {
-  margin-bottom: 0;
-}
-.vs-setup-tool .vs-setup-note code {
-  overflow-wrap: anywhere;
-}
-.vs-setup-tool > .vs-btn {
-  align-self: flex-start;
-  margin-left: 22px;
-}
-.vs-setup-subhead {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-  margin: 16px 0 6px;
-}
-.vs-setup-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1 1 220px;
-  min-width: 0;
-}
-.vs-setup-summary {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-}
-.vs-setup-summary li {
-  display: grid;
-  grid-template-columns: 18px 110px minmax(0, 1fr);
-  gap: 6px;
-  align-items: baseline;
-}
-.vs-setup-summary li[data-ok="true"] .vs-setup-mark {
-  color: var(--success, var(--accent));
-}
 .vs-setup-foot {
   display: flex;
   align-items: center;
@@ -6321,16 +6283,6 @@ div.vs-approval-item {
     height: 100dvh;
     border-radius: 0;
     padding: 14px;
-  }
-  .vs-setup-choices,
-  .vs-setup-tools {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vs-setup-summary li {
-    grid-template-columns: 18px minmax(0, 1fr);
-  }
-  .vs-setup-summary li > span:last-child {
-    grid-column: 2;
   }
   .vs-setup-foot {
     margin-top: auto;

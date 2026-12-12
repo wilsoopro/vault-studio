@@ -6,7 +6,7 @@
  * Ctrl+Alt+J toggles the overlay, a `vs:jarvis-open` event opens it, and the
  * JARVIS view and the Settings section render.
  */
-import { test, expect, gotoApp, appUrl, openSettings, closeSettings } from "./fixtures";
+import { test, expect, gotoApp, appUrl, openSettings, openSettingsTab, closeSettings } from "./fixtures";
 
 test.describe("jarvis", () => {
   test("orb opens the HUD; a typed command answers; the desktop agent is offline in plain words", async ({ page, server }) => {
@@ -62,6 +62,7 @@ test.describe("jarvis", () => {
 
     // Settings > JARVIS: hiding the orb takes effect at once.
     await openSettings(page);
+    await openSettingsTab(page, "assistant", true);
     const section = page.getByTestId("jarvis-settings");
     await expect(section).toBeVisible();
     await section.getByTestId("jarvis-pref-orb").uncheck();

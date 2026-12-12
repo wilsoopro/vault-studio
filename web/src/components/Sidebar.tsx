@@ -2,10 +2,15 @@
  * web/src/components/Sidebar.tsx — the session list. Sessions are grouped by
  * folder, searchable, and each row offers pin / rename / fork / delete. Clicking
  * a row opens it in the active pane.
+ *
+ * With an active project (left menu) the list shows that project's chats and
+ * says so ("Showing <project>"), with one press for all chats. A chat's
+ * folder is its project's key; the heading shows the project's name.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMeta } from "@shared/types";
 import { useStore } from "../store";
+import { activeProjectOf, chatGroupLabel, chatsForProject } from "../lib/projects";
 
 export function Sidebar() {
   const sessions = useStore((s) => s.sessions);
@@ -17,9 +22,18 @@ export function Sidebar() {
 
   const activeSessionId = panes.find((p) => p.id === activePaneId)?.sessionId;
 
+  // Chat follows the active project (left menu): the list shows that
+  // project's chats, with one press to see every chat. Switching project
+  // goes back to the project's own chats.
+  const projects = useStore((s) => s.projects);
+  const activeKey = useStore((s) => s.activeProjectKey);
+  const activeProject = activeProjectOf(projects ?? [], activeKey);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => setShowAll(false), [activeProject?.key]);
+
   const grouped = useMemo(() => {
     const q = query.toLowerCase();
-    const matched = sessions.filter((s) => s.title.toLowerCase().includes(q));
+    const matched = chatsForProject(sessions, activeProject?.key, showAll).filter((s) => s.title.toLowerCase().includes(q));
     const groups = new Map<string, SessionMeta[]>();
     for (const s of matched) {
       const key = s.folder ?? "";
@@ -30,7 +44,7 @@ export function Sidebar() {
       list.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
     }
     return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [sessions, query]);
+  }, [sessions, query, activeProject?.key, showAll]);
 
   // ui-themes: on a phone (<= 768px, styles.css) the sidebar is an off-canvas
   // drawer opened from the topbar menu button; data-open drives it. On wider
@@ -118,10 +132,18 @@ export function Sidebar() {
         <div style={{ padding: 8 }}>
           <input className="vs-input" aria-label="Search sessions" data-testid="session-search" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        {activeProject && (
+          <div data-testid="chat-project-filter" data-showing={showAll ? "all" : "project"} style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", padding: "0 12px 8px", fontSize: 12, color: "var(--text-dim)" }}>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{showAll ? "Showing all chats" : `Showing ${activeProject.name}`}</span>
+            <button type="button" className="vs-link" data-testid="chat-project-filter-toggle" style={{ fontSize: 12 }} onClick={() => setShowAll((v) => !v)}>
+              {showAll ? `Only ${activeProject.name}` : "All chats"}
+            </button>
+          </div>
+        )}
         <div className="vs-scroll" style={{ flex: 1, padding: "0 8px 8px" }}>
           {grouped.map(([folder, list]) => (
             <div key={folder || "root"} style={{ marginBottom: 10 }}>
-              {folder && <div style={{ fontSize: 11, textTransform: "uppercase", color: "var(--text-faint)", padding: "6px 4px" }}>{folder}</div>}
+              {folder && <div data-testid="session-group" style={{ fontSize: 11, textTransform: "uppercase", color: "var(--text-faint)", padding: "6px 4px" }}>{chatGroupLabel(folder, projects ?? [])}</div>}
               {list.map((s) => (
                 <div
                   key={s.id}
@@ -177,6 +199,9 @@ export function Sidebar() {
             </div>
           ))}
           {sessions.length === 0 && <div style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }}>No sessions yet. Click + New session to start one.</div>}
+          {sessions.length > 0 && activeProject && !showAll && grouped.length === 0 && !query && (
+            <div data-testid="chat-project-empty" style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }}>No chats in this project yet. Click + New session.</div>
+          )}
         </div>
       </aside>
     </>

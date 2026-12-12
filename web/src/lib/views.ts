@@ -51,7 +51,8 @@ export const APP_VIEWS: readonly { id: AppView; label: string; short: string }[]
   { id: "home", label: "Home", short: "Home" },
   { id: "chat", label: "Chat", short: "Chat" },
   { id: "command-centre", label: "Command Centre", short: "Command" },
-  { id: "builds", label: "Builds", short: "Builds" },
+  // One word everywhere: "Project". The id stays `builds` so links and test ids keep working.
+  { id: "builds", label: "Projects", short: "Projects" },
   { id: "panels", label: "Panels", short: "Panels" },
   { id: "brief", label: "Daily brief", short: "Brief" },
   { id: "brain", label: "Vault Brain", short: "Brain" },

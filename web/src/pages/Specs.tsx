@@ -14,7 +14,7 @@
  * agent's questions as decision cards, the files it wrote (rendered with the
  * app's markdown renderer, which escapes raw HTML), and an Approve button per
  * file. "Start building" is allowed only once every needed file is approved;
- * the build then waits for Accept in Builds like any other.
+ * the build then waits for Accept in Projects like any other.
  *
  * The title and idea are user-typed and the decision text is agent-written:
  * all of it renders as plain text. The page polls the open spec every 5 s and
@@ -166,10 +166,10 @@ export function NewSpecForm({
       <h3 style={{ margin: 0, fontSize: 14 }}>New spec</h3>
       {projects.length === 0 ? (
         <p className="vs-cc-muted" data-testid="spec-no-projects" style={{ margin: 0 }}>
-          A spec needs a project to live in. Register one in Builds first, then come back here.{" "}
+          A spec needs a project to live in. Register one in Projects first, then come back here.{" "}
           {onOpenBuilds && (
             <button type="button" className="vs-btn-ghost vs-btn" onClick={onOpenBuilds}>
-              Open Builds
+              Open Projects
             </button>
           )}
         </p>
@@ -369,19 +369,19 @@ export function BuildBar({
         </button>
         {spec.buildId && (
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="spec-open-builds" onClick={onOpenBuilds}>
-            Open the build in Builds
+            Open the build in Projects
           </button>
         )}
       </div>
       <div className="vs-cc-muted" style={{ fontSize: 12 }}>
         {spec.phase === "building"
-          ? "The build is running or waiting for your review. Nothing is merged until you Accept it in Builds."
+          ? "The build is running or waiting for your review. Nothing is merged until you Accept it in Projects."
           : spec.phase === "done"
             ? "The build was accepted."
             : allowed && spec.buildId
               ? "The last build was rejected, failed or cancelled. You can start a new one from the same tasks.md."
               : allowed
-              ? "Queues one build that follows tasks.md. It waits for you to Accept it in Builds."
+              ? "Queues one build that follows tasks.md. It waits for you to Accept it in Projects."
               : "Available once every file above is approved."}
       </div>
       {error && (

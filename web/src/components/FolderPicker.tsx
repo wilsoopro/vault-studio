@@ -114,7 +114,8 @@ export interface FolderPickerProps {
   /** Where to open first (absolute); the server's default (home or first root) when unset or refused. */
   start?: string;
   rule?: PickRule;
-  onPick: (path: string) => void;
+  /** `info.insideRoot`: the server says the folder is already an allowed folder or inside one. */
+  onPick: (path: string, info: { insideRoot: boolean }) => void;
   onClose: () => void;
 }
 
@@ -163,8 +164,17 @@ export function FolderPicker(props: FolderPickerProps) {
       rule={props.rule ?? {}}
       onOpen={(p) => void open(p)}
       onUse={(p) => {
-        props.onPick(p);
-        onClose();
+        // Ask the server: a row can be used without being opened, and only
+        // the server knows the real paths (a nested folder, a link, a
+        // trailing slash). If the question fails, the open listing's answer
+        // is used, which can only err towards "not inside yet".
+        void api.folderInside(p).then(
+          (r) => r,
+          () => ({ path: p, insideRoot: listing?.path === p && listing.insideRoot }),
+        ).then((r) => {
+          props.onPick(r.path, { insideRoot: r.insideRoot });
+          onClose();
+        });
       }}
       onClose={onClose}
     />

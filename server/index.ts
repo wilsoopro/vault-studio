@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import type { ApprovalDecision, ApprovalMode, Build, Config, ProviderConfig, ProviderMessage, SessionTurn, SseEvent } from "../shared/types.js";
-import { AgentSpecSchema, BUILD_STREAM, CLI_IDS, ConfigSchema } from "../shared/types.js";
+import { AgentSpecSchema, BUILD_STREAM, CLI_IDS, ConfigSchema, SESSION_FOLDER_MAX } from "../shared/types.js";
 import { loadConfig, studioPaths, resolveHome, writeConfigAtomic, type StudioPaths } from "./config.js";
 import {
   ensureToken,
@@ -30,7 +30,8 @@ import { registerDevicesApi, registerLoginRoutes, registerPairApi } from "./logi
 import { createDeviceStore } from "./devices.js";
 import { createFailureLimiter, createPairingStore } from "./pairing.js";
 import { isEntryPoint } from "./entry.js";
-import { readSecrets, readSecretRefs, setProviderApiKey, usageCheckpointKey, writeSecrets, SECRET_MASK } from "./secrets.js";
+import { bedrockCredentialsProblem, bedrockSecretValues, parseBedrockCredentials, readSecrets, readSecretRefs, setProviderApiKey, setProviderBedrockCredentials, usageCheckpointKey, writeSecrets, SECRET_MASK } from "./secrets.js";
+import { awsCliSupportsLogin, bedrockErrorCode, AWS_LOGIN_MIN_VERSION, type BedrockAuthMode } from "../shared/bedrock.js";
 import { agentRestrictsTools } from "./approval/delegation.js";
 import { createProviderFromConfig, providerConfigOf, resolveProviderName } from "./providers/registry.js";
 import { binaryPathProblem, configDirProblem, createCli, isLoopback, openSignInWindow } from "./providers/cli/api.js";
@@ -87,6 +88,7 @@ import { createMcp, type Mcp } from "./mcp/api.js";
 import { briefConfigProblem, createBrief, type ReadHintLookup, type ServerState } from "./brief/api.js";
 import { DismissalStore, registerInboxRoutes } from "./inbox.js";
 import { brainRootsProblem, registerBrainRoutes } from "./brain.js";
+import { registerProjectRoutes } from "./projects.js";
 import { createCapture } from "./capture/api.js";
 import { createUserscripts } from "./userscripts.js";
 import { createInsights } from "./insights/api.js";
@@ -372,6 +374,8 @@ export interface AppContext {
   budget: Budget;
   /** Calendar Hub: the event store, sources and sync (server/calendar-hub/api.ts). */
   calendarHub: CalendarHub;
+  /** Close the Vault Brain's folder watchers (also done by `close`). */
+  stopBrainWatch: () => void;
   close: () => Promise<void>;
 }
 
@@ -417,6 +421,12 @@ export interface CreateAppOptions {
    * path drives a fake whose listModels() rejects).
    */
   providerFactory?: (pc: ProviderConfig, name: string) => Provider;
+  /**
+   * The AWS CLI lookups and the window opener behind POST /tools/aws/login.
+   * Defaults to the real ones. Tests inject fakes so no program is looked up
+   * or started.
+   */
+  awsSignIn?: { status?: typeof awsStatus; command?: typeof awsSignInCommand; open?: typeof openSignInWindow };
   /**
    * Wave 1: where startup notices from the plugin loader go (default
    * console.warn). Tests capture it to assert "plugin rejected".
@@ -513,11 +523,23 @@ const PICK_PROVIDER_TYPES: readonly ProviderConfig["type"][] = ["bedrock", "anth
  */
 function applySecretsToConfig(config: Config, secretsPath: string): void {
   const secrets = readSecrets(secretsPath);
+  const modes: Record<string, BedrockAuthMode> = {};
   for (const [name, p] of Object.entries(config.providers)) {
     const stored = secrets[name]?.apiKey;
     if (stored) p.apiKey = stored;
+    if (p.type === "bedrock") modes[name] = secrets[name]?.bedrock?.mode ?? "chain";
   }
+  bedrockAuthByConfig.set(config, modes);
 }
+
+/**
+ * How each Bedrock provider signs in ("chain", "keys" or "bearer"), noted
+ * whenever secrets are merged into a config. Only the mode is kept here: the
+ * credentials themselves stay in the secrets store and are read by the
+ * adapter when it builds a client. publicConfig() reports the mode so the
+ * browser can say "Saved" without ever receiving a value.
+ */
+const bedrockAuthByConfig = new WeakMap<Config, Record<string, BedrockAuthMode>>();
 
 /** Remove secret entries for providers that no longer exist in the config. */
 function pruneOrphanSecrets(secretsPath: string, keep: string[]): void {
@@ -684,6 +706,8 @@ function publicConfig(config: Config): Record<string, unknown> {
         ...(p.binaryPath ? { binaryPath: p.binaryPath } : {}),
         ...(p.configDir ? { configDir: p.configDir } : {}),
         hasApiKey: Boolean(p.apiKey),
+        // Bedrock: which sign-in is in use. A mode word only, never a credential.
+        ...(p.type === "bedrock" ? { bedrockAuth: bedrockAuthByConfig.get(config)?.[name] ?? "chain" } : {}),
       },
     ]),
   );
@@ -760,9 +784,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
   const liveSecrets: string[] = [token];
   let secretsStamp = "";
   const allSecrets = (): string[] => {
-    let mtime = -1;
+    // Time, size and file identity: every write replaces the file (a new
+    // inode), so a second write inside one tick of a coarse clock still shows.
+    let mtime = "-1";
     try {
-      mtime = fs.statSync(paths.secretsJson).mtimeMs;
+      const st = fs.statSync(paths.secretsJson);
+      mtime = `${st.mtimeMs}:${st.size}:${st.ino}`;
     } catch {
       /* no secrets file yet */
     }
@@ -770,11 +797,22 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const stamp = `${mtime}|${inline.length}|${inline.join("\u0000").length}`;
     if (stamp === secretsStamp) return liveSecrets;
     secretsStamp = stamp;
-    const stored = Object.values(readSecrets(paths.secretsJson)).flatMap((s) => (s.apiKey ? [s.apiKey] : []));
+    // Pasted Bedrock access keys and API keys are scrubbed like every other secret.
+    const stored = Object.values(readSecrets(paths.secretsJson)).flatMap((s) => [...(s.apiKey ? [s.apiKey] : []), ...bedrockSecretValues(s.bedrock)]);
     const refs = Object.values(readSecretRefs(paths.secretsJson));
     const next = [...new Set([token, ...inline, ...stored, ...refs].filter((v) => typeof v === "string" && v.length >= 4))];
     liveSecrets.splice(0, liveSecrets.length, ...next);
     return liveSecrets;
+  };
+  /**
+   * After a route wrote the secrets store: re-read it now, whatever the
+   * file's time says. Two writes inside one tick of the file system's clock
+   * carry the same mtime, and the second key would stay out of the scrub
+   * list until some later write.
+   */
+  const refreshSecrets = (): string[] => {
+    secretsStamp = "";
+    return allSecrets();
   };
   allSecrets();
 
@@ -838,7 +876,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // The single provider-construction boundary. Overridable in tests so the
   // Bedrock AWS SDK calls can be mocked with a fake (no real creds / network).
   const providerFactory =
-    opts.providerFactory ?? ((pc: ProviderConfig) => (pc.type === "cli" ? cli.provider(pc) : createProviderFromConfig(pc)));
+    opts.providerFactory ??
+    ((pc: ProviderConfig, name: string) =>
+      pc.type === "cli"
+        ? cli.provider(pc)
+        : // A Bedrock provider reads its pasted keys / API key from the secrets store each time it builds a client.
+          createProviderFromConfig(pc, { bedrockCredentials: () => readSecrets(paths.secretsJson)[name]?.bedrock }));
   // Wave 5 review (M2): every provider the server builds is wrapped ONCE in
   // the metering decorator (server/usage/ledger.ts): it asks the usage
   // budget before every model round, holds a reserved estimate while the
@@ -1946,6 +1989,17 @@ export function createApp(opts: CreateAppOptions): AppContext {
       return;
     }
     const merged = { ...current, ...incoming, type } as ProviderConfig;
+    // A stored Bedrock sign-in (pasted keys or a Bedrock API key) is only
+    // ever sent to the SAVED endpoint. An unsaved endpoint in the request is
+    // not used with it: otherwise any caller could have the key sent to a
+    // host of its choosing. Save the endpoint first, then test.
+    let endpointIgnored = false;
+    if (type === "bedrock" && readSecrets(paths.secretsJson)[name]?.bedrock && (merged.endpoint ?? "") !== (current?.endpoint ?? "")) {
+      endpointIgnored = true;
+      if (current?.endpoint) merged.endpoint = current.endpoint;
+      else delete merged.endpoint;
+    }
+    const savedEndpointNote = endpointIgnored ? { detail: "Tested with the saved endpoint. Save the new endpoint first to test it." } : {};
     // Resolve the key: a masked/absent key means "use the stored secret".
     if (merged.apiKey === undefined || merged.apiKey === SECRET_MASK) {
       const stored = readSecrets(paths.secretsJson)[name]?.apiKey;
@@ -1964,10 +2018,61 @@ export function createApp(opts: CreateAppOptions): AppContext {
       // S7: the setup wizard shows this provider as tested while its saved
       // settings still match the ones that passed (setup.json, no key kept).
       setup.recordTest(name, merged);
-      res.json({ ok: true, models, ...(detail ? { detail } : {}) });
+      res.json({ ok: true, models, ...savedEndpointNote, ...(detail ? { detail } : {}) });
     } catch (err) {
       // A failed connection is an expected outcome, not a server error.
+      // Bedrock also answers WHY as a code, which the sign-in card turns into one line and one fix.
+      if (type === "bedrock") {
+        // A service message can quote the access key ID it refused: scrub stored values before it leaves.
+        const error = redactString((err as Error).message, { secrets: allSecrets() }).slice(0, 500);
+        res.json({ ok: false, error, code: bedrockErrorCode(err), ...savedEndpointNote });
+        return;
+      }
       res.json({ ok: false, error: (err as Error).message });
+    }
+  });
+
+  // The AWS Bedrock sign-in card: store pasted access keys or a Bedrock API
+  // key for one Bedrock provider. The values go to the 0600 secrets store and
+  // nowhere else: not config.json, not a log, not a response (the reply is the
+  // public config, which carries only the mode word).
+  api.put("/providers/:name/bedrock-credentials", (req: Request, res: Response) => {
+    const name = String(req.params["name"] ?? "");
+    if (providerConfigOf(config, name)?.type !== "bedrock") {
+      res.status(400).json({ error: `"${name}" is not a saved AWS Bedrock provider` });
+      return;
+    }
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const trimmed = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+    const creds = parseBedrockCredentials(trimmed);
+    const problem = !creds ? "Fill in every field for the sign-in you chose." : bedrockCredentialsProblem(creds);
+    if (!creds || problem) {
+      res.status(400).json({ error: problem });
+      return;
+    }
+    try {
+      setProviderBedrockCredentials(paths.secretsJson, name, creds);
+      applySecretsToConfig(config, paths.secretsJson);
+      refreshSecrets();
+      res.json({ ok: true, config: publicConfig(config) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+  // Remove them again: the provider goes back to the AWS credential chain.
+  api.delete("/providers/:name/bedrock-credentials", (req: Request, res: Response) => {
+    const name = String(req.params["name"] ?? "");
+    if (providerConfigOf(config, name)?.type !== "bedrock") {
+      res.status(400).json({ error: `"${name}" is not a saved AWS Bedrock provider` });
+      return;
+    }
+    try {
+      setProviderBedrockCredentials(paths.secretsJson, name, undefined);
+      applySecretsToConfig(config, paths.secretsJson);
+      refreshSecrets();
+      res.json({ ok: true, config: publicConfig(config) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
     }
   });
 
@@ -1999,9 +2104,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
         prices: () => config.modelPrices,
         estimateUsd: () => config.budget.reserveUsd,
       });
-      res.json(await chatProbe(metered, model, chatProbeTimeoutMs(current.type)));
+      // A service message can quote a stored key: the probe scrubs with the live secrets list.
+      const result = await chatProbe(metered, model, chatProbeTimeoutMs(current.type), allSecrets());
+      // Bedrock: say WHY a prompt failed as a code too (the usual one here is a model not turned on).
+      res.json(!result.ok && current.type === "bedrock" ? { ...result, code: bedrockErrorCode(result.error) } : result);
     } catch (err) {
-      res.json({ ok: false, error: redactString((err as Error).message).slice(0, 500), ms: 0 });
+      res.json({ ok: false, error: redactString((err as Error).message, { secrets: allSecrets() }).slice(0, 500), ms: 0, ...(current.type === "bedrock" ? { code: bedrockErrorCode(err) } : {}) });
     }
   });
 
@@ -2009,7 +2117,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
   // AWS config file (never the credentials file, never any value).
   // Refresh the AWS sign-in in a visible window on this computer: `aws sso login`
   // (SSO profile) or `aws configure`. Studio never sees the PIN or keys.
-  api.post("/tools/aws/login", (req: Request, res: Response) => {
+  api.post("/tools/aws/login", async (req: Request, res: Response) => {
     if (!isLoopback(req.socket.remoteAddress)) {
       res.status(403).json({ error: "Sign in opens a window on the computer running Studio, so it only works from that computer." });
       return;
@@ -2017,17 +2125,37 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
     const asked = typeof body["profile"] === "string" ? body["profile"] : undefined;
     const fromConfig = Object.values(config.providers).find((p) => p.type === "bedrock")?.profile;
-    const cmd = awsSignInCommand(process.env, asked ?? fromConfig);
+    // The Bedrock card's "Sign in with AWS" asks for the browser sign-in
+    // (`aws login`), which needs a recent AWS CLI. Other callers keep the
+    // older behaviour (aws sso login, or aws configure).
+    let browserLogin = false;
+    const awsHooks = opts.awsSignIn ?? {};
+    if (body["browser"] === true) {
+      const { cli: awsCli } = await (awsHooks.status ?? awsStatus)();
+      if (awsCli.installed && !awsCliSupportsLogin(awsCli.version)) {
+        res.status(409).json({ error: `Sign in with AWS needs AWS CLI ${AWS_LOGIN_MIN_VERSION} or newer. Install the latest AWS CLI, then try again.` });
+        return;
+      }
+      browserLogin = true;
+    }
+    const cmd = (awsHooks.command ?? awsSignInCommand)(process.env, asked ?? fromConfig, { browserLogin });
     if (!cmd) {
-      res.status(409).json({ error: "The AWS CLI is not installed. Install it from aws.amazon.com/cli, then press Refresh AWS sign-in again." });
+      // Each caller is told to press the button IT has.
+      const again = body["browser"] === true ? "Sign in with AWS" : "Refresh AWS sign-in";
+      res.status(409).json({ error: `The AWS CLI is not installed. Install it from aws.amazon.com/cli, then press ${again} again.` });
       return;
     }
-    const problem = openSignInWindow(cmd.binary, cmd.args);
+    // The command as the user would type it: the program's name (never its
+    // full path) and arguments that passed the profile-name check.
+    const command = path.basename(cmd.binary).replace(/\.(exe|cmd)$/i, "") + (cmd.args.length ? ` ${cmd.args.join(" ")}` : "");
+    const problem = (awsHooks.open ?? openSignInWindow)(cmd.binary, cmd.args);
     if (problem) {
-      res.status(501).json({ error: `${problem} Run "aws sso login" in your own terminal.` });
+      // Not Windows: no window can be opened, so the answer is the exact
+      // command to run (as the agent-CLI account flow does), not a dead end.
+      res.json({ ok: true, opened: false, command });
       return;
     }
-    res.json({ ok: true, command: path.basename(cmd.binary).replace(/\.(exe|cmd)$/i, "") + (cmd.args.length ? ` ${cmd.args.join(" ")}` : "") });
+    res.json({ ok: true, opened: true, command });
   });
   api.get("/tools/aws", async (_req: Request, res: Response) => {
     res.json(await awsStatus());
@@ -2127,6 +2255,13 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const parsed = parseRunSettings(body);
     if ("error" in parsed) {
       res.status(400).json({ error: parsed.error });
+      return;
+    }
+    // The chat's group: a project key (a full folder path) or an older group
+    // name. Capped on the way IN only, so a record written before the cap
+    // still loads (SessionMetaSchema itself has no limit).
+    if (body.folder !== undefined && (typeof body.folder !== "string" || body.folder.length > SESSION_FOLDER_MAX)) {
+      res.status(400).json({ error: `folder must be text of ${SESSION_FOLDER_MAX} characters at most` });
       return;
     }
     // `model: null` on create simply means no stored model.
@@ -2675,7 +2810,16 @@ export function createApp(opts: CreateAppOptions): AppContext {
   registerInboxRoutes(api, { config, dismissals: new DismissalStore(paths.dismissalsJson), briefs: brief.store });
 
   // Wave 2 (#5): Vault Brain over brain.roots (inside workspaceRoots, capped).
-  const brainRoutes = registerBrainRoutes(api, { config, inventoryFile: paths.brainInventoryJson });
+  // A note that changes under a Brain folder rebuilds the map by itself (closed in close()).
+  const brainRoutes = registerBrainRoutes(api, { config, inventoryFile: paths.brainInventoryJson, watch: true, log, ...(opts.clock ? { now: opts.clock } : {}) });
+
+  // One project list: Vault Brain projects and Builds projects joined on the folder's real path (read-only).
+  registerProjectRoutes(api, {
+    brain: brainRoutes.located,
+    buildProjects: () => builds.store.listProjects(),
+    log,
+    brainRoots: () => ({ roots: config.brain.roots, vaultRoot: config.vault?.root }),
+  });
 
   // Wave 1 (#1): the intro video: the user's own from <home>/intro, else the
   // built-in one from <repo>/assets/intro (allow-listed names only).
@@ -2897,6 +3041,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
       sessionLifecycle.stop();
       money?.stop();
       waiter.close();
+      brainRoutes.close();
       desktopApps.closeAll();
       for (const run of activeChats.values()) run.controller.abort();
       await Promise.allSettled([...activeChats.values()].map((run) => run.done));
@@ -2906,7 +3051,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     })();
     return closePromise;
   };
-  return { app, config, paths, token, registry, scheduler: automations.scheduler, evolveScheduler: evolve.scheduler, briefKeeper, sessionLifecycle, builds, mcp, pluginsReady, sessions, toolCtx: baseToolCtx, budget, calendarHub, close };
+  return { app, config, paths, token, registry, scheduler: automations.scheduler, evolveScheduler: evolve.scheduler, briefKeeper, sessionLifecycle, builds, mcp, pluginsReady, sessions, toolCtx: baseToolCtx, budget, calendarHub, stopBrainWatch: brainRoutes.close, close };
 }
 
 /**
@@ -3050,7 +3195,7 @@ function main(): void {
   // listener instead of dying mid-run.
   installShutdownHandlers({
     server,
-    scheduler: { stop: () => { ctx.scheduler.stop(); ctx.briefKeeper.stop(); ctx.calendarHub.stop(); ctx.evolveScheduler.stop(); ctx.sessionLifecycle.stop(); retention?.stop(); void ctx.mcp.closeAll(); } },
+    scheduler: { stop: () => { ctx.scheduler.stop(); ctx.briefKeeper.stop(); ctx.calendarHub.stop(); ctx.evolveScheduler.stop(); ctx.sessionLifecycle.stop(); retention?.stop(); ctx.stopBrainWatch(); void ctx.mcp.closeAll(); } },
     // Fix round F1 (M4): cancel running builds, stop every agent CLI / setup /
     // verify process group (chat runs included), then wait (bounded) for the
     // builds to settle so their records say "cancelled" and temp files go.

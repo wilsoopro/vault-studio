@@ -83,8 +83,8 @@ provider login or inference was verified in this audit.
   ones you list), block whole categories with a click, and delete what was
   already recorded; banking, payment, sign-in, password-manager, government
   and health sites are always skipped. The recorder has its own card on the Command Centre. After a fix goes live, a
-  before/after check writes a plain-English time-saved note. The build list/diff viewer is the **Builds**
-  view.
+  before/after check writes a plain-English time-saved note. The build list/diff viewer is on the **Projects**
+  page.
 - **Userscripts:** one place to install the capture sensor, your own scripts,
   and any userscript an accepted build made (only when it has real `@match`
   lines and no placeholder markers). Export your scripts as a pack file and
@@ -186,7 +186,7 @@ provider login or inference was verified in this audit.
   the same validators the server uses before they are saved.
 - **Navigation:** a left rail grouped like the old Vault sidebar — Overview
   (Home, Connections, Brief, Calendar, Brain), Workspace (Chat, Command Centre, JARVIS, Pipeline, CI
-  Engine, Builds, Userscripts, Panels) and System (Sessions, Insights, Memory,
+  Engine, Projects, Userscripts, Panels) and System (Sessions, Insights, Memory,
   Health, Services, CLI, then Automations, Lessons, Usage and Settings). It
   collapses to icons on a narrow desktop and is a drawer behind **Menu** on a
   phone. Every view is a `?view=` link, and Alt+1…0 still switch views.

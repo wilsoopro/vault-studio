@@ -1,15 +1,7 @@
 /* Settings > Tools & connections board and the grouped Settings layout.
    Theme variables only, so every theme (light, dark, matrix) keeps contrast. */
 
-.vs-settings-index {
-  position: sticky; top: 0; z-index: 2;
-  display: flex; flex-wrap: wrap; gap: 4px 14px;
-  padding: 8px 0; margin-bottom: 12px;
-  background: var(--bg); color: var(--text);
-  border-bottom: 1px solid var(--border);
-}
-.vs-settings-index a { color: var(--accent); text-decoration: none; font-size: 13px; min-height: 28px; display: inline-flex; align-items: center; }
-.vs-settings-index a:hover, .vs-settings-index a:focus-visible { text-decoration: underline; }
+/* The Settings left list, tabs and Save bar are in settings-tabs.css. */
 
 .vs-settings-group { scroll-margin-top: 52px; margin-bottom: 28px; }
 .vs-settings-group-title {

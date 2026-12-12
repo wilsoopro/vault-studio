@@ -108,7 +108,7 @@ function stopChild(child: ChildProcess): Promise<void> {
  * never lists a hidden folder under $HOME, so a TMPDIR such as ~/.cache/… or
  * ~/.kiro/… would make the Folders step unpickable; fall back to /tmp then.
  */
-function e2eTmpBase(): string {
+export function e2eTmpBase(): string {
   const t = os.tmpdir();
   const home = os.homedir();
   const rel = path.relative(home, t);
@@ -190,6 +190,35 @@ export async function gotoApp(
 export async function openSettings(page: import("@playwright/test").Page): Promise<void> {
   await page.getByTestId("view-settings").click();
   await page.getByTestId("settings-page").waitFor({ state: "visible" });
+}
+
+export type SettingsTabName = "tools" | "workspace" | "assistant" | "look";
+
+/**
+ * Settings shows one tab at a time, each with Basics open and an Advanced
+ * fold closed. Show `tab` (Settings must be open) and, with `advanced`, open its fold.
+ */
+export async function openSettingsTab(page: import("@playwright/test").Page, tab: SettingsTabName, advanced = false): Promise<void> {
+  await page.getByTestId(`settings-index-${tab}`).click();
+  await page.getByTestId(`settings-group-${tab}`).waitFor({ state: "visible" });
+  if (!advanced) return;
+  const fold = page.getByTestId(`settings-advanced-${tab}`);
+  if ((await fold.getAttribute("open")) === null) await page.getByTestId(`settings-advanced-toggle-${tab}`).click();
+  await page.getByTestId(`settings-advanced-${tab}`).and(page.locator("[open]")).waitFor({ state: "visible" });
+}
+
+export type SettingsSectionName = "ai" | "apps" | "folders" | "notes" | "safety" | "agents" | "appearance" | "phone";
+
+/** Show one Basics section from the left list (Settings must be open); its tab is shown too. */
+export async function openSettingsSection(page: import("@playwright/test").Page, section: SettingsSectionName): Promise<void> {
+  const link = page.getByTestId(`settings-section-${section}`);
+  // On a phone only the open tab lists its sections: show the tab first.
+  if (!(await link.isVisible())) {
+    const tab = (await link.locator("xpath=ancestor::div[contains(@class,'vs-settings-tab-block')]//button[@role='tab']").getAttribute("data-testid")) ?? "";
+    await page.getByTestId(tab).click();
+  }
+  await link.click();
+  await page.getByTestId(`settings-section-panel-${section}`).waitFor({ state: "visible" });
 }
 
 /** Leave Settings for the chat view (the page unmounts, so a reopen re-reads saved state). */

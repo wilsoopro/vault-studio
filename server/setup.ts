@@ -8,6 +8,8 @@
  *        (a few process spawns), so the plain call used at page load stays cheap.
  *   POST /api/setup/complete  {}    marks the wizard finished (writes
  *        `completedAt`); answers the new status.
+ *   POST /api/setup/safety    {}    records that the user chose a safety
+ *        level on the wizard's step 5 (writes `safetyChosenAt`).
  *
  * Every wizard step saves through the routes that already exist (POST
  * /api/config, /api/providers/test, /api/usage/prices/*, /api/usage/budget,
@@ -39,10 +41,34 @@ const SETUP_MAX_BYTES = 64 * 1024;
 const SetupFileSchema = z.object({
   completedAt: z.string().max(64).optional(),
   tested: z.record(z.object({ at: z.string().max(64), fp: z.string().regex(/^[0-9a-f]{64}$/) })).optional(),
+  // The five-step wizard (2026-12-12). Both are absent in a file an older
+  // Studio wrote, which still reads fine.
+  /** When the user chose a safety level on the wizard's step 5. */
+  safetyChosenAt: z.string().max(64).optional(),
+  /** Which wizard wrote `completedAt`: 2 = the five-step one; absent = the older one. */
+  wizard: z.number().int().min(1).max(99).optional(),
 });
 export type SetupFile = z.infer<typeof SetupFileSchema>;
 
-/** The body POST /setup/complete accepts: nothing. */
+/** The wizard version POST /setup/complete records. */
+export const SETUP_WIZARD_VERSION = 2;
+
+/** The approval mode Studio ships with; any other can only be the user's choice. */
+const SHIPPED_APPROVAL_MODE = "ask";
+
+/**
+ * Whether the user chose the safety level. The explicit flag first. A setup
+ * finished by the older wizard (no `wizard` field) counts as chosen, as it
+ * did before the flag existed, so the Home bar does not come back for those
+ * users. A mode other than the shipped one counts too.
+ */
+export function safetyChosen(f: SetupFile, approvalDefault: string): boolean {
+  if (typeof f.safetyChosenAt === "string") return true;
+  if (typeof f.completedAt === "string" && f.wizard === undefined) return true;
+  return approvalDefault !== SHIPPED_APPROVAL_MODE;
+}
+
+/** The body POST /setup/complete and POST /setup/safety accept: nothing. */
 const CompleteBodySchema = z.object({}).strict();
 
 /** sha256 over the non-secret fields of a provider, plus whether it had a key. */
@@ -140,6 +166,8 @@ export function createSetup(deps: SetupDeps) {
     const tested = pc !== undefined && pc.type !== "mock" && f.tested?.[name]?.fp === providerFingerprint(pc);
     const priceCount = Object.keys(config.modelPrices).length;
     const custom = !rootsAreRepoDefault();
+    const brainRoots = config.brain?.roots.length ?? 0;
+    const chosen = safetyChosen(f, config.approvalDefault);
     const chat = CLI_IDS.filter((id) => config.cliTools[id]?.chatEnabled === true);
     let checked = false;
     let loggedIn: CliId[] = [];
@@ -158,7 +186,8 @@ export function createSetup(deps: SetupDeps) {
         provider: { name, type: pc?.type ?? null, configured: pc !== undefined, tested, done: pc !== undefined && tested },
         prices: { count: priceCount, done: priceCount > 0 },
         budget: { mode: config.budget.mode, monthlyUsd: config.budget.monthlyUsd, done: config.budget.mode !== "off" },
-        folders: { roots: config.workspaceRoots.length, custom, done: custom },
+        folders: { roots: config.workspaceRoots.length, custom, brain: brainRoots, done: custom || brainRoots > 0 },
+        safety: { chosen, done: chosen },
         vault: { set: config.vault !== undefined, done: config.vault !== undefined },
         cli: { checked, loggedIn, chat, done: loggedIn.length > 0 },
       },
@@ -178,11 +207,30 @@ export function createSetup(deps: SetupDeps) {
       const parsed = CompleteBodySchema.safeParse(req.body ?? {});
       if (!parsed.success) return void res.status(400).json({ error: "this route takes an empty JSON object" });
       try {
-        write({ ...read(), completedAt: now().toISOString() });
+        const cur = read();
+        // A setup the older wizard finished counted its safety level as chosen.
+        // Finishing again must not take that away, so it is written down as
+        // the explicit flag before `wizard` marks the file as the new kind.
+        const carried = typeof cur.completedAt === "string" && cur.wizard === undefined && cur.safetyChosenAt === undefined ? { safetyChosenAt: cur.completedAt } : {};
+        write({ ...cur, ...carried, completedAt: now().toISOString(), wizard: SETUP_WIZARD_VERSION });
       } catch (err) {
         return void res.status(500).json({ error: `could not save setup.json (${(err as NodeJS.ErrnoException).code ?? "error"})` });
       }
       log("[setup] the setup wizard was finished");
+      res.json(await status());
+    });
+
+    // The wizard's step 5: the user pressed Next on a safety level. The mode
+    // itself is saved through POST /api/config; this only records the choice.
+    api.post("/setup/safety", async (req, res) => {
+      const parsed = CompleteBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) return void res.status(400).json({ error: "this route takes an empty JSON object" });
+      try {
+        write({ ...read(), safetyChosenAt: now().toISOString() });
+      } catch (err) {
+        return void res.status(500).json({ error: `could not save setup.json (${(err as NodeJS.ErrnoException).code ?? "error"})` });
+      }
+      log("[setup] a safety level was chosen in the setup wizard");
       res.json(await status());
     });
   }

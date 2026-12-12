@@ -1,9 +1,11 @@
 /**
  * web/src/lib/setup-wizard.ts — S7: the setup wizard's pure parts (no DOM,
- * tested in node): the four steps, the step navigation (Next / Back / Skip,
- * which steps were saved or skipped), the AI choices (an agent CLI you sign
- * in to, or an API provider) and the bodies the wizard sends to the EXISTING
- * routes, the root-list rule and the Done summary. SetupWizard.tsx renders them.
+ * tested in node): the five steps, the step navigation (Next / Back / Skip,
+ * which steps were saved or skipped) and the progress kept between opens,
+ * the five AI answers and what the Sign in step signs in to, the sign-in
+ * poll, the dropped-folder rule, the safety default, the bodies the wizard
+ * sends to the EXISTING routes, and every fixed line it shows.
+ * SetupWizard.tsx and SetupSteps.tsx render them.
  *
  * 2026-12-05: step 1 is "Choose your AI". It lists the agent CLIs first
  * (Claude Code, Kiro CLI, Antigravity CLI, Codex CLI) with their sign-in
@@ -11,22 +13,33 @@
  * for chat. The separate "Agent CLIs" step that came after Folders is gone:
  * it asked the same question again and never changed the default provider.
  */
-import type { AgentSpec, CliId, CliStatus, SetupStatus } from "@shared/types";
+import type { AgentSpec, CliId, CliStatus } from "@shared/types";
 import type { CliSaveBody, ProviderInput, PublicConfig, TestConnectionResult } from "../api/client";
 import { CLI_AGENT_SPEC } from "./cli-agent";
 
+/**
+ * 2026-12-12: the wizard is five steps, one question each, every one
+ * skippable: which AI, sign in, folders, apps, safety level. Then an end
+ * screen (not a numbered step). `title` is the short name in the step list;
+ * `question` is the screen's heading.
+ */
 export const SETUP_STEPS = [
-  { id: "provider", title: "Choose your AI" },
-  { id: "cost", title: "Cost" },
-  { id: "folders", title: "Folders" },
-  { id: "done", title: "Done" },
+  { id: "ai", title: "Your AI", question: "Which AI do you use?" },
+  { id: "sign-in", title: "Sign in", question: "Sign in" },
+  { id: "folders", title: "Folders", question: "Add your folders" },
+  { id: "apps", title: "Apps", question: "Connect apps" },
+  { id: "safety", title: "Safety", question: "Safety level" },
 ] as const;
 export type SetupStepId = (typeof SETUP_STEPS)[number]["id"];
+
+/** The index of the end screen, one past the last step. */
+export const SETUP_END = SETUP_STEPS.length;
 
 /** sessionStorage key: "Finish later" hides the wizard for this browser tab session only. */
 export const SETUP_LATER_KEY = "vault-studio.setup.later";
 
 export interface WizardState {
+  /** 0 to 4 are the steps; SETUP_END is the end screen. */
   index: number;
   /** Steps the user moved past with Next (their changes were saved). */
   saved: SetupStepId[];
@@ -34,32 +47,90 @@ export interface WizardState {
   skipped: SetupStepId[];
 }
 
-export type WizardAction = { type: "next" } | { type: "skip" } | { type: "back" } | { type: "goto"; index: number };
+export type WizardAction =
+  | { type: "next" }
+  | { type: "skip" }
+  /** Move on with the step neither done nor skipped: its answer is only remembered until a later step finishes it. */
+  | { type: "pass" }
+  /** A step's effect happened while another step was open (the Sign in step finishing "Your AI"). */
+  | { type: "done"; id: SetupStepId }
+  | { type: "back" }
+  | { type: "goto"; index: number }
+  | { type: "reset" };
 
 export const initialWizard: WizardState = { index: 0, saved: [], skipped: [] };
 
-const last = SETUP_STEPS.length - 1;
 const without = (list: SetupStepId[], id: SetupStepId): SetupStepId[] => list.filter((x) => x !== id);
 
-/** Move through the steps. Next/Skip on the last step stays there; Back on the first does nothing. */
+/** Move through the steps. Next and Skip do nothing on the end screen; Back on the first step does nothing. */
 export function wizardReducer(s: WizardState, a: WizardAction): WizardState {
-  const id = SETUP_STEPS[s.index]!.id;
+  const id = SETUP_STEPS[s.index]?.id;
   switch (a.type) {
     case "next":
-      return { index: Math.min(s.index + 1, last), saved: [...without(s.saved, id), id], skipped: without(s.skipped, id) };
+      if (!id) return s;
+      return { index: s.index + 1, saved: [...without(s.saved, id), id], skipped: without(s.skipped, id) };
     case "skip":
-      if (s.index === last) return s;
+      if (!id) return s;
       return { index: s.index + 1, saved: without(s.saved, id), skipped: [...without(s.skipped, id), id] };
+    case "pass":
+      if (!id) return s;
+      return { index: s.index + 1, saved: without(s.saved, id), skipped: without(s.skipped, id) };
+    case "done":
+      return { ...s, saved: [...without(s.saved, a.id), a.id], skipped: without(s.skipped, a.id) };
     case "back":
       return { ...s, index: Math.max(0, s.index - 1) };
     case "goto":
-      return { ...s, index: Math.max(0, Math.min(last, Math.trunc(a.index))) };
+      return { ...s, index: Math.max(0, Math.min(SETUP_END, Math.trunc(a.index))) };
+    case "reset":
+      return initialWizard;
   }
 }
 
-/** Percent of the bar to fill on step `index` (step 1 shows 25%, Done 100%). */
+/** Percent of the bar to fill on step `index` (step 1 shows 20%, step 5 and the end screen 100%). */
 export function progressPct(index: number): number {
-  return Math.round(((index + 1) / SETUP_STEPS.length) * 100);
+  return Math.round((Math.min(index + 1, SETUP_STEPS.length) / SETUP_STEPS.length) * 100);
+}
+
+/** Where a step stands in the step list. */
+export type StepMark = "current" | "saved" | "skipped" | "todo";
+
+export function stepMark(s: WizardState, i: number): StepMark {
+  const id = SETUP_STEPS[i]!.id;
+  if (i === s.index) return "current";
+  if (s.saved.includes(id)) return "saved";
+  return s.skipped.includes(id) ? "skipped" : "todo";
+}
+
+/* ----------------------------- saved progress ------------------------------ */
+
+/** localStorage key: where the wizard was, so closing and reopening resumes. Cleared when setup is finished. */
+export const SETUP_PROGRESS_KEY = "vault-studio.setup.progress";
+
+/** What is kept between opens: the place, and the AI chosen on step 1. */
+export interface SavedProgress extends WizardState {
+  chosen?: AiChoiceId;
+}
+
+const STEP_IDS: readonly string[] = SETUP_STEPS.map((s) => s.id);
+const stepList = (v: unknown): SetupStepId[] =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is SetupStepId => typeof x === "string" && STEP_IDS.includes(x)))] : [];
+
+/** Read stored progress. Anything missing, damaged or out of range reads as a fresh start. */
+export function parseProgress(raw: string | null | undefined): SavedProgress {
+  if (!raw) return initialWizard;
+  try {
+    const v = JSON.parse(raw) as { index?: unknown; saved?: unknown; skipped?: unknown; chosen?: unknown };
+    if (typeof v !== "object" || v === null || typeof v.index !== "number" || !Number.isInteger(v.index) || v.index < 0 || v.index > SETUP_END) return initialWizard;
+    const saved = stepList(v.saved);
+    const chosen = AI_CHOICES.find((c) => c.id === v.chosen)?.id;
+    return { index: v.index, saved, skipped: stepList(v.skipped).filter((id) => !saved.includes(id)), ...(chosen ? { chosen } : {}) };
+  } catch {
+    return initialWizard;
+  }
+}
+
+export function serializeProgress(p: SavedProgress): string {
+  return JSON.stringify({ index: p.index, saved: p.saved, skipped: p.skipped, ...(p.chosen ? { chosen: p.chosen } : {}) });
 }
 
 /* ------------------------------ step 1: your AI ------------------------------- */
@@ -67,16 +138,65 @@ export function progressPct(index: number): number {
 /** The agent CLIs in the order step 1 shows them. */
 export const AI_TOOL_ORDER: readonly CliId[] = ["claude", "kiro", "antigravity", "codex"];
 
-/** One plain line per tool: what it is and which sign-in it uses. */
-export const AI_TOOL_NOTE: Readonly<Record<CliId, string>> = Object.freeze({
-  claude: "Anthropic's coding assistant. Uses your Claude subscription or your organisation's sign-in.",
-  kiro: "The Kiro command-line assistant. Uses your Builder ID or your organisation's sign-in.",
-  antigravity: "Google's assistant (it replaced the Gemini CLI). Uses your Google account.",
-  codex: "OpenAI's coding assistant. Uses your ChatGPT account.",
-});
+/** The five answers to "Which AI do you use?". */
+export type AiChoiceId = "claude" | "codex" | "gemini" | "kiro" | "bedrock";
 
-/** What step 1 has selected: an agent CLI, or one of the API providers. */
-export type AiPick = { kind: "cli"; id: CliId } | { kind: "api"; choice: ProviderChoice };
+export interface AiChoice {
+  id: AiChoiceId;
+  label: string;
+  /** One help line, 12 words at most. */
+  help: string;
+  /** The agent tool this answer signs in to; absent for AWS Bedrock. */
+  cli?: CliId;
+}
+
+/** In the owner's order. Gemini signs in through Google's Antigravity tool, which replaced the Gemini CLI. */
+export const AI_CHOICES: readonly AiChoice[] = [
+  { id: "claude", label: "Claude", help: "Uses your Claude plan or your work sign-in.", cli: "claude" },
+  { id: "codex", label: "ChatGPT (Codex)", help: "Uses your ChatGPT account.", cli: "codex" },
+  { id: "gemini", label: "Gemini", help: "Uses your Google account, through Google's Antigravity tool.", cli: "antigravity" },
+  { id: "kiro", label: "Kiro", help: "Uses your Builder ID or your work sign-in.", cli: "kiro" },
+  { id: "bedrock", label: "AWS Bedrock", help: "Claude, Nova and Llama on your own AWS account." },
+];
+
+export const aiChoice = (id: AiChoiceId | undefined): AiChoice | undefined => AI_CHOICES.find((c) => c.id === id);
+
+/** The answer the current chat default stands for; undefined when it is none of the five. */
+export function choiceFromConfig(config: PublicConfig | undefined): AiChoiceId | undefined {
+  const p = config?.providers[config.defaultProvider];
+  if (p?.type === "bedrock") return "bedrock";
+  if (p?.type === "cli") return AI_CHOICES.find((c) => c.cli === p.cli)?.id;
+  return undefined;
+}
+
+/**
+ * What the Sign in step signs in to: the answer saved on step 1, else what
+ * the chat default already is. `demo` is the built-in demo AI (no sign-in),
+ * `key` a provider that uses a pasted key (set in Settings), `none` nothing yet.
+ */
+export type SignInTarget =
+  | { kind: "cli"; choice: AiChoice; cli: CliId }
+  | { kind: "bedrock" }
+  | { kind: "demo" }
+  | { kind: "key"; name: string }
+  | { kind: "none" };
+
+export function signInTarget(chosen: AiChoiceId | undefined, config: PublicConfig | undefined): SignInTarget {
+  const c = aiChoice(chosen ?? choiceFromConfig(config));
+  if (c) return c.cli ? { kind: "cli", choice: c, cli: c.cli } : { kind: "bedrock" };
+  const p = config?.providers[config.defaultProvider];
+  if (p?.type === "mock") return { kind: "demo" };
+  return p && config ? { kind: "key", name: config.defaultProvider } : { kind: "none" };
+}
+
+/** The name the end screen and the summary use for the chat default. */
+export function chatAiLabel(config: PublicConfig | undefined): string | undefined {
+  const c = aiChoice(choiceFromConfig(config));
+  if (c) return c.label;
+  const p = config?.providers[config.defaultProvider];
+  if (!p || !config) return undefined;
+  return p.type === "mock" ? "The demo AI" : config.defaultProvider;
+}
 
 /**
  * Where a tool stands, from its OWN install and login check:
@@ -102,34 +222,71 @@ export function orderedClis(clis: readonly CliStatus[]): CliStatus[] {
   return [...clis].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
-/**
- * What step 1 starts on. An agent CLI that is already the default stays
- * selected; so does an API provider whose connection test passed. Otherwise
- * the first tool that is signed in, then one that is installed, and only then
- * an API provider. Nothing is saved by this: it is only the starting selection.
- */
-export function initialPick(config: PublicConfig | undefined, clis: readonly CliStatus[] | undefined, providerTested = false): AiPick {
-  const current = config?.providers[config.defaultProvider];
-  const list = orderedClis(clis ?? []);
-  if (current?.type === "cli") {
-    const mine = list.find((c) => c.id === current.cli);
-    if (mine) return { kind: "cli", id: mine.id };
-  }
-  if (providerTested && current && current.type !== "cli" && current.type !== "mock") return { kind: "api", choice: choiceOf(config) };
-  for (const want of ["ready", "unchecked", "sign-in"] as const) {
-    const hit = list.find((c) => cliReadiness(c) === want);
-    if (hit) return { kind: "cli", id: hit.id };
-  }
-  return { kind: "api", choice: choiceOf(config) };
+/** Why Next cannot use this tool yet, in words that say what to press; undefined when it can. */
+export function cliPickProblem(c: Pick<CliStatus, "installed" | "auth" | "label"> | undefined): string | undefined {
+  if (!c) return "The tools are still being checked. Press Check again.";
+  const state = cliReadiness(c);
+  // One fix per line, 12 words at most after the tool's name.
+  if (state === "missing") return `${c.label} is not installed. Install it, then press Check again.`;
+  if (state === "sign-in") return `${c.label} is not signed in. Press Sign in, then Check again.`;
+  return undefined;
 }
 
-/** Why "Save and continue" cannot use this tool yet, in words that say what to press; undefined when it can. */
-export function cliPickProblem(c: Pick<CliStatus, "installed" | "auth" | "label"> | undefined): string | undefined {
-  if (!c) return "The tools are still being checked. Wait a moment, or press Check again.";
-  const state = cliReadiness(c);
-  if (state === "missing") return `${c.label} is not installed on this computer yet. Install it and press Check again, or pick another option.`;
-  if (state === "sign-in") return `${c.label} is not signed in yet. Press Sign in, finish in the window that opens, then press Check again.`;
-  return undefined;
+/**
+ * What Next does with the answer on step 1, and whether the step counts:
+ *   keep          chat already uses this AI: done, nothing to save
+ *   make-default  an agent tool that is signed in: it becomes the chat default now (done)
+ *   remember      not usable yet (a tool to sign in to, AWS Bedrock before
+ *                 its test): only remembered. The chat default is NOT
+ *                 changed; the Sign in step changes it once the check passes
+ *   missing       a tool that is not installed: remembered, the step is skipped
+ */
+export type AiStepPlan = "keep" | "make-default" | "remember" | "missing";
+
+export function aiStepPlan(choice: AiChoice, current: AiChoiceId | undefined, tool: Pick<CliStatus, "installed" | "auth"> | undefined): AiStepPlan {
+  if (current === choice.id) return "keep";
+  // AWS Bedrock follows the tools' rule: never the default before its test passed.
+  if (!choice.cli || !tool) return "remember";
+  const r = cliReadiness(tool);
+  return r === "ready" ? "make-default" : r === "missing" ? "missing" : "remember";
+}
+
+/** What Next finds on the Sign in step. */
+export interface SignInFacts {
+  target: SignInTarget;
+  /** The agent tool's own check; undefined while the tools are still being checked. */
+  tool?: Pick<CliStatus, "installed" | "auth" | "label"> | undefined;
+  /** Chat already uses the AI this step signs in to. */
+  isDefault: boolean;
+  /** AWS Bedrock passed its connection test. */
+  bedrockTested: boolean;
+  /** The chat default (a provider with a key) passed its test. */
+  providerTested: boolean;
+}
+
+/**
+ * What Next does on the Sign in step:
+ *   done          signed in, and chat uses it
+ *   make-default  signed in (or a tool Studio cannot check): make it the chat default, then done
+ *   skip          nothing to sign in to, or a tool that is not installed
+ *   blocked       not signed in yet: one red line with one fix, the step stays open
+ */
+export type SignInPlan = { kind: "done" } | { kind: "make-default" } | { kind: "skip" } | { kind: "blocked"; line: string };
+
+export function signInStepPlan(f: SignInFacts): SignInPlan {
+  const t = f.target;
+  if (t.kind === "none" || t.kind === "demo") return { kind: "skip" };
+  if (t.kind === "key") return f.providerTested ? { kind: "done" } : { kind: "skip" };
+  if (t.kind === "bedrock") {
+    if (!f.bedrockTested) return { kind: "blocked", line: WIZARD_TEXT.bedrockNotTested };
+    return f.isDefault ? { kind: "done" } : { kind: "make-default" };
+  }
+  const problem = cliPickProblem(f.tool);
+  // Not installed is not an error: Next moves on and the step counts as skipped.
+  if (f.tool && cliReadiness(f.tool) === "missing") return { kind: "skip" };
+  // Not signed in blocks Next even when the tool is already the chat default.
+  if (problem) return { kind: "blocked", line: problem };
+  return f.isDefault ? { kind: "done" } : { kind: "make-default" };
 }
 
 /**
@@ -201,69 +358,7 @@ export async function makeCliDefault(id: CliId, deps: CliDefaultDeps): Promise<C
   return { provider: name, ...(test.detail ? { detail: test.detail } : {}), madeAgent, cli };
 }
 
-/* --------------------------- step 1: an API provider -------------------------- */
-
-export type ProviderChoice = "mock" | "bedrock" | "anthropic" | "local";
-
-/** The provider `type` each choice writes, and the name used when config has none of that type. */
-const CHOICE_TYPE: Record<ProviderChoice, string> = { mock: "mock", bedrock: "bedrock", anthropic: "anthropic", local: "openai-compatible" };
-
-/** The local Ollama server's OpenAI-compatible URL (as in config.example.json). */
-export const OLLAMA_URL = "http://localhost:11434/v1";
-
-/** The fields a choice asks for (only the ones that choice uses are sent). */
-export interface ProviderFields {
-  profile: string;
-  region: string;
-  apiKey: string;
-  baseURL: string;
-}
-
-/** The API provider the "or use an API provider" group starts on (never the mock). */
-export function choiceOf(config: PublicConfig | undefined): ProviderChoice {
-  const t = config?.providers[config.defaultProvider]?.type;
-  if (t === "bedrock" || t === "anthropic") return t;
-  if (t === "openai-compatible") return "local";
-  return "bedrock";
-}
-
-/**
- * The config name the choice is saved under: the default provider when it
- * already has that type, else the first provider of that type, else the
- * choice's own name (the names config.example.json ships).
- */
-export function providerNameFor(config: PublicConfig | undefined, choice: ProviderChoice): string {
-  const type = CHOICE_TYPE[choice];
-  const providers = config?.providers ?? {};
-  if (config && providers[config.defaultProvider]?.type === type) return config.defaultProvider;
-  const found = Object.entries(providers).find(([, p]) => p.type === type)?.[0];
-  return found ?? choice;
-}
-
-/** The form's starting values, from the provider the choice would save to. */
-export function initialFields(config: PublicConfig | undefined, choice: ProviderChoice): ProviderFields {
-  const p = config?.providers[providerNameFor(config, choice)];
-  return { profile: p?.profile ?? "", region: p?.region ?? "", apiKey: "", baseURL: p?.baseURL ?? (choice === "local" ? OLLAMA_URL : "") };
-}
-
-/** The provider entry to test / save for a choice. An empty key field leaves a stored key as it is. */
-export function providerInput(choice: ProviderChoice, f: ProviderFields, existing?: ProviderInput): ProviderInput {
-  const keep: ProviderInput = { ...(existing ?? { type: CHOICE_TYPE[choice] }), type: CHOICE_TYPE[choice] };
-  delete keep.apiKey;
-  const set = (k: "profile" | "region" | "baseURL", v: string): void => {
-    if (v.trim()) keep[k] = v.trim();
-    else delete keep[k];
-  };
-  if (choice === "bedrock") {
-    set("profile", f.profile);
-    set("region", f.region);
-  } else if (choice === "anthropic") {
-    if (f.apiKey.trim()) keep.apiKey = f.apiKey.trim();
-  } else if (choice === "local") {
-    set("baseURL", f.baseURL);
-  }
-  return keep;
-}
+/* ----------------------------- config save bodies ----------------------------- */
 
 /** Every provider in config as POST /api/config takes it (non-secret fields; omitted keys stay stored). */
 export function providersFromConfig(config: PublicConfig): Record<string, ProviderInput> {
@@ -310,53 +405,304 @@ export function providerSaveBody(config: PublicConfig, name: string, input: Prov
   };
 }
 
-/* ------------------------------ step 3: folders ------------------------------ */
+/* ------------------------------ step 2: sign in ------------------------------- */
 
-/** The new root list: a picked folder replaces the shipped repo default, else it is added. */
-export function nextRoots(current: readonly string[], picked: string, custom: boolean): string[] {
-  if (!custom) return [picked];
-  return current.includes(picked) ? [...current] : [...current, picked];
+/** After the Sign in button: ask again every 3 seconds, for 3 minutes at most. */
+export const SIGN_IN_POLL_MS = 3000;
+export const SIGN_IN_POLL_MAX_MS = 3 * 60 * 1000;
+
+export interface PollOptions {
+  /** One check; true = signed in (the poll stops). A check that throws counts as "not yet". */
+  check: () => Promise<boolean>;
+  onDone: () => void;
+  /** The time ran out with no sign-in. */
+  onGiveUp: () => void;
+  everyMs?: number;
+  maxMs?: number;
+  /** Timers, replaceable in tests. */
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
 }
 
-/* -------------------------------- step 4: done -------------------------------- */
-
-export interface SummaryLine {
-  id: string;
-  label: string;
-  text: string;
-  ok: boolean;
+/**
+ * Check every `everyMs` until `check` answers true (onDone) or `maxMs` has
+ * passed (onGiveUp). One check runs at a time. Returns stop(), after which
+ * neither callback fires.
+ */
+export function startSignInPoll(o: PollOptions): () => void {
+  const every = o.everyMs ?? SIGN_IN_POLL_MS;
+  const tries = Math.max(1, Math.floor((o.maxMs ?? SIGN_IN_POLL_MAX_MS) / every));
+  const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  let stopped = false;
+  let handle: unknown;
+  let done = 0;
+  const tick = (): void => {
+    handle = setTimer(() => {
+      if (stopped) return;
+      done += 1;
+      void o.check().catch(() => false).then((ok) => {
+        if (stopped) return;
+        if (ok) return o.onDone();
+        if (done >= tries) return o.onGiveUp();
+        tick();
+      });
+    }, every);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    clearTimer(handle);
+  };
 }
 
-const usd = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** Starts a poll and returns its stop(); startSignInPoll in the app, a fake in tests. */
+export type PollStarter = (o: PollOptions) => () => void;
 
-/** One line per thing the wizard sets up, from the server's status (what is really in force). */
-export function summaryLines(status: SetupStatus, config: PublicConfig | undefined, skipped: readonly SetupStepId[]): SummaryLine[] {
-  const s = status.steps;
-  const skippedNote = (id: SetupStepId): string => (skipped.includes(id) ? " (skipped)" : "");
-  const p = s.provider;
-  const providerText = !p.configured
-    ? `"${p.name}" is not configured`
-    : p.type === "mock"
-      ? `${p.name}: the offline mock (echoes your message; no cost)`
-      : p.type === "cli"
-        ? `${p.name} (your signed-in tool)${p.tested ? ", checked: installed and signed in" : ", not checked yet"}`
-        : `${p.name} (${p.type})${p.tested ? ", connection tested" : ", not tested yet"}`;
-  const vault = config?.vault?.root;
-  return [
-    { id: "provider", label: "Your AI", text: providerText + skippedNote("provider"), ok: p.done },
-    { id: "prices", label: "Prices", text: s.prices.count > 0 ? `${s.prices.count} models priced` : `none loaded${skippedNote("cost")}`, ok: s.prices.done },
-    {
-      id: "budget",
-      label: "Budget",
-      text: s.budget.mode === "off" ? `off${skippedNote("cost")}` : `${s.budget.mode} at ${usd(s.budget.monthlyUsd)} a month`,
-      ok: s.budget.done,
+/**
+ * One poll at a time. start() stops the poll before it, so a handle is
+ * never lost and a restart ("Check again") cannot leave two running.
+ */
+export function pollSlot(startPoll: PollStarter = startSignInPoll): { start: (o: PollOptions) => void; stop: () => void } {
+  let stop: (() => void) | undefined;
+  const end = (): void => {
+    stop?.();
+    stop = undefined;
+  };
+  return {
+    start: (o) => {
+      end();
+      stop = startPoll(o);
     },
-    {
-      id: "folders",
-      label: "Folders",
-      text: s.folders.custom ? `${s.folders.roots} folder${s.folders.roots === 1 ? "" : "s"}: ${(config?.workspaceRoots ?? []).join(", ")}` : `only the Studio folder itself${skippedNote("folders")}`,
-      ok: s.folders.done,
-    },
-    { id: "vault", label: "Notes vault", text: vault ?? "not set (optional)", ok: s.vault.done },
-  ];
+    stop: end,
+  };
 }
+
+export interface SignInFlowDeps {
+  /** Open the tool's own sign-in window (POST /api/cli/:id/login). */
+  login: () => Promise<unknown>;
+  /** One check; true = the tool reports a sign-in. */
+  check: () => Promise<boolean>;
+  /** The login call is in flight: the Sign in button is disabled. */
+  onOpening: (opening: boolean) => void;
+  /** A sign-in window is open and the tool is being asked every few seconds. */
+  onWaiting: (waiting: boolean) => void;
+  /** The one red line, or undefined to clear it. */
+  onError: (line: string | undefined) => void;
+  startPoll?: PollStarter;
+}
+
+/**
+ * The Sign in button's flow: open the window, then poll until the tool
+ * reports a sign-in. A second press while the window is still opening does
+ * nothing, so two polls never run. cancel() (the wizard closed, the step
+ * changed, Check again) stops the poll, and also holds when it lands while
+ * the login call is still in flight: no poll starts after it.
+ */
+export function createSignInFlow(deps: SignInFlowDeps): { signIn: () => Promise<void>; cancel: () => void } {
+  const slot = pollSlot(deps.startPoll);
+  let opening = false;
+  // Bumped by cancel(): a login call that returns under an older number was cancelled.
+  let run = 0;
+  const cancel = (): void => {
+    run += 1;
+    slot.stop();
+    deps.onWaiting(false);
+  };
+  const signIn = async (): Promise<void> => {
+    if (opening) return;
+    cancel();
+    const mine = run;
+    opening = true;
+    deps.onOpening(true);
+    deps.onError(undefined);
+    try {
+      await deps.login();
+    } catch (e) {
+      if (mine === run) deps.onError(signInOpenFailedLine(e));
+      return;
+    } finally {
+      opening = false;
+      deps.onOpening(false);
+    }
+    if (mine !== run) return;
+    deps.onWaiting(true);
+    slot.start({
+      check: deps.check,
+      onDone: cancel,
+      onGiveUp: () => {
+        cancel();
+        deps.onError(WIZARD_TEXT.signInTimeout);
+      },
+    });
+  };
+  return { signIn, cancel };
+}
+
+/**
+ * What the Sign in step shows:
+ *   idle       nothing pressed yet
+ *   working    a window is open or a check is running
+ *   done       signed in (the green tick)
+ *   failed     one red line with one fix
+ *   missing    the tool is not installed (grey, with an Install link; never red)
+ *   unchecked  installed, but it has no sign-in check Studio can run
+ */
+export type SignInPhase = "idle" | "working" | "done" | "failed" | "missing" | "unchecked";
+
+/** The phase a tool's own check gives, before any button was pressed. */
+export function phaseOfCli(c: Pick<CliStatus, "installed" | "auth"> | undefined): SignInPhase {
+  if (!c) return "working";
+  const r = cliReadiness(c);
+  return r === "ready" ? "done" : r === "missing" ? "missing" : r === "unchecked" ? "unchecked" : "idle";
+}
+
+/* ------------------------------ step 3: folders ------------------------------- */
+
+/** What a drop hands over, as much of DataTransfer as the rule reads. */
+export interface DroppedData {
+  getData: (type: string) => string;
+  /** A desktop shell adds a `path` to each dropped file; a plain browser does not. */
+  files?: ArrayLike<object> | null;
+}
+
+const isAbsPath = (p: string): boolean => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p);
+
+/**
+ * The folder path a drop carries, when the browser exposes one: a desktop
+ * shell adds `path` to the dropped file, and some file managers send a
+ * file:// address as text. A plain web browser gives neither (it hides
+ * paths), so the answer is undefined and the page says to press Add a folder.
+ */
+export function droppedFolderPath(dt: DroppedData | null | undefined): string | undefined {
+  if (!dt) return undefined;
+  const own = (dt.files?.[0] as { path?: unknown } | undefined)?.path;
+  if (typeof own === "string" && isAbsPath(own)) return own;
+  for (const type of ["text/uri-list", "text/plain"]) {
+    let text = "";
+    try {
+      text = dt.getData(type);
+    } catch {
+      /* a type the browser refuses to read: try the next */
+    }
+    const line = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+    if (!line) continue;
+    if (line.startsWith("file://")) {
+      try {
+        const p = decodeURIComponent(new URL(line).pathname);
+        // file:///C:/Notes arrives as "/C:/Notes".
+        const win = /^\/[A-Za-z]:\//.test(p) ? p.slice(1) : p;
+        if (isAbsPath(win)) return win;
+      } catch {
+        /* not an address after all */
+      }
+    } else if (isAbsPath(line)) return line;
+  }
+  return undefined;
+}
+
+/* ------------------------------ step 5: safety -------------------------------- */
+
+export type SafetyMode = "ask" | "trust-reads" | "trust";
+
+/**
+ * The choice step 5 opens on: the level IN FORCE, so Next never loosens it
+ * unpicked. YOLO (set under Advanced) is not one of the three, and opens on
+ * "Don't ask", the nearest level that is not looser. With no value it opens
+ * on "Ask me": the server's own default is `ask` (ConfigSchema), and "Ask
+ * before changes" would be looser than that.
+ */
+export function initialSafety(current: string | undefined): SafetyMode {
+  if (current === "ask" || current === "trust-reads" || current === "trust") return current;
+  return current === "yolo" ? "trust" : "ask";
+}
+
+/** The POST /api/config body that sets the safety level and changes nothing else. */
+export function safetySaveBody(config: PublicConfig, mode: SafetyMode) {
+  const name = config.defaultProvider;
+  const input = providersFromConfig(config)[name];
+  const body = providerSaveBody(config, name, input ?? { type: "mock" });
+  // An unconfigured default stays unconfigured: only real entries are sent back.
+  if (!input) body.providers = providersFromConfig(config);
+  return { ...body, approvalDefault: mode };
+}
+
+/* ------------------------------- Next or skip --------------------------------- */
+
+/** What Next finds when it is pressed on a step, after its save ran. */
+export interface AdvanceFacts {
+  /** Step 1: what was done with the answer. */
+  ai?: AiStepPlan;
+  /** Step 2: what was done about the sign-in (never "blocked": that stops Next). */
+  signIn?: Exclude<SignInPlan["kind"], "blocked">;
+  /** Vault Brain folders set. */
+  folders: number;
+  /** Apps switched on. */
+  apps: number;
+}
+
+/**
+ * How Next leaves a step. A step counts as done ("next") only when its
+ * effect really happened: chat uses the picked AI, the sign-in shows its
+ * tick, a folder is set, an app is on, the safety level is saved. So the end
+ * screen and the step list never call a step done that changed nothing:
+ *   skip  nothing was done (a tool that is not installed, which is not an
+ *         error and shows no red line; no AI to sign in to; no folder; no app)
+ *   pass  the AI answer is only remembered: the Sign in step finishes it
+ */
+export function advanceKind(step: SetupStepId, facts: AdvanceFacts): "next" | "skip" | "pass" {
+  if (step === "ai") return facts.ai === "keep" || facts.ai === "make-default" ? "next" : facts.ai === "missing" ? "skip" : "pass";
+  if (step === "sign-in") return facts.signIn === "done" || facts.signIn === "make-default" ? "next" : "skip";
+  if (step === "folders" && facts.folders === 0) return "skip";
+  if (step === "apps" && facts.apps === 0) return "skip";
+  return "next";
+}
+
+/** The red line when the tool's sign-in window could not be opened: the reason, then the fix. */
+export function signInOpenFailedLine(e: unknown): string {
+  const reason = (e instanceof Error ? e.message : String(e)).split("\n")[0]!.trim().replace(/[.\s]+$/, "");
+  return reason ? `The sign-in window did not open: ${reason.slice(0, 160)}. Press Sign in again.` : WIZARD_TEXT.signInOpenFailed;
+}
+
+/* -------------------------------- end screen ---------------------------------- */
+
+/** The one line on the end screen: how many steps were done, and which AI chat now uses. */
+export function summaryLine(saved: readonly SetupStepId[], aiLabel: string | undefined): string {
+  const count = `${saved.length} of ${SETUP_STEPS.length} steps done.`;
+  return aiLabel ? `${count} ${aiLabel} is your chat AI.` : `${count} No chat AI is set yet.`;
+}
+
+/* ---------------------------------- copy -------------------------------------- */
+
+export const HELP_MAX_WORDS = 12;
+
+/** Every help line the wizard shows under a control or a question (12 words at most each; tested). */
+export const WIZARD_HELP = {
+  ai: "Pick the one you already pay for or use at work.",
+  signIn: "The tool opens its own window. Studio never sees your password.",
+  signInDemo: "The demo AI needs no sign-in. Press Next.",
+  signInKey: "This AI uses a key. Change it in Settings.",
+  signInNone: "Go back and pick an AI first, or skip this step.",
+  signInUnchecked: "Studio cannot check this tool. Sign in, then press Next.",
+  signInWaiting: "Finish in the window that opened. Studio checks every few seconds.",
+  folders: "Notes folders become Vault Brain, the notes your AI can read.",
+  drop: "Drag a folder here, or press Add a folder.",
+  dropUnsupported: "Drag is not supported here. Press Add a folder.",
+  apps: "Apps give your AI extra tools. Google starts read-only.",
+  moreApps: "Outlook, Slack and other apps.",
+  safety: "How often Studio asks before your AI acts.",
+  safetyLoading: "Reading your safety level…",
+  end: "Change anything later in Settings.",
+} as const;
+
+/** The other fixed lines: status words, and failures that end with one fix. */
+export const WIZARD_TEXT = {
+  noPick: "Pick an AI, or press Skip for now.",
+  signedIn: "Signed in",
+  notInstalled: "Not installed",
+  checking: "Checking…",
+  signInTimeout: "Not signed in yet. Finish in the sign-in window, then press Check again.",
+  signInOpenFailed: "The sign-in window did not open. Press Sign in again.",
+  checkFailed: "Could not check the tool. Press Check again.",
+  bedrockNotTested: "Not signed in yet. Press Test connection, or press Skip for now.",
+} as const;

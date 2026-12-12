@@ -189,7 +189,7 @@ describe("Start building", () => {
     expect(canStartBuild({ phase: "ready" })).toBe(true);
     const html = renderToStaticMarkup(<BuildBar detail={detail({}, { phase: "ready" })} onBuild={noop} onOpenBuilds={noop} />);
     expect(tag(html, "spec-start-build")).not.toContain("disabled");
-    expect(html).toContain("waits for you to Accept it in Builds");
+    expect(html).toContain("waits for you to Accept it in Projects");
   });
   it("offers the Builds link once a build exists", () => {
     const html = renderToStaticMarkup(<BuildBar detail={detail({}, { phase: "building", buildId: "b1" })} onBuild={noop} onOpenBuilds={noop} />);

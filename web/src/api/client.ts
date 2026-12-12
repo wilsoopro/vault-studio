@@ -68,6 +68,7 @@ import type {
   LessonImportResult,
   LessonScope,
   LessonSource,
+  McpConnectResult,
   McpImportResult,
   McpImportSource,
   McpPreset,
@@ -107,6 +108,7 @@ import type {
   FileRoot,
   FoldersSaveResult,
   FsDirsResponse,
+  FsInsideResponse,
   RootStatus,
   SetupStatus,
   SlackerAnalysis,
@@ -123,6 +125,8 @@ import type { InboxSetupView, SetupAction, SetupActionResult } from "@shared/inb
 import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, HubPendingSend, HubRemindersView, HubRuleInput, HubSourceStatus, HubSyncResponse, HubView } from "@shared/calendar-hub";
 import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
 import { SseEnvelopeSchema } from "@shared/types";
+import type { BedrockAuthMode, BedrockErrorCode } from "@shared/bedrock";
+import type { StudioProject } from "@shared/projects";
 import { splitCaptureImport, sumImportResults } from "../lib/capture";
 import { readNdjson } from "../lib/wave6";
 
@@ -135,6 +139,8 @@ export interface ProviderPublic {
   baseURL?: string;
   /** True when an API key is stored for this provider (the value is never sent). */
   hasApiKey: boolean;
+  /** type "bedrock": which sign-in is in use (a mode word; credentials are never sent). */
+  bedrockAuth?: BedrockAuthMode;
   /** type "cli": which agent CLI serves this provider. */
   cli?: string;
   /** W1-B: "cli-toggle" when Settings > Agent CLIs "Use for chat" created this entry. */
@@ -346,7 +352,14 @@ export interface TestConnectionResult {
   error?: string;
   /** A cli entry: the install + sign-in probe result for THIS entry's program / config folder. */
   detail?: string;
+  /** A failed Bedrock test: why, as a code the sign-in card turns into one line and one fix. */
+  code?: BedrockErrorCode;
 }
+
+/** What the Bedrock sign-in card sends to store (PUT /api/providers/:name/bedrock-credentials). */
+export type BedrockCredentialsInput =
+  | { mode: "keys"; accessKeyId: string; secretAccessKey: string; sessionToken?: string }
+  | { mode: "bearer"; apiKey: string };
 
 /** POST /api/providers/test-chat (server/tools-status.ts chatProbe). */
 export interface ChatProbeResult {
@@ -355,6 +368,8 @@ export interface ChatProbeResult {
   usage?: { in: number; out: number };
   error?: string;
   ms: number;
+  /** A failed prompt through a Bedrock provider: why, as a code. */
+  code?: BedrockErrorCode;
 }
 
 /** GET /api/tools/aws (server/tools-status.ts awsStatus). */
@@ -512,6 +527,8 @@ export const api = {
   getSetupStatus: (probeCli = false) => req<SetupStatus>(`/api/setup/status${probeCli ? "?cli=1" : ""}`),
   /** S7: mark the setup wizard finished (<home>/setup.json). */
   completeSetup: () => req<SetupStatus>("/api/setup/complete", { method: "POST", body: "{}" }),
+  /** The wizard's step 5: record that the user chose a safety level. */
+  markSafetyChosen: () => req<SetupStatus>("/api/setup/safety", { method: "POST", body: "{}" }),
   saveConfig: (body: SaveConfigBody) =>
     req<{ ok: boolean; config: PublicConfig }>("/api/config", { method: "POST", body: JSON.stringify(body) }),
   testProvider: (name: string, provider?: ProviderInput) =>
@@ -528,8 +545,19 @@ export const api = {
   saveLicence: (key: string) => req<LicenceView>("/api/licence", { method: "POST", body: JSON.stringify({ key }) }),
   checkUpdate: () => req<UpdateView>("/api/update"),
   /** Opens the AWS sign-in (aws sso login or aws configure) in a window on this computer. Sends no credentials. */
-  awsLogin: (profile?: string) =>
-    req<{ ok: boolean; command?: string }>("/api/tools/aws/login", { method: "POST", body: JSON.stringify(profile ? { profile } : {}) }),
+  awsLogin: (profile?: string, browser = false) =>
+    // `opened: false`: no window could be opened on this computer; `command` is what to run in a terminal.
+    req<{ ok: boolean; opened?: boolean; command?: string }>("/api/tools/aws/login", {
+      method: "POST",
+      // `browser`: ask for the browser sign-in (aws login) rather than aws configure.
+      body: JSON.stringify({ ...(profile ? { profile } : {}), ...(browser ? { browser: true } : {}) }),
+    }),
+  /** Bedrock card: store pasted access keys or a Bedrock API key (private secrets file; never echoed back). */
+  saveBedrockCredentials: (name: string, creds: BedrockCredentialsInput) =>
+    req<{ ok: boolean; config: PublicConfig }>(`/api/providers/${encodeURIComponent(name)}/bedrock-credentials`, { method: "PUT", body: JSON.stringify(creds) }),
+  /** Bedrock card: remove the stored keys, back to the AWS sign-in. */
+  removeBedrockCredentials: (name: string) =>
+    req<{ ok: boolean; config: PublicConfig }>(`/api/providers/${encodeURIComponent(name)}/bedrock-credentials`, { method: "DELETE" }),
   getAgents: () => req<{ agents: AgentSpec[] }>("/api/agents").then((r) => r.agents),
   saveAgent: (spec: AgentSpec) =>
     req<{ agent: AgentSpec }>("/api/agents", { method: "POST", body: JSON.stringify(spec) }).then((r) => r.agent),
@@ -679,7 +707,11 @@ export const api = {
   undoInbox: (date: string, id: string) => req<{ ok: boolean }>("/api/inbox/undo", { method: "POST", body: JSON.stringify({ date, id }) }),
   /** Wave 2 (#5). */
   getBrain: () => req<BrainSnapshot>("/api/brain"),
-  rebuildBrain: () => req<{ ok: boolean; projects: number; generatedAt: number; truncated: boolean }>("/api/brain/rebuild", { method: "POST", body: "{}" }),
+  /** Rescan. `folders`: per Brain folder as configured, how many projects it gave. */
+  rebuildBrain: () =>
+    req<{ ok: boolean; projects: number; generatedAt: number; truncated: boolean; folders?: { folder: string; projects: number }[] }>("/api/brain/rebuild", { method: "POST", body: "{}" }),
+  /** Write a short starter STATE.md into `folder` (inside the allowed folders; never over an existing one), then rescan. */
+  makeBrainStarter: (folder: string) => req<{ ok: boolean; file: string; projects: number }>("/api/brain/starter", { method: "POST", body: JSON.stringify({ folder }) }),
   searchBrain: (q: string) => req<{ q: string; hits: BrainSearchHit[]; total: number }>(`/api/brain/search?q=${encodeURIComponent(q)}`),
 
   /* ---------------- wave 3: capture / CI Engine / userscripts / insights ---------------- */
@@ -1047,6 +1079,9 @@ export const api = {
   rerunBuild: (id: string) =>
     req<{ build: Build; started: boolean; error?: string; remedy?: string }>(`/api/builds/${encodeURIComponent(id)}/rerun`, { method: "POST" }),
   listBuildProjects: () => req<{ projects: BuildProject[] }>("/api/builds/projects").then((r) => r.projects),
+  /** The one project list: Vault Brain projects and Builds projects, one row per folder. */
+  /** `brainError`: the Vault Brain scan failed, so only the Builds projects are listed. */
+  listProjects: () => req<{ projects: StudioProject[]; brainError?: boolean }>("/api/projects").then((r) => ({ projects: r.projects, brainError: r.brainError === true })),
   /** S3: register a repository (id, default branch and verify command are worked out by the server when omitted). */
   /** Creates a starter git repo in the workspace and registers it as a build project. */
   newBuildProject: (p: { name: string; engine?: string; template?: string }) =>
@@ -1129,6 +1164,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled, ...(defaultAgent !== undefined ? { defaultAgent } : {}) }),
     }).then((r) => r.server),
+  /** "Connect an app": the server tests it and switches it on only if the test passes. */
+  connectMcpServer: (id: string, defaultAgent?: boolean) =>
+    req<McpConnectResult>(`/api/mcp/servers/${encodeURIComponent(id)}/connect`, {
+      method: "POST",
+      body: JSON.stringify(defaultAgent === undefined ? {} : { defaultAgent }),
+    }),
   /** S6: add / remove a server on the default agent's MCP allow list. */
   setMcpDefaultAgent: (id: string, add: boolean) =>
     req<{ server: McpServerPublic }>(`/api/mcp/servers/${encodeURIComponent(id)}/default-agent`, { method: "POST", body: JSON.stringify({ add }) }).then((r) => r.server),
@@ -1188,6 +1229,8 @@ export const api = {
   /** One level of sub-folders for the picker (scope "roots" stays inside the workspace roots). */
   listDirs: (path: string | undefined, scope: "home" | "roots" = "home") =>
     req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
+  /** Whether a folder is already an allowed folder or inside one; `path` comes back resolved. */
+  folderInside: (path: string) => req<FsInsideResponse>(`/api/fs/inside?path=${encodeURIComponent(path)}`),
   /* ---------------- S4: Artifacts view ---------------- */
 
   /** Every file chat runs, builds and CLI saves made, newest first (optionally only some kinds). */

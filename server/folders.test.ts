@@ -170,6 +170,32 @@ describe("folders: PUT /api/config/roots (live, no restart)", () => {
   });
 });
 
+describe("folders: GET /api/fs/inside (asked before a folder is allowed)", () => {
+  const inside = (p: string) => h.api<{ path: string; insideRoot: boolean; error?: string }>("GET", `/fs/inside?path=${encodeURIComponent(p)}`);
+
+  it("an allowed folder, with or without a trailing slash, and a folder nested in one are inside", async () => {
+    expect((await inside(h.fx.root)).body).toEqual({ path: path.resolve(h.fx.root), insideRoot: true, isFolder: true });
+    expect((await inside(`${h.fx.root}${path.sep}`)).body).toEqual({ path: path.resolve(h.fx.root), insideRoot: true, isFolder: true });
+    expect((await inside(path.join(h.fx.repo, "..", "repo"))).body).toEqual({ path: path.resolve(h.fx.repo), insideRoot: true, isFolder: true });
+    // A folder that does not exist yet still gets the answer for its path, and says it is not there.
+    expect((await inside(path.join(h.fx.root, "not-made-yet"))).body).toMatchObject({ insideRoot: true, isFolder: false });
+  });
+
+  it("a folder outside, existing or not, is not inside; a link is judged by its real path", async () => {
+    // Outside, an existing and a missing folder get the same shape: no word on whether it exists.
+    expect((await inside(other)).body).toEqual({ path: path.resolve(other), insideRoot: false });
+    expect((await inside(path.join(other, "no-such-folder"))).body).toEqual({ path: path.resolve(path.join(other, "no-such-folder")), insideRoot: false });
+    dirLink(h.fx.root, path.join(other, "link-in"));
+    expect((await inside(path.join(other, "link-in"))).body.insideRoot).toBe(true);
+  });
+
+  it("refuses a relative, empty or repeated path", async () => {
+    expect((await h.api("GET", "/fs/inside?path=relative")).status).toBe(400);
+    expect((await h.api("GET", "/fs/inside")).status).toBe(400);
+    expect((await h.api("GET", "/fs/inside?path=%2Fa&path=%2Fb")).status).toBe(400);
+  });
+});
+
 describe("folders: GET /api/fs/dirs (the picker)", () => {
   it("defaults to the home and lists sub-folders only, by name, hiding dot names", async () => {
     const r = await h.api<FsDirsResponse>("GET", "/fs/dirs");

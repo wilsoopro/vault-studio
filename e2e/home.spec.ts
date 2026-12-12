@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { APIRequestContext } from "@playwright/test";
-import { test, expect, appUrl, openView, openSettings, closeSettings, type ServerHandle } from "./fixtures";
+import { test, expect, appUrl, openView, openSettings, openSettingsSection, closeSettings, type ServerHandle } from "./fixtures";
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 const helloFixture = path.join(fixturesDir, "plugins", "hello", "plugin.mjs");
@@ -140,6 +140,34 @@ test.describe("#1: the opening intro", () => {
   });
 });
 
+test.describe("Home: Setup X of 5", () => {
+  test("counts the done steps from real state and opens the setup wizard", async ({ page, server }) => {
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    // The e2e home: folders set and setup finished; the demo provider, no test, no app.
+    const bar = page.getByTestId("home-setup-bar");
+    await expect(bar).toContainText("Setup 2 of 5");
+    await expect(bar).toContainText("Next: choose your AI");
+    await expect(page.getByTestId("home-setup-step-folders")).toHaveAttribute("data-done", "true");
+    await expect(page.getByTestId("home-setup-step-safety")).toHaveAttribute("data-done", "true");
+    await expect(page.getByTestId("home-setup-step-ai")).toHaveAttribute("data-done", "false");
+    await expect(page.getByTestId("home-setup-step-sign-in")).toHaveAttribute("data-done", "false");
+    await expect(page.getByTestId("home-setup-step-apps")).toHaveAttribute("data-done", "false");
+
+    await bar.click();
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
+  });
+
+  test("a setup never finished with the shipped safety level counts one step fewer", async ({ page, server }) => {
+    fs.rmSync(path.join(server.home, "setup.json"), { force: true });
+    const next = await server.restart();
+    // setup=later is not a thing: close the wizard that opens on a fresh home.
+    await page.goto(appUrl(next, "intro=skip&view=home"));
+    await page.getByTestId("setup-close").click();
+    await expect(page.getByTestId("home-setup-bar")).toContainText("Setup 1 of 5");
+    await expect(page.getByTestId("home-setup-step-safety")).toHaveAttribute("data-done", "false");
+  });
+});
+
 test.describe("#2: Home + SectionIntro", () => {
   test("at 08:00 in Asia/Singapore the greeting is 'Good morning, Test User.' and today's agenda shows", async ({ page, server }) => {
     patchConfig(server, { displayName: "Test User", timezone: "Asia/Singapore", workspaceRoots: [server.root, fixturesDir], vault: { root: vaultFixture } });
@@ -172,6 +200,7 @@ test.describe("#2: Home + SectionIntro", () => {
 
     // The restore control is on the Settings page now (not a dialog).
     await openSettings(page);
+    await openSettingsSection(page, "notes");
     await page.getByTestId("home-restore-intros").click();
     await closeSettings(page);
     await openView(page, "home");

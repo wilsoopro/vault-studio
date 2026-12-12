@@ -5,7 +5,7 @@ export function connectionState(cli: Pick<CliStatus, "installed" | "auth" | "err
   if (checking) return { label: "Checking", tone: "neutral" };
   if (failed || cli?.error) return { label: "Check unavailable", tone: "warn" };
   if (!cli) return { label: "Not checked", tone: "neutral" };
-  if (!cli.installed) return { label: "Not found", tone: "neutral" };
+  if (!cli.installed) return { label: "Not installed", tone: "neutral" };
   if (cli.auth === "ok") return { label: "Signed in", tone: "ok" };
   if (cli.auth === "login-needed") return { label: "Sign-in needed", tone: "warn" };
   return { label: "Installed, sign-in not checked", tone: "neutral" };

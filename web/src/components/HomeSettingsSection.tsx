@@ -25,14 +25,17 @@
  * the server-side folder picker, limited to inside the workspace roots
  * (Settings > Folders, ./FoldersSection.tsx, edits those roots).
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AutomationJob, BriefConfig, CliPanelConfig } from "@shared/types";
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { greetingLine } from "../lib/home";
 import { homeDraftProblem, parseArgsJson } from "../lib/wave6";
 import { addBrainLine } from "../lib/folders";
+import { BRAIN_PAGE_HINT } from "../lib/brain-folders";
 import { FolderPicker } from "./FolderPicker";
+import { useSettingsFocus } from "./useSettingsFocus";
+import { useSettingsSave } from "./useSettingsSave";
 
 /** IANA zones this browser knows (for the suggestion list), or none. */
 function knownZones(): string[] {
@@ -106,19 +109,45 @@ export function HomeSettingsSection() {
   const [zones] = useState(knownZones);
   // S2: which field the folder picker is filling (the vault folder or a Brain line).
   const [picking, setPicking] = useState<"vault" | "brain" | undefined>();
+  // The Vault Brain page's "Open Settings" lands on the Brain folders, with
+  // the folder picker button focused (Enter opens the picker).
+  const brainRef = useRef<HTMLFieldSetElement>(null);
+  const brainPickRef = useRef<HTMLButtonElement>(null);
+  const settingsFocus = useStore((s) => s.settingsFocus);
+  useEffect(() => {
+    if (settingsFocus !== "brain") return;
+    // After this commit's other effects: the Settings layer moves focus into
+    // itself when it opens, and that must not win over this button.
+    const t = window.setTimeout(() => brainPickRef.current?.focus({ preventScroll: true }), 0);
+    return () => window.clearTimeout(t);
+  }, [settingsFocus]);
+  useSettingsFocus("brain", brainRef);
 
   useEffect(() => {
     api.listJobs().then(setJobs).catch(() => setJobs([]));
   }, []);
 
-  async function save(): Promise<void> {
+  // Every field this section saves, as one comparable string. "Unsaved" is
+  // measured from what the fields held when the section opened or last saved.
+  const fieldsKey = JSON.stringify([
+    displayName, timezone, root, dailyDir, autoIds,
+    mailServer, mailTool, mailArgs, mailMax, slackServer, slackTool, slackChannel, slackChannelArg, slackTextArg, briefFile, digestDm, digestOn,
+    brainRoots, schedStart, schedEnd, workDays, calServer, calTool, calOutlook,
+    cliShell, cliTimeout, cliOutput, cliPrograms, digestFolder, digestSlackServer, digestSlackTool, digestTaskDays,
+  ]);
+  const [storedKey, setStoredKey] = useState(fieldsKey);
+
+  /** Show why the save did not happen, and hand the reason to the caller. */
+  const refuse = (text: string): string => {
+    setMsg({ ok: false, text });
+    return text;
+  };
+  /** Save the section. Answers undefined when saved, else the reason (also shown by the button). */
+  async function save(): Promise<string | undefined> {
     try {
       // Wave 6: the mail tool's arguments are typed as JSON (an object).
       const args = parseArgsJson(mailArgs);
-      if ("error" in args) {
-        setMsg({ ok: false, text: `Morning brief: ${args.error}` });
-        return;
-      }
+      if ("error" in args) return refuse(`Morning brief: ${args.error}`);
       // Wave 2: an empty server/tool pair leaves that part of the brief unset.
       const mail = mailServer.trim() && mailTool.trim() ? { server: mailServer.trim(), tool: mailTool.trim(), args: args.value, maxMessages: Number(mailMax) } : undefined;
       const slack =
@@ -139,10 +168,7 @@ export function HomeSettingsSection() {
       };
       // Wave 6 (#21): the shared validators, before the request (the server runs them again).
       const problem = homeDraftProblem({ displayName: displayName.trim(), timezone, schedule, brief });
-      if (problem) {
-        setMsg({ ok: false, text: problem });
-        return;
-      }
+      if (problem) return refuse(problem);
       const { config: next } = await api.saveHomeSettings({
         displayName: displayName.trim() || null,
         timezone: timezone.trim() || null,
@@ -180,10 +206,20 @@ export function HomeSettingsSection() {
       });
       useStore.setState({ config: next });
       setMsg({ ok: true, text: "Saved." });
+      // The fields now match what is stored.
+      setStoredKey(fieldsKey);
+      return undefined;
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      return refuse(e instanceof Error ? e.message : String(e));
     }
   }
+
+  // Inside Settings the sticky Save sends this section too (and the leave
+  // guard sees its edits); anywhere else it keeps its own Save button.
+  const hosted = useSettingsSave("home", fieldsKey !== storedKey, async () => {
+    const problem = await save();
+    if (problem) throw new Error(`Home and notes: ${problem}`);
+  });
 
   return (
     <section data-testid="home-settings" style={{ marginBottom: 16 }}>
@@ -316,17 +352,20 @@ export function HomeSettingsSection() {
         </p>
       </fieldset>
       {/* Wave 2 (#5): folders whose sub-folders are projects; each must sit inside a workspace root. */}
-      <fieldset style={{ border: "1px solid var(--border)", borderRadius: 6, margin: "10px 0", padding: "6px 10px" }}>
+      <fieldset ref={brainRef} data-testid="brain-settings" style={{ border: "1px solid var(--border)", borderRadius: 6, margin: "10px 0", padding: "6px 10px" }}>
         <legend className="vs-field-label">Vault Brain project folders (one per line, inside an allowed folder)</legend>
         <textarea className="vs-textarea mono" rows={2} data-testid="brain-roots" aria-label="Vault Brain project folders" value={brainRoots} placeholder="e.g. /path/to/vault/Projects" onChange={(e) => setBrainRoots(e.target.value)} />
         {/* S2: add a line with the folder picker (inside the workspace roots). */}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Pick a folder to add</button>
+        <button ref={brainPickRef} type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Pick a folder to add</button>
+        {/* This field refuses a folder outside the allowed folders, so the drive hint points to the page that allows it. */}
+        <p data-testid="brain-roots-drive-hint" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>{BRAIN_PAGE_HINT}</p>
         <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           Names, tracks and tags come from your own <span className="mono">$VAULT_STUDIO_HOME/brain/inventory.json</span> (optional).
         </p>
       </fieldset>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" className="vs-btn" data-testid="home-settings-save" onClick={() => void save()}>Save</button>
+        {/* Inside Settings the one sticky Save sends this section. */}
+        {!hosted && <button type="button" className="vs-btn" data-testid="home-settings-save" onClick={() => void save()}>Save</button>}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="home-restore-intros" onClick={restoreIntros}>Show every view intro again</button>
         <a className="vs-link" href="/?intro=force" data-testid="home-replay-intro">Replay the opening intro</a>
         {msg && (

@@ -16,6 +16,8 @@ import { applyTheme, browserThemeEnv, persistTheme, resolveInitialTheme, type Th
 import { persistRainEnabled, readRainEnabled } from "./lib/matrix";
 import { initialView, persistNavCollapsed, readNavCollapsed, rememberView, viewHref, type AppView } from "./lib/views";
 import { appHref, initialApp } from "./lib/apps";
+import type { StudioProject } from "@shared/projects";
+import { activeProjectOf, persistActiveProject, readActiveProject } from "./lib/projects";
 import { dismissedIntros, restoreAllIntros, setIntroDismissed } from "./lib/section-intro";
 import { budgetPromptDismissed, dismissBudgetPrompt } from "./lib/onboarding";
 import { SETUP_LATER_KEY } from "./lib/setup-wizard";
@@ -66,7 +68,8 @@ import {
 
 /** A Settings section Settings scrolls to when it opens (see settingsFocus). */
 /** "mcp-import": Settings > MCP with the "Import from Kiro" panel open (Tools board shortcut). */
-export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents";
+/** "brain": Settings > Workspace at the Vault Brain folders, with the folder picker button focused. */
+export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents" | "brain";
 
 /* ----------------------------- chat item model ---------------------------- */
 
@@ -203,6 +206,21 @@ export interface StoreState {
   introDismissed: AppView[];
   /** Item 7: the build the Builds view shows (set by "Open" in the Command Centre). */
   ciBuildId?: string | undefined;
+  /** The one project list (Vault Brain + Builds, one row per folder); undefined until first read. */
+  projects?: StudioProject[] | undefined;
+  /**
+   * The last read of the project list failed. `projects` keeps what the read
+   * before it gave (or stays undefined), so a failed read never looks like
+   * "no projects yet".
+   */
+  projectsError: boolean;
+  /** The last read worked but the Vault Brain scan behind it failed: notes projects are missing. */
+  projectsBrainError: boolean;
+  /**
+   * The active project's key (persisted per browser); undefined = All projects.
+   * New chats, the Projects page and Vault Brain follow it.
+   */
+  activeProjectKey?: string | undefined;
   /** S4: the file the Files view opens next ("Open in Files" from Artifacts); taken once. */
   filesFocus?: { root: string; path: string } | undefined;
   panes: Pane[];
@@ -306,6 +324,10 @@ export interface StoreState {
   restoreIntros: () => void;
   /** Item 7: show one build in the Builds view (switches to that view). Undefined clears the selection. */
   openBuild: (id: string | undefined) => void;
+  /** Read the one project list again (after a project is added, set up or removed). */
+  refreshProjects: () => Promise<void>;
+  /** Switch the active project (undefined = All projects); remembered in this browser. */
+  setActiveProject: (key: string | undefined) => void;
   /** S4: switch to the Files view on one file of a workspace root (by root id). */
   openInFiles: (root: string, path: string) => void;
   /** S4: the Files view took the focus. */
@@ -313,6 +335,22 @@ export interface StoreState {
   setActivePane: (id: string) => void;
   setPalette: (open: boolean) => void;
   setSettings: (open: boolean) => void;
+  /** Settings has edits the sticky Save has not sent yet (leaving asks first). */
+  settingsDirty: boolean;
+  setSettingsDirty: (dirty: boolean) => void;
+  /**
+   * A move away from Settings that waits for the user's answer to "Leave
+   * without saving?" (Settings shows the question). Undefined = nothing asked.
+   */
+  settingsLeave: { run: () => void } | undefined;
+  /**
+   * Leave Settings: run `go` at once when nothing is unsaved, else ask ONCE
+   * and run it only if the user agrees. `go` may close the dialog and change
+   * the view: nothing inside it asks a second time.
+   */
+  leaveSettings: (go: () => void) => void;
+  /** The user's answer: true = leave (the edits are dropped), false = stay. */
+  answerSettingsLeave: (leave: boolean) => void;
   /** qr-pair: open Settings and make a phone-pairing code (Cmd-K entry). */
   openPhonePair: () => void;
   /** qr-pair: the phone section took the pending request. */
@@ -654,7 +692,21 @@ function usageFromTurns(
   return undefined;
 }
 
+/** The question Settings asks before a move away drops unsaved edits. */
+export const SETTINGS_LEAVE_QUESTION = "You have unsaved settings. Leave without saving?";
+
 export const useStore = create<StoreState>((set, get) => {
+  /**
+   * Settings holds unsaved edits and the user is moving away: hold the move
+   * (`run`) until they answer the question Settings shows. True = held; false
+   * = nothing is unsaved, go ahead. A second move while the question is open
+   * does not ask again: it replaces what "Leave" will do.
+   */
+  function holdForUnsaved(run: () => void): boolean {
+    if (!get().settingsDirty) return false;
+    set({ settingsLeave: { run } });
+    return true;
+  }
   const overlayRequests = { automations: 0, lessons: 0, usage: 0 };
   function setOverlayError(key: "automations" | "lessons" | "usage", error?: unknown): void {
     set((state) => ({ overlayErrors: { ...state.overlayErrors, [key]: error === undefined ? undefined : error instanceof Error ? error.message : String(error) } }));
@@ -1023,6 +1075,9 @@ export const useStore = create<StoreState>((set, get) => {
     sidebarOpen: false,
     navOpen: false,
     navCollapsed: readNavCollapsed(browserStorage("local")),
+    activeProjectKey: readActiveProject(browserStorage("local")),
+    projectsError: false,
+    projectsBrainError: false,
     layout: 1,
     view: initialView(typeof window === "undefined" ? "" : window.location.search, browserStorage("session")),
     // Wave 9: `?view=panels&app=<id>` opens that App full-page.
@@ -1034,6 +1089,7 @@ export const useStore = create<StoreState>((set, get) => {
     paletteOpen: false,
     settingsOpen: false,
     phonePairPending: false,
+    settingsDirty: false,
     budgetPromptDismissed: budgetPromptDismissed(browserStorage("local")),
     setupOpen: false,
     overlayErrors: {},
@@ -1085,6 +1141,8 @@ export const useStore = create<StoreState>((set, get) => {
         });
         // S7: the setup wizard opens over the app when setup was never finished.
         void get().loadSetup();
+        // The left menu names the active project, so the list is read at start (in the background).
+        void get().refreshProjects();
         await get().refreshSessions();
         await get().loadModels(config.defaultProvider);
         // Model picker D9: every other provider's list is read in the
@@ -1186,7 +1244,29 @@ export const useStore = create<StoreState>((set, get) => {
       set({ paletteOpen: open });
     },
     setSettings(open) {
+      // Closing the dialog with unsaved changes: ask first.
+      // (On the Settings page the dialog flag is only dropped, nothing is left, so no question.)
+      if (!open && get().settingsOpen && get().view !== "settings" && holdForUnsaved(() => get().setSettings(false))) return;
       set({ settingsOpen: open });
+    },
+    setSettingsDirty(dirty) {
+      // Nothing unsaved any more (saved, or Settings is gone): an open question has nothing to ask.
+      if (get().settingsDirty !== dirty) set(dirty ? { settingsDirty: true } : { settingsDirty: false, settingsLeave: undefined });
+    },
+    settingsLeave: undefined,
+    leaveSettings(go) {
+      if (!holdForUnsaved(go)) go();
+    },
+    answerSettingsLeave(leave) {
+      const pending = get().settingsLeave;
+      if (!pending) return;
+      if (!leave) {
+        set({ settingsLeave: undefined });
+        return;
+      }
+      // The user agreed to drop the edits: the move itself must not ask again.
+      set({ settingsLeave: undefined, settingsDirty: false });
+      pending.run();
     },
     openPhonePair() {
       set({ settingsOpen: true, phonePairPending: true });
@@ -1227,6 +1307,8 @@ export const useStore = create<StoreState>((set, get) => {
       }
     },
     openSetup() {
+      // The wizard closes the Settings dialog: ask first when it holds unsaved changes.
+      if (get().settingsOpen && get().view !== "settings" && holdForUnsaved(() => get().openSetup())) return;
       set({ setupOpen: true, settingsOpen: false });
     },
     closeSetup(later = false) {
@@ -1270,6 +1352,8 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     setView(v) {
+      // Leaving the Settings page with unsaved changes: ask first.
+      if (v !== get().view && holdForUnsaved(() => get().setView(v))) return;
       // Remembered per TAB (sessionStorage): a reload returns here, a new tab opens Home.
       rememberView(browserStorage("session"), v);
       // Wave 7: the address bar follows the view (`?view=<id>`, other
@@ -1319,6 +1403,19 @@ export const useStore = create<StoreState>((set, get) => {
       // Wave 3: the build viewer is the "Builds" view now.
       if (id) rememberView(browserStorage("session"), "builds");
       set(id ? { ciBuildId: id, view: "builds" } : { ciBuildId: undefined });
+    },
+    async refreshProjects() {
+      try {
+        const r = await api.listProjects();
+        set({ projects: r.projects, projectsError: false, projectsBrainError: r.brainError });
+      } catch {
+        // The list could not be read: keep what was there and say so (never an empty list).
+        set({ projectsError: true });
+      }
+    },
+    setActiveProject(key) {
+      persistActiveProject(browserStorage("local"), key);
+      set({ activeProjectKey: key });
     },
     openInFiles(root, path) {
       set({ filesFocus: { root, path } });
@@ -1569,6 +1666,11 @@ export const useStore = create<StoreState>((set, get) => {
       const { panes, providers, agents } = get();
       const pane = panes.find((p) => p.id === paneId);
       const provider = pane?.provider && providers.includes(pane.provider) ? pane.provider : undefined;
+      // A chat has no working folder of its own, so a new chat is filed under
+      // the active project's KEY (the sidebar groups chats by this field and
+      // shows the project's name): a rename keeps the chats, and two projects
+      // with one name stay apart.
+      const project = activeProjectOf(get().projects ?? [], get().activeProjectKey);
       // Chat window UX: the box is the new chat's from now on (see beginNewChat).
       const finish = beginNewChat(paneId);
       let created = false;
@@ -1578,6 +1680,7 @@ export const useStore = create<StoreState>((set, get) => {
           ...(provider ? { provider } : {}),
           ...(provider && pane?.model ? { model: pane.model } : {}),
           ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),
+          ...(project ? { folder: project.key } : {}),
         });
         created = true;
         await get().refreshSessions();

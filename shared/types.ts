@@ -261,6 +261,11 @@ export const SessionMetaSchema = z.object({
   createdAt: z.number(),
   updatedAt: z.number(),
   pinned: z.boolean().default(false),
+  /**
+   * The chat's group: its project's key (a full folder path) or an older
+   * group name. No limit HERE so old records stay readable; POST
+   * /api/sessions refuses a new one over SESSION_FOLDER_MAX.
+   */
   folder: z.string().optional(),
   agent: z.string().optional(),
   provider: z.string().optional(),
@@ -273,6 +278,9 @@ export const SessionMetaSchema = z.object({
   locked: z.boolean().optional(),
 });
 export type SessionMeta = z.infer<typeof SessionMetaSchema>;
+
+/** The longest `folder` a new session may carry: room for a deep folder path, not for a payload. */
+export const SESSION_FOLDER_MAX = 1024;
 
 /** A fully loaded session (meta + replayed turns). */
 export const SessionRecordSchema = z.object({
@@ -2322,6 +2330,17 @@ export interface McpTestResult {
   durationMs: number;
 }
 
+/**
+ * The result of POST /api/mcp/servers/:id/connect ("Connect an app"): the
+ * test that ran, and the server as it is afterwards. `enabled` is true only
+ * when the test passed; a failed test always leaves the server switched off.
+ */
+export interface McpConnectResult {
+  server: McpServerPublic;
+  test: McpTestResult;
+  enabled: boolean;
+}
+
 /* ------------------------------------------------------------------ *
  * Wave 2 — Morning brief (#3), Inbox (#4), Vault Brain (#5)
  * ------------------------------------------------------------------ */
@@ -2583,7 +2602,12 @@ export interface BrainConnection {
 
 export interface BrainSnapshot {
   generatedAt: number;
-  roots: { root: string; ok: boolean; error?: string }[];
+  /**
+   * One entry per Brain folder, in the order they are configured.
+   * `projects`: how many projects this folder gave. `watch: "too-big"`: the
+   * folder has too many sub-folders to rebuild by itself (press Refresh).
+   */
+  roots: { root: string; ok: boolean; error?: string; projects?: number; watch?: "too-big" }[];
   stats: {
     projectCount: number;
     activeLast7Days: number;
@@ -2720,6 +2744,16 @@ export interface FsDirEntry {
   name: string;
   /** The folder holds `.git` (a candidate for sync.repos). */
   git: boolean;
+}
+
+/** GET /api/fs/inside — asked before "Add a folder" allows a folder. */
+export interface FsInsideResponse {
+  /** The path resolved (no trailing slash, no ".." parts). */
+  path: string;
+  /** The folder is an allowed folder or inside one (real paths compared). */
+  insideRoot: boolean;
+  /** Only when `insideRoot`: the path is an existing folder. Never said for a path outside. */
+  isFolder?: boolean;
 }
 
 /** S2: GET /api/fs/dirs — the Settings folder picker's one level. */
@@ -3523,8 +3557,18 @@ export interface SetupStatus {
     prices: { count: number; done: boolean };
     /** The monthly budget (off = not set). */
     budget: { mode: BudgetMode; monthlyUsd: number; done: boolean };
-    /** The workspace roots; `custom` = not just the repo folder Studio ships with. */
-    folders: { roots: number; custom: boolean; done: boolean };
+    /**
+     * The workspace roots; `custom` = not just the repo folder Studio ships
+     * with. `brain` = how many Vault Brain folders are set. Done when either
+     * the roots are custom or a Brain folder was added (the wizard's step 3).
+     */
+    folders: { roots: number; custom: boolean; brain: number; done: boolean };
+    /**
+     * The safety level (approval mode) was chosen by the user: the wizard's
+     * step 5 recorded it, or setup was finished by the older wizard, or the
+     * mode is not the shipped one.
+     */
+    safety: { chosen: boolean; done: boolean };
     /** The notes vault is set. */
     vault: { set: boolean; done: boolean };
     /**

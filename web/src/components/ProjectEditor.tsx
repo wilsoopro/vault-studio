@@ -22,10 +22,16 @@ import type { BuildProject } from "@shared/types";
 import { api } from "../api/client";
 import { ConfirmDialog, Field } from "./ops";
 import { argvFromLines, argvLinesHint, argvToLines, repoPathHint } from "../lib/editors";
+import { NewProjectForm } from "./NewProjectForm";
 
 type Engine = { id: string; label: string };
 
 const errMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** The line shown after New project: a starter suggests a first task; an existing folder does not. */
+export function createdLine(p: BuildProject, firstBuild: string | undefined): string {
+  return firstBuild ? `Created "${p.name}". Try this as your first build: "${firstBuild}".` : `Added "${p.name}". Builds are set up for its folder.`;
+}
 const hintStyle = { color: "var(--warn)", fontSize: 12, margin: "2px 0 0" } as const;
 
 export interface ProjectFormProps {
@@ -153,68 +159,14 @@ export interface ProjectManagerProps {
   onChanged: () => void;
 }
 
-/** The project list with Add project, and Edit / Remove on each row. */
 /**
- * New project: one name (and an optional engine). The server creates a
- * starter git repo in the workspace with a passing test and registers it.
+ * New project: one name, where it starts from and who builds it. The form
+ * lives in NewProjectForm.tsx ("Blank" makes a starter git repo with a
+ * passing test; "From a folder I have" registers an existing folder).
  */
-/** The server's starter templates (server/builds/new-project.ts), with the first build each suggests. */
-const STARTERS = {
-  blank: { label: "Blank starter", firstBuild: 'Change hello() to greet by time of day ("Good morning, Sam!")' },
-  "shift-report": { label: "Shift report (CSV to summary)", firstBuild: "Add the top 3 busiest hours to the summary" },
-  "web-page": { label: "Simple web page", firstBuild: "Add a dark mode toggle to the page" },
-} as const;
+export { NewProjectForm } from "./NewProjectForm";
 
-export function NewProjectForm({ engines, testId, onSaved, onCancel }: { engines: Engine[]; testId: string; onSaved: (p: BuildProject, firstBuild: string) => void; onCancel: () => void }) {
-  const ids = { name: useId(), engine: useId(), template: useId() };
-  const [name, setName] = useState("");
-  const [engine, setEngine] = useState(engines.find((e) => e.id === "kiro-cli")?.id ?? "");
-  const [template, setTemplate] = useState<keyof typeof STARTERS>("blank");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | undefined>();
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !name.trim()) return;
-    setBusy(true);
-    setErr(undefined);
-    try {
-      onSaved(await api.newBuildProject({ name: name.trim(), template, ...(engine ? { engine } : {}) }), STARTERS[template].firstBuild);
-    } catch (e2) {
-      setErr(errMessage(e2));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form onSubmit={(e) => void submit(e)} aria-label="New project" className="vs-cc-template-form" data-testid={testId}>
-      <p className="vs-cc-muted vs-flush-top">Studio creates the folder, sets up git and adds a starter test. You only pick a name.</p>
-      <div className="vs-cc-pair">
-        <Field label="Project name" htmlFor={ids.name}>
-          <input id={ids.name} className="vs-input" data-testid={`${testId}-name`} maxLength={120} placeholder="e.g. Shift Report" value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Start from" htmlFor={ids.template}>
-          <select id={ids.template} className="vs-select" data-testid={`${testId}-template`} value={template} onChange={(e) => setTemplate(e.target.value as keyof typeof STARTERS)}>
-            {Object.entries(STARTERS).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Who builds it" htmlFor={ids.engine}>
-          <select id={ids.engine} className="vs-select" data-testid={`${testId}-engine`} value={engine} onChange={(e) => setEngine(e.target.value)}>
-            <option value="">default</option>
-            {engines.map((en) => <option key={en.id} value={en.id}>{en.label}</option>)}
-          </select>
-        </Field>
-      </div>
-      <div className="vs-cc-row-actions">
-        <button type="submit" className="vs-btn" data-testid={`${testId}-save`} disabled={busy || !name.trim()}>
-          {busy ? "Creating…" : "Create project"}
-        </button>
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-cancel`} onClick={onCancel}>Cancel</button>
-      </div>
-      {err && <div role="alert" className="vs-cc-err" data-testid={`${testId}-error`}>{err}</div>}
-    </form>
-  );
-}
-
+/** The project list with Add project, and Edit / Remove on each row. */
 export function ProjectManager({ projects, engines, prefix, onChanged }: ProjectManagerProps) {
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -243,7 +195,7 @@ export function ProjectManager({ projects, engines, prefix, onChanged }: Project
   return (
     <div data-testid={`${prefix}-project-manager`}>
       {projects.length === 0 ? (
-        <p className="vs-cc-muted vs-flush-top">No build projects yet. Click New project to start one.</p>
+        <p className="vs-cc-muted vs-flush-top">No projects yet. Press New project to start one.</p>
       ) : (
         <ul className="vs-cc-list">
           {projects.map((p) => (
@@ -272,7 +224,8 @@ export function ProjectManager({ projects, engines, prefix, onChanged }: Project
         <NewProjectForm
           engines={engines}
           testId={`${prefix}-project-new-form`}
-          onSaved={(np, firstBuild) => { setCreating(false); saved(`Created "${np.name}". Try this as your first build: "${firstBuild}".`); }}
+          onSaved={(np, firstBuild) => { setCreating(false); saved(createdLine(np, firstBuild)); }}
+          onAddedToBrain={(line) => { setCreating(false); saved(line); }}
           onCancel={() => setCreating(false)}
         />
       ) : adding ? (

@@ -5,6 +5,7 @@
  */
 import type { CliId, Config, ProviderConfig } from "../../shared/types.js";
 import type { Provider } from "./base.js";
+import type { BedrockCredentials } from "../secrets.js";
 import { MockProvider } from "./mock.js";
 import { BedrockProvider } from "./bedrock.js";
 import { AnthropicProvider } from "./anthropic.js";
@@ -20,6 +21,12 @@ import { CLI_ADAPTERS } from "./cli/adapters.js";
 export interface ProviderFactoryDeps {
   cliBinary?: (id: CliId) => string | undefined;
   cliCwd?: () => string;
+  /**
+   * The credentials stored for a Bedrock provider (pasted access keys or a
+   * Bedrock API key), read live from the private secrets store. Absent or
+   * returning undefined = the AWS credential chain.
+   */
+  bedrockCredentials?: () => BedrockCredentials | undefined;
 }
 
 /**
@@ -48,7 +55,7 @@ export function createProvider(name: string, cfg: Config): Provider {
 export function createProviderFromConfig(pc: ProviderConfig, deps: ProviderFactoryDeps = {}): Provider {
   switch (pc.type) {
     case "bedrock":
-      return new BedrockProvider(pc);
+      return new BedrockProvider(pc, undefined, deps.bedrockCredentials ? { credentials: deps.bedrockCredentials } : {});
     case "anthropic":
       return new AnthropicProvider(pc);
     case "openai-compatible":

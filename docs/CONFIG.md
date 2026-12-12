@@ -134,7 +134,7 @@ file — see below).
 ### Agent CLIs: chat, builds and "use my own agents & plugins" (W1-B)
 
 Settings → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
-Antigravity CLI, Codex CLI. Each shows its status (Not found / Installed,
+Antigravity CLI, Codex CLI. Each shows its status (Not installed / Installed,
 sign-in not checked / Sign-in needed / Signed in, the same words as the Tools
 board), a one-line next step and a **Chat default** chip on the default tool.
 **Sign in** on an installed tool opens its own sign-in window on Windows,
@@ -143,8 +143,8 @@ window gets focus after opening sign-in. On other hosts, use the CLI's own
 commands in your terminal.
 
 **Make default** appears for an installed, non-default tool that does not
-report Sign-in needed. Like **Save and continue** on the wizard's Choose your
-AI step, it turns on **Use for chat**, runs the provider check (installed and
+report Sign-in needed. Like **Next** on the wizard's Sign in
+step, it turns on **Use for chat**, runs the provider check (installed and
 signed in), and only if that check passes creates the unrestricted agent
 named `cli` if missing, then saves the default provider with model `default`.
 A check that cannot confirm sign-in reports that limitation; it does not prove
@@ -604,8 +604,22 @@ sub-folder holding any of `STATE.md`, `FEATURES.md`, `BACKLOG.md` or a
 `journal/` of `YYYY-MM-DD.md` entries. The view shows, per project, the first
 bold line of STATE.md (and its `**Last updated:**`), the feature count, the
 top numbered BACKLOG item, the journal count and newest entry, and an
-*active* flag (activity in the last 7 days).
+*active* flag (activity in the last 7 days). A folder in `brain.roots` that
+holds those files itself is a project too, so one notes folder can be added
+as it is.
 
+- **Add a folder** on the Vault Brain page does both saves in one step: it
+  adds the folder to `workspaceRoots` (unless it is already inside one) and to
+  `brain.roots`, rescans, and says how many projects it found. A folder on
+  another drive (a Google Drive letter such as `G:\My Drive`) is pasted as a
+  path. A folder with no notes gets **Make a starter**:
+  `POST /api/brain/starter` `{ folder }` writes a short `STATE.md` there. It
+  refuses a folder outside `workspaceRoots` (403), a hidden folder (403) and a
+  folder that already has a `STATE.md` (409).
+- The map rebuilds by itself about 2 seconds after a `*.md` file or anything
+  under a `journal/` folder changes in a Brain folder (one watcher per
+  folder; dot folders and `node_modules` are ignored). **Refresh** still
+  rescans on demand.
 - `GET /api/brain` returns the map (built on first use, cached in memory);
   `POST /api/brain/rebuild` rescans and returns `{ ok, projects, generatedAt,
   truncated }`; `GET /api/brain/search?q=` (2–200 characters, matched
@@ -1492,8 +1506,8 @@ the budget cannot stop it mid-run. **warn** never refuses. A provider save
 `modelPrices` is `{ "<model id>": { "inputPerMTok": n, "outputPerMTok": n } }`,
 USD per 1,000,000 tokens per side, keyed by the exact model id a session or
 ledger line records (cross-region prefixes such as `us.` are part of the id).
-Nothing is pre-filled. Edit prices in Settings → Providers & defaults →
-Model prices, or load a file with **Import prices (JSON)** there, which posts
+Nothing is pre-filled. Edit prices in Settings → Tools & connections →
+Advanced → Model prices, or load a file with **Import prices (JSON)** there, which posts
 it to `POST /api/usage/prices/import` (token-gated). **Load bundled prices**
 next to it fetches `docs/prices/bedrock-public.json` (public AWS Bedrock list
 prices with `asOf` / `source`) from `GET /api/usage/prices/bundled` and posts
@@ -1562,7 +1576,7 @@ it is sent) or in `config.json`.
 
 After the configured probes every report ends with one built-in row,
 **Shell isolation** (`kind: "shell"`, not configurable): `ok` when bubblewrap
-(`bwrap`) is installed, a `warning` "bwrap missing: commands run unconfined"
+(`bwrap`) is installed, a `warning` "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on."
 when it is not (see *What the shell tool can still read*). It reads the cached
 detection only.
 

@@ -13,7 +13,14 @@ import type { BrainProject, BrainSearchHit, BrainSnapshot } from "@shared/types"
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
+import { BrainAddResultView, BrainAllowConfirmBody, BrainEmptyView, BrainPathRow, BrainWatchNoteView, type BrainStarterState } from "../components/BrainFolders";
+import { FolderPicker } from "../components/FolderPicker";
+import { ConfirmDialog } from "../components/ops";
+import { brainChanged, startBrainPoll } from "../lib/brain-poll";
 import { ageLabel, highlightParts } from "../lib/brain";
+import { MISSING_FOLDER_LINE, starterLine, type AddBrainFolderResult } from "../lib/brain-folders";
+import { addBrainFolderLive } from "../lib/brain-folders-live";
+import { activeProjectOf } from "../lib/projects";
 
 function Highlighted({ text, q }: { text: string; q: string }) {
   return (
@@ -32,11 +39,12 @@ function Stat({ label, value, accent = false }: { label: string; value: number |
   );
 }
 
-function ProjectCard({ p }: { p: BrainProject }) {
+function ProjectCard({ p, current = false }: { p: BrainProject; current?: boolean }) {
   return (
-    <li className="vs-card vs-brain-project" data-testid={`brain-project-${p.id}`}>
+    <li className="vs-card vs-brain-project" data-testid={`brain-project-${p.id}`} data-current={current ? "true" : undefined} aria-current={current ? "true" : undefined}>
       <div className="vs-brain-project-head">
         <strong>{p.name}</strong>
+        {current && <span className="vs-chip vs-chip-kind" data-testid="brain-project-current">Active project</span>}
         <span className="vs-topbar-spacer" />
         {p.active ? <span className="vs-chip vs-chip-ok">● active</span> : <span className="vs-chip">{ageLabel(p.ageDays)}</span>}
       </div>
@@ -61,23 +69,76 @@ function ProjectCard({ p }: { p: BrainProject }) {
           ))}
         </div>
       )}
-      <div className="vs-home-dim mono vs-brain-path">{`${p.root.replace(/\/+$/, "")}/${p.dir}`}</div>
+      {/* dir "." is the Brain folder itself: show the folder, not "folder/." */}
+      <div className="vs-home-dim mono vs-brain-path">{p.dir === "." ? p.root.replace(/\/+$/, "") : `${p.root.replace(/\/+$/, "")}/${p.dir}`}</div>
     </li>
   );
 }
 
+/**
+ * The active project whose card was last scrolled to. Kept outside the
+ * component so it outlives a visit to another page (the page unmounts).
+ */
+let focusedActiveBrainId: string | undefined;
+
 export function Brain() {
-  const setSettings = useStore((s) => s.setSettings);
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
   const searchId = useId();
+  // "Add a folder": the picker is open, an add is running, and the last add's result.
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<AddBrainFolderResult | undefined>();
+  // A folder outside the allowed folders waits here until the user agrees to allow it.
+  const [toAllow, setToAllow] = useState<string | undefined>();
+  // A folder the picker cannot walk to (another drive) is pasted as a path.
+  const [typedPath, setTypedPath] = useState("");
+  const [starter, setStarter] = useState<BrainStarterState>({ busy: false });
   const [snap, setSnap] = useState<BrainSnapshot | undefined>();
   const [err, setErr] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
   const [result, setResult] = useState<{ q: string; hits: BrainSearchHit[]; total: number } | undefined>();
   const [track, setTrack] = useState<string>("all");
+  // The active project (left menu): its card is marked and scrolled into view.
+  const activeBrainId = useStore((s) => activeProjectOf(s.projects ?? [], s.activeProjectKey)?.brain?.id);
+  const activeShown = Boolean(activeBrainId && snap?.projects.some((p) => p.id === activeBrainId));
+  useEffect(() => {
+    if (!activeBrainId) {
+      focusedActiveBrainId = undefined;
+      return;
+    }
+    // Only when the active project CHANGED: coming back to this page with the
+    // same project keeps the track filter and the scroll place.
+    if (!activeShown || focusedActiveBrainId === activeBrainId) return;
+    // A track filter must not hide the project the user just switched to.
+    setTrack("all");
+    const t = window.setTimeout(() => {
+      // Marked as done only once the scroll ran (a cancelled timer tries again).
+      focusedActiveBrainId = activeBrainId;
+      document.querySelector(`[data-testid="brain-project-${CSS.escape(activeBrainId)}"]`)?.scrollIntoView({ block: "center" });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [activeBrainId, activeShown]);
 
   useEffect(() => {
     api.getBrain().then(setSnap).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+    // The server rebuilds by itself when a note changes; coming back to this
+    // window (after editing a note elsewhere) shows the newer map.
+    const onFocus = (): void => {
+      api.getBrain().then(setSnap).catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    // An open page also asks every 15 seconds while it is visible, and shows
+    // the map only when it is a newer build (the same object is kept otherwise).
+    const stopPoll = startBrainPoll({
+      read: () => api.getBrain(),
+      onSnapshot: (next) => setSnap((prev) => (brainChanged(prev, next) ? next : prev)),
+      isVisible: () => document.visibilityState === "visible",
+    });
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      stopPoll();
+    };
   }, []);
 
   async function rebuild(): Promise<void> {
@@ -91,6 +152,59 @@ export function Brain() {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * Add a folder without a trip to Settings: allow it (the workspace roots),
+   * add it to the Brain's folders, rescan, then show what was found.
+   */
+  async function addFolder(folder: string, insideRoot: boolean): Promise<void> {
+    setAdding(true);
+    setAdded(undefined);
+    setErr(undefined);
+    const r = await addBrainFolderLive(folder, insideRoot, snap?.stats.projectCount ?? 0);
+    setAdded(r);
+    // The one project list (left menu, Projects page) includes this folder's projects.
+    void useStore.getState().refreshProjects();
+    setStarter({ busy: false });
+    if (r.ok) setTypedPath("");
+    // Whatever happened, show what the server has now.
+    await api.getBrain().then(setSnap).catch(() => undefined);
+    setAdding(false);
+  }
+
+  /**
+   * A folder was chosen. One already inside the allowed folders is added at
+   * once; any other folder is named in a confirm step first, because adding
+   * it lets Studio read and write there.
+   */
+  function chooseFolder(folder: string, insideRoot: boolean): void {
+    if (insideRoot) void addFolder(folder, true);
+    else setToAllow(folder);
+  }
+
+  /** A pasted path: ask the server whether it is already inside an allowed folder, then go on the same way. */
+  async function addTyped(): Promise<void> {
+    const typed = typedPath.trim();
+    if (!typed) return;
+    // No answer (a path the server refuses outright) counts as not inside yet: the confirm step shows.
+    const r = await api.folderInside(typed).catch(() => ({ path: typed, insideRoot: false, isFolder: undefined }));
+    // Inside an allowed folder the server also says when nothing is there: stop before any save.
+    if (r.insideRoot && r.isFolder === false) return setAdded({ ok: false, error: MISSING_FOLDER_LINE });
+    chooseFolder(r.path, r.insideRoot);
+  }
+
+  /** "Make a starter": a short STATE.md in the folder just added, so it becomes a project. */
+  async function makeStarter(folder: string): Promise<void> {
+    setStarter({ busy: true });
+    try {
+      const r = await api.makeBrainStarter(folder);
+      setStarter({ busy: false, done: starterLine(r) });
+      setSnap(await api.getBrain());
+      void useStore.getState().refreshProjects();
+    } catch (e) {
+      setStarter({ busy: false, done: starterLine({ error: e }) });
     }
   }
 
@@ -117,23 +231,48 @@ export function Brain() {
       <header className="vs-page-head">
         <div>
           <h2>Vault Brain</h2>
-          {snap && <p className="vs-home-dim">Built {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(snap.generatedAt)}{snap.truncated ? " · stopped at a size limit" : ""}</p>}
+          {snap && <p className="vs-home-dim" data-testid="brain-built">Last built {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(snap.generatedAt)}{snap.truncated ? " · stopped at a size limit" : ""}</p>}
         </div>
         <span className="vs-topbar-spacer" />
+        {snap && snap.roots.length > 0 && (
+          <button type="button" className="vs-btn" data-testid="brain-add-folder" disabled={adding} onClick={() => setPicking(true)}>
+            {adding ? "Adding…" : "Add a folder"}
+          </button>
+        )}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="brain-rebuild" disabled={busy} onClick={() => void rebuild()}>
-          {busy ? "Rebuilding…" : "Rebuild"}
+          {busy ? "Refreshing…" : "Refresh"}
         </button>
       </header>
       <SectionIntro view="brain" />
       {err && <div role="alert" className="vs-brief-warn">{err}</div>}
 
+      {!snap && !err && <p className="vs-home-dim" data-testid="brain-loading">Reading your folders…</p>}
+      <BrainAddResultView result={added} starter={starter} {...(added?.ok ? { onStarter: () => void makeStarter(added.folder) } : {})} />
+
       {snap && snap.roots.length === 0 && (
-        <div className="vs-card vs-home-card vs-home-empty" data-testid="brain-empty">
-          <strong>No project folders yet.</strong>
-          <p>Add one or more folders (inside your workspace roots) under Settings → Home → Vault Brain. Each sub-folder with a STATE.md, FEATURES.md, BACKLOG.md or journal/ becomes a project.</p>
-          <button type="button" className="vs-btn" onClick={() => setSettings(true)}>Open Settings</button>
-        </div>
+        <BrainEmptyView busy={adding} onAdd={() => setPicking(true)} onOpenSettings={() => openSettingsAt("brain")}>
+          <BrainPathRow value={typedPath} busy={adding} onChange={setTypedPath} onAdd={() => void addTyped()} />
+        </BrainEmptyView>
       )}
+      {snap && snap.roots.length > 0 && <BrainPathRow value={typedPath} busy={adding} onChange={setTypedPath} onAdd={() => void addTyped()} />}
+      {picking && (
+        <FolderPicker title="Add a folder to Vault Brain" scope="home" onPick={(p, info) => chooseFolder(p, info.insideRoot)} onClose={() => setPicking(false)} />
+      )}
+      <ConfirmDialog
+        open={toAllow !== undefined}
+        title="Allow this folder?"
+        confirmLabel="Allow and add"
+        testId="brain-allow-confirm"
+        onCancel={() => setToAllow(undefined)}
+        onConfirm={() => {
+          const folder = toAllow;
+          setToAllow(undefined);
+          if (folder) void addFolder(folder, false);
+        }}
+      >
+        {toAllow !== undefined && <BrainAllowConfirmBody folder={toAllow} />}
+      </ConfirmDialog>
+      {snap && <BrainWatchNoteView roots={snap.roots} />}
 
       {snap && snap.roots.length > 0 && (
         <>
@@ -219,7 +358,7 @@ export function Brain() {
               <h3 className="vs-brief-col-head">{g.track} <span className="vs-home-dim mono">{g.projects.length}</span></h3>
               <ul className="vs-brain-projects">
                 {g.projects.map((p) => (
-                  <ProjectCard key={p.id} p={p} />
+                  <ProjectCard key={p.id} p={p} current={p.id === activeBrainId} />
                 ))}
               </ul>
             </section>

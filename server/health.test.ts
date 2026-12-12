@@ -219,7 +219,9 @@ describe("GET /api/health/probes", () => {
   it("Fix3 (W2 NEW 1): ends with a Shell isolation row, a warning when bwrap is missing and ok when it is there", async () => {
     h = await startHarness("vs-health-shell-none-", { config: { health: { probes: [{ kind: "vault" }] } } });
     const none = await h.api<HealthReport>("GET", "/health/probes");
-    expect(none.body.probes.at(-1)).toMatchObject({ id: "shell-isolation", kind: "shell", label: "Shell isolation", status: "warning", detail: "bwrap missing: commands run unconfined." });
+    expect(none.body.probes.at(-1)).toMatchObject({ id: "shell-isolation", kind: "shell", label: "Shell isolation", status: "warning", detail: "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on." });
+    // The technical words stay out of the first line.
+    expect(none.body.probes.at(-1)!.detail).not.toMatch(/bwrap|unconfined/);
     expect(none.body.probes.at(-1)!.fix?.explanation).toContain(SHELL_UNCONFINED_NOTE);
     expect(none.body.probes.at(-1)!.fix?.command).toBeUndefined();
     expect(none.body.summary.warning).toBe(2);

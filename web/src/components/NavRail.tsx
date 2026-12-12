@@ -77,6 +77,7 @@ import { api, logOut } from "../api/client";
 import { appHref } from "../lib/apps";
 import { useStore } from "../store";
 import { AppIcon, useApps } from "./Apps";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 
 const VIEW_ICONS: Record<AppView, ReactNode> = {
   home: <House />,
@@ -311,6 +312,8 @@ export function NavRail() {
             <X aria-hidden="true" />
           </button>
         </div>
+        {/* The active project: Chat, Work and Vault Brain follow it. */}
+        <ProjectSwitcher />
         <nav className="vs-nav vs-scroll" aria-label="Main" data-testid="view-switch">
           <ul className="vs-nav-dests" aria-label="Destinations">
             {DESTINATIONS.map((d) => renderDest(d))}

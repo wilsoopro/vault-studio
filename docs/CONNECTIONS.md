@@ -25,7 +25,7 @@ sees your password and checks again when its window gets focus. A saved toggle
 is configuration, not access.
 
 The four rows are Claude Code, Kiro CLI, Antigravity CLI and Codex CLI. Each has
-a one-line next step and a status: **Not found**, **Installed, sign-in not
+a one-line next step and a status: **Not installed**, **Installed, sign-in not
 checked**, **Sign-in needed** or **Signed in**. The default tool has a **Chat
 default** chip. **Make default** on another installed tool that does not report
 Sign-in needed turns on **Use for chat**, runs the provider's install and sign-in

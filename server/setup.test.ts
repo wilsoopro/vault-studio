@@ -54,7 +54,8 @@ describe("setup status: fresh home, then every step through the existing routes"
     expect(fresh.steps.provider).toEqual({ name: "mock", type: "mock", configured: true, tested: false, done: false });
     expect(fresh.steps.prices).toEqual({ count: 0, done: false });
     expect(fresh.steps.budget).toEqual({ mode: "off", monthlyUsd: 0, done: false });
-    expect(fresh.steps.folders).toEqual({ roots: 1, custom: false, done: false });
+    expect(fresh.steps.folders).toEqual({ roots: 1, custom: false, brain: 0, done: false });
+    expect(fresh.steps.safety).toEqual({ chosen: false, done: false });
     expect(fresh.steps.vault).toEqual({ set: false, done: false });
     expect(fresh.steps.cli).toEqual({ checked: false, loggedIn: [], chat: [], done: false });
     expect(fs.existsSync(path.join(h.home, "setup.json"))).toBe(false);
@@ -81,7 +82,7 @@ describe("setup status: fresh home, then every step through the existing routes"
     expect(mid.steps.prices.done).toBe(true);
     expect(mid.steps.prices.count).toBeGreaterThan(0);
     expect(mid.steps.budget).toEqual({ mode: "warn", monthlyUsd: 50, done: true });
-    expect(mid.steps.folders).toEqual({ roots: 1, custom: true, done: true });
+    expect(mid.steps.folders).toEqual({ roots: 1, custom: true, brain: 0, done: true });
     expect(mid.steps.vault).toEqual({ set: true, done: true });
     expect(mid.complete).toBe(false);
 
@@ -136,6 +137,68 @@ describe("setup status: fresh home, then every step through the existing routes"
   it("is token-gated", async () => {
     expect((await fetch(`${h.base}/api/setup/status`)).status).toBe(401);
     expect((await fetch(`${h.base}/api/setup/complete`, { method: "POST" })).status).toBe(401);
+    expect((await fetch(`${h.base}/api/setup/safety`, { method: "POST" })).status).toBe(401);
+  });
+});
+
+describe("the five-step wizard: the safety flag and the folders step", () => {
+  const file = () => path.join(h.home, "setup.json");
+  const onDisk = () => JSON.parse(fs.readFileSync(file(), "utf8")) as Record<string, unknown>;
+
+  it("POST /setup/safety records the choice; finishing alone does not", async () => {
+    // Skip-all: finished, the shipped mode, no safety choice.
+    expect((await h.api<SetupStatus>("POST", "/setup/complete", {})).body.steps.safety).toEqual({ chosen: false, done: false });
+    expect(onDisk()).toMatchObject({ wizard: 2 });
+    expect(onDisk()["safetyChosenAt"]).toBeUndefined();
+
+    expect((await h.api("POST", "/setup/safety", { safetyChosenAt: "2000-01-01" })).status).toBe(400);
+    const r = await h.api<SetupStatus>("POST", "/setup/safety", {});
+    expect(r.status).toBe(200);
+    expect(r.body.steps.safety).toEqual({ chosen: true, done: true });
+    expect(String(onDisk()["safetyChosenAt"])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // It keeps what was already there, and the file stays private.
+    expect(typeof onDisk()["completedAt"]).toBe("string");
+    expect(fs.statSync(file()).mode & 0o777).toBe(0o600);
+    expect((await status()).steps.safety.chosen).toBe(true);
+  });
+
+  it("the choice is recorded without finishing setup", async () => {
+    expect((await h.api<SetupStatus>("POST", "/setup/safety", {})).body).toMatchObject({ complete: false, steps: { safety: { chosen: true } } });
+  });
+
+  it("back-compat: a setup.json the older wizard wrote still reads, and counts the safety level as chosen", async () => {
+    // Exactly what the four-step wizard wrote: no `wizard`, no `safetyChosenAt`.
+    fs.writeFileSync(file(), JSON.stringify({ completedAt: "2026-11-30T08:00:00.000Z", tested: {} }), { mode: 0o600 });
+    const s = await status();
+    expect(s).toMatchObject({ complete: true, completedAt: "2026-11-30T08:00:00.000Z" });
+    expect(s.steps.safety).toEqual({ chosen: true, done: true });
+    expect(h.logs.some((l) => l.includes("setup.json is not valid"))).toBe(false);
+    // Recording a choice later keeps the old fields.
+    await h.api("POST", "/setup/safety", {});
+    expect(onDisk()).toMatchObject({ completedAt: "2026-11-30T08:00:00.000Z", tested: {} });
+  });
+
+  it("back-compat: running the five-step wizard again over an older setup.json keeps the safety level counted", async () => {
+    fs.writeFileSync(file(), JSON.stringify({ completedAt: "2026-11-30T08:00:00.000Z" }), { mode: 0o600 });
+    // Skip-all in the new wizard: only the finish is posted.
+    const done = await h.api<SetupStatus>("POST", "/setup/complete", {});
+    expect(done.body.steps.safety.chosen).toBe(true);
+    expect(onDisk()).toMatchObject({ wizard: 2, safetyChosenAt: "2026-11-30T08:00:00.000Z" });
+    expect(onDisk()["completedAt"]).not.toBe("2026-11-30T08:00:00.000Z");
+  });
+
+  it("a mode other than the shipped one counts as chosen", async () => {
+    const providers = { mock: { type: "mock" } };
+    await h.api("POST", "/config", { providers, defaultProvider: "mock", approvalDefault: "trust-reads" });
+    expect((await status()).steps.safety.chosen).toBe(true);
+  });
+
+  it("a Vault Brain folder inside the shipped root counts as folders added", async () => {
+    expect((await status()).steps.folders.done).toBe(false);
+    // The roots are still only the folder Studio ships with, so `custom` stays false.
+    const config = ConfigSchema.parse({ workspaceRoots: ["."], brain: { roots: [path.join(process.cwd(), "notes")] } });
+    const setup = createSetup({ config, file: file() });
+    expect((await setup.status()).steps.folders).toEqual({ roots: 1, custom: false, brain: 1, done: true });
   });
 });
 

@@ -78,7 +78,8 @@ test.describe("view shell", () => {
     await expect(page.getByTestId("ci-engine-view")).toBeVisible();
 
     await page.keyboard.press("Control+k");
-    await page.getByTestId("palette-input").fill("builds");
+    // The page is called "Projects" now; its id (and so the entry's id) is still `builds`.
+    await page.getByTestId("palette-input").fill("projects");
     await page.getByTestId("palette-cmd-view-builds").click();
     await expect(page.getByTestId("builds-view")).toBeVisible();
 
