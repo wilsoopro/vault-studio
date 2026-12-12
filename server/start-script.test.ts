@@ -132,6 +132,8 @@ describe("readCurrentStamp and the git top level", () => {
     ["the same path", "/a/b", "/a/b", "linux", true],
     ["a parent folder", "/a", "/a/b", "linux", false],
     ["case differs on Linux", "/a/B", "/a/b", "linux", false],
+    ["case differs on Windows", "/a/B", "/a/b", "win32", true],
+    ["a parent folder on Windows", "/a", "/a/B", "win32", false],
   ] as const)("sameFolder: %s", (_name, a, b, platform, expected) => {
     expect(sameFolder(a, b, platform)).toBe(expected);
   });
