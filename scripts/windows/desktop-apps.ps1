@@ -12,22 +12,41 @@ Chrome has many windows: the largest one is docked. A window whose title names V
 own window, which may itself be Chrome, or a Studio tab) is never picked. When the docked Chrome
 window closes, docking ends; another Chrome window is never taken over in its place.
 
-Docked means the app's real window is kept exactly over a pane of the Studio window: lined up with the
-pane, just above Studio, minimised while Studio is minimised or the view is hidden, and put back in its
-own place when docking ends. It is not embedded (a web page cannot hold another program's window), so
-the app keeps its own taskbar button, sign-in and settings.
+There are two ways to hold the app in a pane of the Studio window (-Mode):
 
-The helper changes only the chosen app's main window (position, size, minimise, restore) and the
-Studio window's place in the stacking order (never its size or position). It reads no window content
-and sends no keystrokes or clicks.
+  embed  The app's real window is made a child of the Studio window and placed on the pane. Windows
+         then moves, clips and minimises it with Studio, and it has no taskbar button of its own. The
+         app keeps its own window style, so a click still activates it and the keyboard follows. While
+         the pane is hidden the window is moved out of view inside Studio. The app's own Minimise or
+         Maximise button takes it out. A child window is destroyed with its parent, so the page sends
+         "embed off" before it unloads and the app is taken out first. When Windows refuses to embed,
+         the app is docked instead. An app that will not get as small as the pane keeps its minimum
+         size and is cut to the pane; the helper says which of its edges cannot be seen (cut-off).
+  dock   The app's real window stays a separate window that is kept exactly over the pane: lined up
+         with it, just above Studio, minimised while Studio is minimised or the view is hidden. The
+         app keeps its own taskbar button.
+
+Either way it is the app itself (a web page cannot hold another program's window, so nothing is copied
+into the page), with its own sign-in and settings, and it is put back in its own place when the session
+ends.
+
+The helper changes only the chosen app's main window (position, size, minimise, restore and, when
+embedding, its parent window and a clip region) and the Studio window's place in the stacking order
+(never its size or position). It reads no window content and sends no keystrokes or clicks.
 
   -Action detect   one JSON line: {"event":"detected","apps":[{"id","installed","running","version","title"}]}
   -Action open     start the app in its own window, or bring its open window back
-  -Action dock     dock the app, then read commands from stdin, one per line:
+  -Action dock     hold the app (-Mode embed or dock; dock when not given), then read commands from
+                   stdin, one per line:
                      geom <x> <y> <width> <height> <viewportWidth> <viewportHeight> <devicePixelRatio>
                        (the pane in CSS pixels, relative to the page viewport)
                      hide | show | release
-                   The end of stdin means release. Progress is written as JSON lines on stdout.
+                     embed off | embed on   (embed mode: take the app out of the Studio window, or put
+                                             it back in)
+                   The end of stdin means release. Progress is written as JSON lines on stdout:
+                   launching, waiting-studio, studio-found, docked, hidden, embedded, detached,
+                   embed-failed, cut-off (with edges: "bottom", "right", "bottom right", or "" once
+                   it fits), ended (with a reason), error (with a message).
 #>
 [CmdletBinding()]
 param(
@@ -39,7 +58,10 @@ param(
   [string]$App,
 
   [ValidatePattern('^[0-9a-f]{8,64}$')]
-  [string]$Marker
+  [string]$Marker,
+
+  [ValidateSet('embed', 'dock')]
+  [string]$Mode = 'dock'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -189,6 +211,13 @@ public static class VsDesktopDock
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint threadId, ref GUITHREADINFO info);
     [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr region, bool redraw);
+    [DllImport("user32.dll")] private static extern int GetWindowRgnBox(IntPtr h, out RECT box);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT value, int size);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -197,6 +226,9 @@ public static class VsDesktopDock
 
     private const uint GW_HWNDPREV = 3;
     private const uint GW_OWNER = 4;
+    private const uint GW_CHILD = 5;
+    private const uint GA_PARENT = 1;
+    private static readonly IntPtr HWND_TOP = IntPtr.Zero;
     private const int GWL_STYLE = -16;
     private const int GWL_EXSTYLE = -20;
     private const int WS_MINIMIZEBOX = 0x00020000;
@@ -424,14 +456,23 @@ public static class VsDesktopDock
      */
     private static RECT PaneOnScreen(IntPtr studio, Geom g)
     {
-        RECT c;
-        GetClientRect(studio, out c);
+        RECT r = PaneInClient(studio, g);
         POINT o = new POINT();
         ClientToScreen(studio, ref o);
+        r.Left += o.X; r.Right += o.X;
+        r.Top += o.Y; r.Bottom += o.Y;
+        return r;
+    }
+
+    /** The pane in the Studio window's own client coordinates, which is where a child window is placed. */
+    private static RECT PaneInClient(IntPtr studio, Geom g)
+    {
+        RECT c;
+        GetClientRect(studio, out c);
         int cw = c.Right - c.Left, ch = c.Bottom - c.Top;
         int vw = (int)Math.Round(g.VW * g.Dpr), vh = (int)Math.Round(g.VH * g.Dpr);
         int side = Math.Max(0, (cw - vw) / 2);
-        int left = o.X + side, top = o.Y + Math.Max(0, ch - vh - side);
+        int left = side, top = Math.Max(0, ch - vh - side);
         RECT r;
         r.Left = left + (int)Math.Round(g.X * g.Dpr);
         r.Top = top + (int)Math.Round(g.Y * g.Dpr);
@@ -498,10 +539,12 @@ public static class VsDesktopDock
         return g;
     }
 
-    private static void Apply(string cmd, ref Geom geom, ref bool hidden)
+    private static void Apply(string cmd, ref Geom geom, ref bool hidden, ref bool embedAllowed)
     {
         if (cmd == "hide") hidden = true;
         else if (cmd == "show") hidden = false;
+        else if (cmd == "embed on") embedAllowed = true;
+        else if (cmd == "embed off") embedAllowed = false;
         else if (cmd.StartsWith("geom ", StringComparison.Ordinal))
         {
             Geom g = ParseGeom(cmd);
@@ -509,19 +552,137 @@ public static class VsDesktopDock
         }
     }
 
+    /* ----------------------------------------------------------------- embed */
+
+    /**
+     * Make the app's window a child of the Studio window. Windows then moves, clips and minimises it
+     * with Studio, and it has no taskbar button of its own. The app keeps its own window style on
+     * purpose: with the child style (WS_CHILD) Windows no longer activates it on a click, and keys typed
+     * after clicking the app went to Studio instead (measured 2026-12-11). True when Windows did it.
+     */
+    private static bool TryEmbed(IntPtr app, IntPtr studio)
+    {
+        SetParent(app, studio);
+        bool ok = GetAncestor(app, GA_PARENT) == studio;
+        Trace("embed ok=" + ok, app);
+        return ok;
+    }
+
+    /**
+     * Give an embedded app a window of its own again, at the same place on screen and just above the
+     * Studio window (never above another program's window), without the keyboard focus changing.
+     */
+    private static void TakeOut(IntPtr app, IntPtr studio)
+    {
+        RECT w;
+        GetWindowRect(app, out w);
+        SetWindowRgn(app, IntPtr.Zero, true);
+        SetParent(app, IntPtr.Zero);
+        IntPtr above = IsWindow(studio) ? GetWindow(studio, GW_HWNDPREV) : app;
+        uint flags = SWP_NOSIZE | SWP_NOACTIVATE | (above == app ? SWP_NOZORDER : 0);
+        SetWindowPos(app, above, w.Left, w.Top, 0, 0, flags);
+        Trace("taken out", app);
+    }
+
+    /** Take an embedded app out and leave it minimised or maximised, which is what its own button asked for. */
+    private static void PopOut(IntPtr app, IntPtr studio, WINDOWPLACEMENT original, int showCmd)
+    {
+        TakeOut(app, studio);
+        if (original.length == 0) { ShowWindow(app, showCmd); return; }
+        original.showCmd = showCmd;
+        original.flags = 0;
+        SetWindowPlacement(app, ref original);
+    }
+
+    /** Move an embedded app out of view inside the Studio window (a child window is clipped to its parent). */
+    private static void Park(IntPtr app)
+    {
+        SetWindowPos(app, IntPtr.Zero, -32000, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        Trace("parked", app);
+    }
+
+    /**
+     * Move a top-level window one pixel and back. A Chromium app that is covered by other windows stops
+     * drawing, and only works out again what can be seen when some top-level window moves.
+     */
+    private static void Nudge(IntPtr app)
+    {
+        RECT w;
+        if (!GetWindowRect(app, out w)) return;
+        SetWindowPos(app, IntPtr.Zero, w.Left + 1, w.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(app, IntPtr.Zero, w.Left, w.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    /** A window border worth cutting away: a few pixels, never a title bar or a broken measurement. */
+    private static int Border(int v)
+    {
+        return v > 0 && v <= 40 ? v : 0;
+    }
+
+    /**
+     * Put an embedded app on `pane` (in the Studio window's client coordinates) so that what the app
+     * draws covers the pane exactly. Chrome keeps a border of its own at the sides and bottom for
+     * resizing; on a child window that border is painted as a dark band. The window is therefore made
+     * larger than the pane by those borders and a window region cuts them away again. A window without
+     * such a border (a frameless Electron app) simply gets the pane's rectangle. The top edge is never
+     * cut, so a title bar stays. `clipped` says whether a region of ours is in use, so the caller can
+     * put it back when the app drops it. `cutOff` names the app's edges that stay outside the pane
+     * because the app will not get that small: "bottom", "right", "bottom right" or "".
+     */
+    private static void PlaceInside(IntPtr app, IntPtr studio, RECT pane, ref bool clipped, out string cutOff)
+    {
+        cutOff = "";
+        RECT w, c;
+        if (!GetWindowRect(app, out w) || !GetClientRect(app, out c)) return;
+        POINT co = new POINT();
+        ClientToScreen(app, ref co);
+        int il = Border(co.X - w.Left), ir = Border(w.Right - (co.X + c.Right)), ib = Border(w.Bottom - (co.Y + c.Bottom));
+        int pw = pane.Right - pane.Left, ph = pane.Bottom - pane.Top;
+        int x = pane.Left - il, y = pane.Top, cx = pw + il + ir, cy = ph + ib;
+        POINT at = new POINT();
+        at.X = w.Left;
+        at.Y = w.Top;
+        ScreenToClient(studio, ref at);
+        if (at.X != x || at.Y != y || w.Right - w.Left != cx || w.Bottom - w.Top != cy)
+        {
+            bool ok = SetWindowPos(app, HWND_TOP, x, y, cx, cy, SWP_NOACTIVATE);
+            Trace("placed inside ok=" + ok + " want=" + x + "," + y + " " + cx + "x" + cy, app);
+            GetClientRect(app, out c);
+        }
+        // An app with a minimum size keeps it when the pane is smaller (measured: Claude stays at least
+        // 400 pixels high). The region below then cuts it to the pane, and the caller says which edges
+        // cannot be seen, so the page can explain why part of the app is missing.
+        bool wider = c.Right - c.Left > pw + 2, taller = c.Bottom - c.Top > ph + 2;
+        cutOff = taller && wider ? "bottom right" : taller ? "bottom" : wider ? "right" : "";
+        if (il == 0 && ir == 0 && ib == 0 && cutOff.Length == 0)
+        {
+            // Nothing to cut away (any more). A region of ours goes; a frameless app's own region is not ours.
+            if (clipped) { SetWindowRgn(app, IntPtr.Zero, true); clipped = false; }
+            return;
+        }
+        clipped = true;
+        RECT box;
+        if (GetWindowRgnBox(app, out box) != 0 && box.Left == il && box.Top == 0 && box.Right == il + pw && box.Bottom == ph) return;
+        IntPtr region = CreateRectRgn(il, 0, il + pw, ph);
+        // Windows owns the region once it is set; it is only ours to delete when that failed.
+        if (SetWindowRgn(app, region, true) == 0) { DeleteObject(region); clipped = false; }
+    }
+
     /* ------------------------------------------------------------------ dock */
 
     public static int Run(IntPtr app, string folder, string marker)
     {
-        return Run(app, folder, marker, null, true);
+        return Run(app, folder, marker, null, true, false);
     }
 
     /**
-     * Dock `app` over the pane of the Studio window titled with `marker`, until told to stop. Returns the
-     * exit code. `followNewWindow`: when the docked window goes away, dock the app's next main window
-     * (apps that swap windows while restoring); without it, docking ends with "app-closed".
+     * Hold `app` in the pane of the Studio window titled with `marker`, until told to stop. Returns the
+     * exit code. `followNewWindow`: when the held window goes away, take the app's next main window
+     * (apps that swap windows while restoring); without it, the session ends with "app-closed".
+     * `embedMode`: make the app's window part of the Studio window (see TryEmbed); otherwise, and when
+     * Windows refuses, keep it a separate window lined up over the pane.
      */
-    public static int Run(IntPtr app, string folder, string marker, string[] skipTitles, bool followNewWindow)
+    public static int Run(IntPtr app, string folder, string marker, string[] skipTitles, bool followNewWindow, bool embedMode)
     {
         UsePerMonitorDpi();
         Thread reader = new Thread(ReadLoop);
@@ -531,6 +692,8 @@ public static class VsDesktopDock
         string needle = "vs-dock:" + marker;
         Geom geom = null;
         bool hiddenByPage = false;
+        // The page turns this off before it unloads, because a child window is destroyed with its parent.
+        bool embedAllowed = true;
         string cmd;
 
         Emit("waiting-studio", null, null);
@@ -541,7 +704,7 @@ public static class VsDesktopDock
             while (Inbox.TryDequeue(out cmd))
             {
                 if (cmd == "release" || cmd == "eof") { Emit("ended", "reason", cmd == "eof" ? "server" : "released"); return 0; }
-                Apply(cmd, ref geom, ref hiddenByPage);
+                Apply(cmd, ref geom, ref hiddenByPage, ref embedAllowed);
             }
             studio = FindTitled(needle);
             if (studio != IntPtr.Zero) break;
@@ -564,6 +727,10 @@ public static class VsDesktopDock
 
         WINDOWPLACEMENT original = Placement(app);
         bool moved = false, docked = false, minimizedByUs = false, sawMinimized = false;
+        bool embedded = false, embedFailed = false, parked = false, clipped = false, woken = false;
+        // The edges of an embedded app that do not fit in the pane, as last told to the page ("" = none).
+        string cutOff = "";
+        DateTime wokenAt = DateTime.MinValue;
         RECT lastAsk = new RECT();
         DateTime lastAskAt = DateTime.MinValue;
         DateTime goneSince = DateTime.MinValue;
@@ -574,16 +741,18 @@ public static class VsDesktopDock
             {
                 if (cmd == "release" || cmd == "eof")
                 {
+                    if (embedded) TakeOut(app, studio);
                     if (moved) PutBack(app, original);
                     Emit("ended", "reason", cmd == "eof" ? "server" : "released");
                     return 0;
                 }
-                Apply(cmd, ref geom, ref hiddenByPage);
+                Apply(cmd, ref geom, ref hiddenByPage, ref embedAllowed);
             }
 
             if (!IsWindow(studio))
             {
-                if (moved) PutBack(app, original);
+                // An embedded app went with the Studio window: Windows destroys a child with its parent.
+                if (moved && IsWindow(app)) PutBack(app, original);
                 Emit("ended", "reason", "studio-closed");
                 return 0;
             }
@@ -598,10 +767,21 @@ public static class VsDesktopDock
                 if (again == studio) again = IntPtr.Zero;
                 if (again != IntPtr.Zero)
                 {
-                    if (again != app) { Trace("window replaced, old hwnd=" + app.ToInt64() + "; new", again); original = Placement(again); moved = false; }
+                    if (again != app)
+                    {
+                        Trace("window replaced, old hwnd=" + app.ToInt64() + "; new", again);
+                        // A hidden window that is still inside Studio's must not be left there.
+                        if (embedded && IsWindow(app)) TakeOut(app, studio);
+                        original = Placement(again);
+                        moved = false;
+                    }
                     app = again;
+                    // The server forgets cut-off edges on "detached"; they are measured again once it is back inside.
+                    if (embedded && GetAncestor(app, GA_PARENT) != studio) { embedded = false; cutOff = ""; Emit("detached", null, null); }
                     docked = false;
                     minimizedByUs = false;
+                    parked = false;
+                    woken = false;
                     lastAskAt = DateTime.MinValue;
                     goneSince = DateTime.MinValue;
                     continue;
@@ -611,6 +791,97 @@ public static class VsDesktopDock
                 continue;
             }
             goneSince = DateTime.MinValue;
+
+            bool wantEmbed = embedMode && embedAllowed && !embedFailed;
+
+            if (embedded)
+            {
+                if (!wantEmbed)
+                {
+                    // The page is about to unload: the app must not be inside the Studio window when that
+                    // window goes away. From here on it is held as a separate window, like a docked app.
+                    TakeOut(app, studio);
+                    embedded = false; parked = false; clipped = false; docked = false; minimizedByUs = false; woken = false;
+                    cutOff = "";
+                    lastAskAt = DateTime.MinValue;
+                    Emit("detached", null, null);
+                    continue;
+                }
+                // Its own Minimise or Maximise button: the user wants it out of the pane.
+                if (IsIconic(app)) { Trace("minimised by the user", app); PopOut(app, studio, original, SW_SHOWMINNOACTIVE); Emit("ended", "reason", "minimized"); return 0; }
+                if (IsZoomed(app)) { Trace("maximised", app); PopOut(app, studio, original, SW_SHOWMAXIMIZED); Emit("ended", "reason", "maximized"); return 0; }
+
+                if (hiddenByPage || geom == null)
+                {
+                    // The view is hidden, or a Studio dialog is over the pane: out of view, still inside.
+                    if (!parked) { Park(app); parked = true; docked = false; Emit("hidden", null, null); }
+                }
+                else if (!IsIconic(studio) && !InMoveSize(app))
+                {
+                    RECT pane = PaneInClient(studio, geom);
+                    RECT box;
+                    bool lostClip = clipped && GetWindowRgnBox(app, out box) == 0;
+                    // Follow the pane at once; look again now and then, which also puts back an app that
+                    // was dragged inside the Studio window and does not nag one that will not shrink.
+                    if (parked || lostClip || !Same(pane, lastAsk) || (DateTime.UtcNow - lastAskAt).TotalMilliseconds > 750)
+                    {
+                        string cut;
+                        PlaceInside(app, studio, pane, ref clipped, out cut);
+                        lastAsk = pane;
+                        lastAskAt = DateTime.UtcNow;
+                        if (cut != cutOff) { cutOff = cut; Emit("cut-off", "edges", cutOff); }
+                    }
+                    parked = false;
+                    if (!docked) { docked = true; Emit("docked", null, null); }
+                }
+                // Studio's browser puts its own input layer in front of the app each time the page is laid
+                // out again, and clicks on the app then land on the page (measured). Keep the app in front.
+                if (!parked && GetWindow(studio, GW_CHILD) != app) SetWindowPos(app, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                Thread.Sleep(15);
+                continue;
+            }
+
+            if (wantEmbed)
+            {
+                // Embedding needs neither the pane's place nor a visible page: the app goes inside first,
+                // out of view while the pane is hidden, and is placed when the page says where. So the app
+                // is never minimised to get it out of the way, and a page that is hidden only because
+                // the starting app covers the whole Studio window becomes visible again.
+                if (IsIconic(studio)) { Thread.Sleep(150); continue; }
+                if (IsIconic(app) || IsZoomed(app)) { ShowWindow(app, SW_SHOWNOACTIVATE); minimizedByUs = false; Thread.Sleep(150); continue; }
+                if (InMoveSize(app)) { Thread.Sleep(50); continue; }
+                if (!woken)
+                {
+                    // A Chromium app that is covered by other windows stops drawing. Embedded like that it
+                    // stays blank until some top-level window moves (measured: blank for 35 s, drawing again
+                    // after a one-pixel move; hiding and showing it did not help). So it is first brought
+                    // into view, just above Studio and without the keyboard focus changing, and moved: onto
+                    // the pane when the page has said where that is, else one pixel and back.
+                    if (!IsAbove(app, studio)) SetWindowPos(app, GetWindow(studio, GW_HWNDPREV), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    // Windows did not let the app up: put Studio just below it instead, as docking does.
+                    if (!IsAbove(app, studio)) SetWindowPos(studio, app, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    bool placed = geom != null && !hiddenByPage && PlaceOver(app, PaneOnScreen(studio, geom));
+                    if (placed) moved = true; else Nudge(app);
+                    Trace("brought into view; app above now=" + IsAbove(app, studio) + " placed=" + placed, app);
+                    woken = true;
+                    wokenAt = DateTime.UtcNow;
+                    continue;
+                }
+                // Give the app a moment to notice before its window stops being a top-level window.
+                if ((DateTime.UtcNow - wokenAt).TotalMilliseconds < 300) { Thread.Sleep(30); continue; }
+                if (TryEmbed(app, studio))
+                {
+                    embedded = true; moved = true; parked = false; docked = false; clipped = false;
+                    lastAskAt = DateTime.MinValue;
+                    Emit("embedded", null, null);
+                }
+                else
+                {
+                    embedFailed = true;
+                    Emit("embed-failed", null, null);
+                }
+                continue;
+            }
 
             if (IsIconic(studio) || hiddenByPage)
             {
@@ -653,13 +924,13 @@ public static class VsDesktopDock
                 ShowWindow(app, SW_SHOWNOACTIVATE);
             }
 
-            RECT pane = PaneOnScreen(studio, geom);
+            RECT paneOnScreen = PaneOnScreen(studio, geom);
             // Follow Studio at once; re-check an unchanged target only now and then, so an app that
             // will not shrink to the pane (a minimum window size) is not asked again on every tick.
-            if (!Same(pane, lastAsk) || (DateTime.UtcNow - lastAskAt).TotalMilliseconds > 750)
+            if (!Same(paneOnScreen, lastAsk) || (DateTime.UtcNow - lastAskAt).TotalMilliseconds > 750)
             {
-                if (PlaceOver(app, pane)) moved = true;
-                lastAsk = pane;
+                if (PlaceOver(app, paneOnScreen)) moved = true;
+                lastAsk = paneOnScreen;
                 lastAskAt = DateTime.UtcNow;
             }
 
@@ -737,7 +1008,7 @@ function Invoke-Dock {
       exit 4
     }
   }
-  exit ([VsDesktopDock]::Run($h, $info.Folder, $Marker, $info.SkipTitles, $info.FollowNewWindow))
+  exit ([VsDesktopDock]::Run($h, $info.Folder, $Marker, $info.SkipTitles, $info.FollowNewWindow, ($Mode -eq 'embed')))
 }
 
 try {

@@ -1,24 +1,38 @@
 /**
  * web/src/pages/DesktopApps.tsx — Desktop apps: open Claude desktop, the Antigravity IDE or Google Chrome
- * from Studio (Windows only), in their own window or docked inside this view's pane.
+ * from Studio (Windows only), in their own window, inside this view's pane, or docked over it.
  *
- * Open inside starts a dock session on the server (server/desktop-apps.ts). Until the helper has found
- * this Studio window, the page title carries the session's marker. The pane's place (CSS pixels in the
- * viewport, the viewport size and devicePixelRatio) is sent whenever it changes; the helper turns it
- * into screen pixels from the Studio window's own client area and keeps the app's real window over it.
- * Leaving the view, switching app or hiding the tab minimises the docked app; coming back restores it.
- * So does a Studio dialog (the command palette, JARVIS, Settings, a confirm step) opening over the
- * pane, which would otherwise be hidden behind the app. Pop out ends docking and the app goes back to
- * its own place.
+ * Open inside (embed) and Dock over this area (dock) start a session on the server
+ * (server/desktop-apps.ts). Until the helper has found this Studio window, the page title carries the
+ * session's marker. The pane's place (CSS pixels in the viewport, the viewport size and
+ * devicePixelRatio) is sent whenever it changes; the helper turns it into pixels of the Studio
+ * window's own client area and puts the app's real window there: as a child of the Studio window
+ * when embedded, as a separate window kept over it when docked.
+ * Leaving the view, switching app, hiding the tab, or a Studio dialog (the command palette, JARVIS,
+ * Settings, a confirm step) opening over the pane takes the app out of the way, because it is drawn
+ * above the page: an embedded app is moved out of view, a docked one is minimised. Coming back
+ * restores it. Pop out ends the session and the app goes back to its own place.
+ *
+ * An embedded app is a child window of the Studio window, and Windows destroys a child with its
+ * parent. So before this page unloads (the window closes, the page reloads) every embedded app is
+ * taken out again; after a reload it is put back.
  *
  * On another device (a paired phone) the server says fromThisComputer:false: the view explains that
  * and offers no buttons, and the server refuses its requests anyway.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DESKTOP_APP_IDS, DESKTOP_APP_LABELS, dockIsActive, type DesktopAppId, type DesktopAppList, type DockGeometry, type DockSessionView } from "@shared/desktop-apps";
+import { DESKTOP_APP_IDS, DESKTOP_APP_LABELS, dockIsActive, type DesktopAppId, type DesktopAppList, type DockGeometry, type DockMode, type DockSessionView } from "@shared/desktop-apps";
 import { api } from "../api/client";
 import { SectionIntro } from "../components/SectionIntro";
-import { DIALOG_SELECTOR, dialogCoversPane, dockStatusText, geometryChanged, needsMarker, paneGeometry, pollInterval, stripDockMarker, withDockMarker, type Box } from "../lib/desktop-apps";
+import { DIALOG_SELECTOR, dialogCoversPane, dockStatusText, embedSessions, geometryChanged, needsMarker, paneGeometry, pollInterval, stripDockMarker, withDockMarker, type Box } from "../lib/desktop-apps";
+
+/**
+ * How long the unloading page is held so the helper can take embedded apps out of the Studio window
+ * before that window is destroyed. A page cannot wait for a request while it unloads (the browser
+ * refuses synchronous requests there), so the hold is a short busy wait. The request itself is sent
+ * with keepalive and goes server -> helper -> SetParent, which takes a few tens of milliseconds.
+ */
+const UNLOAD_HOLD_MS = 150;
 
 /** The boxes of the Studio dialogs on screen right now, outside this view. */
 function openDialogBoxes(view: Element | null): Box[] {
@@ -51,7 +65,7 @@ export function DesktopApps() {
   const [err, setErr] = useState<string | undefined>();
   const [selected, setSelected] = useState<DesktopAppId>(readSelected);
   const [docks, setDocks] = useState<Partial<Record<DesktopAppId, DockSessionView>>>({});
-  const [busy, setBusy] = useState<"dock" | "open" | "release" | undefined>();
+  const [busy, setBusy] = useState<DockMode | "open" | "release" | undefined>();
   const [note, setNote] = useState<string | undefined>();
   const paneRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLElement>(null);
@@ -144,6 +158,8 @@ export function DesktopApps() {
       update();
     };
     update();
+    // After a reload, or a close that did not happen, the app was taken out of this window: ask for it back.
+    if (docksRef.current[id]?.mode === "embed") api.desktopDockEmbed(id, session, true).catch(() => undefined);
     const ro = new ResizeObserver(schedule);
     if (paneRef.current) ro.observe(paneRef.current);
     // A dialog opening or closing anywhere in the page.
@@ -169,6 +185,45 @@ export function DesktopApps() {
     };
   }, [session, selected]);
 
+  // An embedded app is a child of the Studio window, and Windows destroys a child window with its
+  // parent. Before this page goes away every embedded app (also one whose tab is not selected) is
+  // taken out; when the page is still here a moment later, because the close or reload did not
+  // happen, it is put back.
+  const hasEmbed = embedSessions(docks).length > 0;
+  useEffect(() => {
+    if (!hasEmbed) return;
+    let again = 0;
+    const send = (embed: boolean, keepalive: boolean): void => {
+      for (const s of embedSessions(docksRef.current)) api.desktopDockEmbed(s.id, s.session, embed, keepalive).catch(() => undefined);
+    };
+    const onBeforeUnload = (): void => {
+      send(false, true);
+      window.clearTimeout(again);
+      again = window.setTimeout(() => send(true, false), 2000);
+    };
+    const onPageHide = (): void => {
+      window.clearTimeout(again);
+      send(false, true);
+      const until = performance.now() + UNLOAD_HOLD_MS;
+      while (performance.now() < until) {
+        /* hold the page: see UNLOAD_HOLD_MS */
+      }
+    };
+    // A page that comes back from the browser's back/forward cache was never unloaded.
+    const onPageShow = (e: PageTransitionEvent): void => {
+      if (e.persisted) send(true, false);
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.clearTimeout(again);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [hasEmbed]);
+
   // Follow the session's state.
   useEffect(() => {
     if (!interval) return;
@@ -187,11 +242,12 @@ export function DesktopApps() {
     if (finalState) void load(true);
   }, [finalState, load]);
 
-  async function openInside(): Promise<void> {
-    setBusy("dock");
+  /** Open inside (embed) or Dock over this area (dock). */
+  async function hold(mode: DockMode): Promise<void> {
+    setBusy(mode);
     setNote(undefined);
     try {
-      const v = await api.dockDesktopApp(selected);
+      const v = await api.dockDesktopApp(selected, mode);
       setDocks((cur) => ({ ...cur, [selected]: v }));
     } catch (e) {
       setNote(message(e));
@@ -239,7 +295,7 @@ export function DesktopApps() {
   else if (dock) status = dockStatusText(name, dock);
   else {
     const dockNote = DESKTOP_APP_LABELS[selected].dockNote;
-    status = `${name}${app.version ? ` ${app.version}` : ""} is installed${app.running ? " and open" : ""}. Open inside docks its window over the area below.${dockNote ? ` ${dockNote}` : ""}`;
+    status = `${name}${app.version ? ` ${app.version}` : ""} is installed${app.running ? " and open" : ""}. Open inside puts its window in the area below, as part of this window.${dockNote ? ` ${dockNote}` : ""}`;
   }
 
   return (
@@ -247,7 +303,7 @@ export function DesktopApps() {
       <header className="vs-page-head">
         <div>
           <h2>Desktop apps</h2>
-          <p className="vs-home-dim">Claude, Antigravity and Chrome, opened from Studio or docked inside it.</p>
+          <p className="vs-home-dim">Claude, Antigravity and Chrome, opened from Studio, inside this window or docked over it.</p>
         </div>
         <span className="vs-topbar-spacer" />
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="desktop-apps-refresh" onClick={() => void load(true)}>
@@ -293,8 +349,18 @@ export function DesktopApps() {
               </button>
             ) : (
               <>
-                <button type="button" className="vs-btn" data-testid="desktop-app-dock" disabled={busy !== undefined} onClick={() => void openInside()}>
-                  {busy === "dock" ? "Opening…" : "Open inside"}
+                <button type="button" className="vs-btn" data-testid="desktop-app-dock" disabled={busy !== undefined} onClick={() => void hold("embed")}>
+                  {busy === "embed" ? "Opening…" : "Open inside"}
+                </button>
+                <button
+                  type="button"
+                  className="vs-btn-ghost vs-btn"
+                  data-testid="desktop-app-dock-over"
+                  title="Keeps the app a separate window, lined up over this area. Use it for an app that often stops responding: a docked app cannot hold this window up."
+                  disabled={busy !== undefined}
+                  onClick={() => void hold("dock")}
+                >
+                  {busy === "dock" ? "Docking…" : "Dock over this area"}
                 </button>
                 <button type="button" className="vs-btn-ghost vs-btn" data-testid="desktop-app-open" disabled={busy !== undefined} onClick={() => void openOwnWindow()}>
                   {busy === "open" ? "Opening…" : "Open in its own window"}
@@ -325,7 +391,7 @@ export function DesktopApps() {
             , sign in once, then press Refresh.
           </p>
         ) : active ? (
-          <p>{name} is docked over this area.</p>
+          <p>{dock?.embedded ? `${name} is inside this area.` : dock?.mode === "embed" && !dock.embedFailed ? `${name} is on its way into this area.` : `${name} is docked over this area.`}</p>
         ) : (
           <p>{usable ? `Press Open inside to show ${name} here.` : supported ? "Nothing can be docked from this device." : "Nothing can be docked on this computer."}</p>
         )}
