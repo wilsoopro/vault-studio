@@ -3549,8 +3549,18 @@ export interface SetupStatus {
     prices: { count: number; done: boolean };
     /** The monthly budget (off = not set). */
     budget: { mode: BudgetMode; monthlyUsd: number; done: boolean };
-    /** The workspace roots; `custom` = not just the repo folder Studio ships with. */
-    folders: { roots: number; custom: boolean; done: boolean };
+    /**
+     * The workspace roots; `custom` = not just the repo folder Studio ships
+     * with. `brain` = how many Vault Brain folders are set. Done when either
+     * the roots are custom or a Brain folder was added (the wizard's step 3).
+     */
+    folders: { roots: number; custom: boolean; brain: number; done: boolean };
+    /**
+     * The safety level (approval mode) was chosen by the user: the wizard's
+     * step 5 recorded it, or setup was finished by the older wizard, or the
+     * mode is not the shipped one.
+     */
+    safety: { chosen: boolean; done: boolean };
     /** The notes vault is set. */
     vault: { set: boolean; done: boolean };
     /**

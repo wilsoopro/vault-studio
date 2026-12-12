@@ -680,7 +680,7 @@ export function importCandidates(result: McpImportResult): McpImportCandidate[] 
  * (main's wave 9 UI) over S6's dry run. "Add selected" imports the ticked
  * servers switched off; their values go to this machine's secrets store.
  */
-function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAdded: () => void; onClose: () => void; initialSource?: McpImportSource }) {
+export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAdded: () => void; onClose: () => void; initialSource?: McpImportSource }) {
   const filterId = useId();
   const [source, setSource] = useState<McpImportSource>(initialSource);
   const [preview, setPreview] = useState<McpImportResult | undefined>();

@@ -88,7 +88,7 @@ export interface SetupFacts {
   foldersAdded: boolean;
   /** At least one MCP server is switched on. */
   appConnected: boolean;
-  /** The approval mode was picked: setup was finished, or it is not the shipped default. */
+  /** The safety level was chosen by the user (the server's `steps.safety.chosen`, written by the wizard's step 5). */
   safetyChosen: boolean;
   /** A notes vault is set (a Settings tick only; not one of the five setup steps). */
   vaultSet: boolean;
@@ -113,7 +113,9 @@ export function setupFactsFrom(
     signedIn: aiChosen && Boolean(provider?.tested),
     foldersAdded: Boolean(status?.steps.folders.done),
     appConnected: Boolean(mcpServers?.some((s) => s.enabled)),
-    safetyChosen: Boolean(status?.complete) || (approvalDefault !== undefined && approvalDefault !== DEFAULT_APPROVAL_MODE),
+    // The server's own flag (the wizard's step 5 records it). A server from
+    // before the flag does not report it: the older rule stands in for it.
+    safetyChosen: status?.steps.safety ? status.steps.safety.chosen : Boolean(status?.complete) || (approvalDefault !== undefined && approvalDefault !== DEFAULT_APPROVAL_MODE),
     vaultSet: Boolean(status?.steps.vault.done),
   };
 }

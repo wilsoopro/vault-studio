@@ -527,6 +527,8 @@ export const api = {
   getSetupStatus: (probeCli = false) => req<SetupStatus>(`/api/setup/status${probeCli ? "?cli=1" : ""}`),
   /** S7: mark the setup wizard finished (<home>/setup.json). */
   completeSetup: () => req<SetupStatus>("/api/setup/complete", { method: "POST", body: "{}" }),
+  /** The wizard's step 5: record that the user chose a safety level. */
+  markSafetyChosen: () => req<SetupStatus>("/api/setup/safety", { method: "POST", body: "{}" }),
   saveConfig: (body: SaveConfigBody) =>
     req<{ ok: boolean; config: PublicConfig }>("/api/config", { method: "POST", body: JSON.stringify(body) }),
   testProvider: (name: string, provider?: ProviderInput) =>

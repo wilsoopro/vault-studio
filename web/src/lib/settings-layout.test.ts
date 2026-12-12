@@ -24,7 +24,7 @@ import {
 const NOTHING: SetupFacts = { aiChosen: false, signedIn: false, foldersAdded: false, appConnected: false, safetyChosen: false, vaultSet: false };
 const EVERYTHING: SetupFacts = { aiChosen: true, signedIn: true, foldersAdded: true, appConnected: true, safetyChosen: true, vaultSet: true };
 
-function status(over: { complete?: boolean; type?: "bedrock" | "mock" | null; configured?: boolean; tested?: boolean; folders?: boolean; vault?: boolean } = {}): SetupStatus {
+function status(over: { complete?: boolean; type?: "bedrock" | "mock" | null; configured?: boolean; tested?: boolean; folders?: boolean; vault?: boolean; safety?: boolean } = {}): SetupStatus {
   const configured = over.configured ?? true;
   const tested = over.tested ?? false;
   return {
@@ -34,7 +34,8 @@ function status(over: { complete?: boolean; type?: "bedrock" | "mock" | null; co
       provider: { name: "main", type: over.type === undefined ? "bedrock" : over.type, configured, tested, done: configured && tested },
       prices: { count: 0, done: false },
       budget: { mode: "off", monthlyUsd: 0, done: false },
-      folders: { roots: 1, custom: over.folders ?? false, done: over.folders ?? false },
+      folders: { roots: 1, custom: over.folders ?? false, brain: 0, done: over.folders ?? false },
+      safety: { chosen: over.safety ?? false, done: over.safety ?? false },
       vault: { set: over.vault ?? false, done: over.vault ?? false },
       cli: { checked: false, loggedIn: [], chat: [], done: false },
     },
@@ -102,10 +103,23 @@ describe("setupFactsFrom", () => {
     expect(setupFactsFrom(status(), "ask", [{ enabled: false }, { enabled: true }]).appConnected).toBe(true);
   });
 
-  it("counts the safety level once setup was finished or the mode is not the shipped one", () => {
+  it("counts the safety level from the server's own flag, whatever else the status says", () => {
     expect(setupFactsFrom(status(), "ask", []).safetyChosen).toBe(false);
-    expect(setupFactsFrom(status({ complete: true }), "ask", []).safetyChosen).toBe(true);
-    expect(setupFactsFrom(status(), "trust-reads", []).safetyChosen).toBe(true);
+    expect(setupFactsFrom(status({ safety: true }), "ask", []).safetyChosen).toBe(true);
+    // The flag decides: a finished setup whose safety step was skipped is not counted.
+    expect(setupFactsFrom(status({ complete: true }), "ask", []).safetyChosen).toBe(false);
+    expect(setupFactsFrom(status(), "trust-reads", []).safetyChosen).toBe(false);
+  });
+
+  it("a server from before the flag falls back to the older rule", () => {
+    const old = (complete: boolean) => {
+      const s = status({ complete });
+      delete (s.steps as Partial<SetupStatus["steps"]>).safety;
+      return s;
+    };
+    expect(setupFactsFrom(old(false), "ask", []).safetyChosen).toBe(false);
+    expect(setupFactsFrom(old(true), "ask", []).safetyChosen).toBe(true);
+    expect(setupFactsFrom(old(false), "trust-reads", []).safetyChosen).toBe(true);
   });
 
   it("reads folders and the notes vault from the setup status", () => {

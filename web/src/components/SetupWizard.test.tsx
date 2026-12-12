@@ -1,40 +1,39 @@
 /**
- * web/src/components/SetupWizard.test.tsx — S7: the setup wizard's step
- * navigation (Next / Skip / Back, what is recorded as saved or skipped, the
- * progress bar), each step's view, and the helpers that build the bodies the
- * wizard sends to the existing routes. Rendered with react-dom/server (node).
+ * web/src/components/SetupWizard.test.tsx — S7: the setup wizard's frame
+ * (Step X of 5, Back / Skip for now / Next, the step list's marks), each of
+ * the five step views in its states (idle, working, tick, fail, skipped),
+ * the end screen, and makeCliDefault (the tool is checked before it becomes
+ * the chat default). Rendered with react-dom/server (node). The reducer and
+ * the other pure rules are tested in lib/setup-wizard.test.ts.
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { AgentSpec, CliId, CliStatus, SetupStatus } from "@shared/types";
+import type { AgentSpec, CliId, CliStatus } from "@shared/types";
 import type { PublicConfig } from "../api/client";
 import {
+  AI_CHOICES,
   AI_TOOL_ORDER,
-  SETUP_STEPS,
-  choiceOf,
+  SETUP_END,
+  WIZARD_HELP,
+  WIZARD_TEXT,
   cliDefaultBody,
   cliPickProblem,
   cliReadiness,
-  initialPick,
-  initialWizard,
   makeCliDefault,
-  nextRoots,
-  progressPct,
-  providerInput,
-  providerNameFor,
-  providerSaveBody,
-  summaryLines,
-  wizardReducer,
+  signInTarget,
   type CliDefaultDeps,
+  type SignInPhase,
+  type SignInTarget,
   type WizardState,
 } from "../lib/setup-wizard";
 import { CLI_AGENT_SPEC } from "../lib/cli-agent";
-import { AiStepView, CostStepView, DoneStepView, FoldersStepView, ProviderStepView, SetupWizardView } from "./SetupWizard";
+import { SetupWizardView } from "./SetupWizard";
+import { AiStepView, AppsStepView, EndStepView, FoldersStepView, SafetyStepView, SignInStepView, signInHelp } from "./SetupSteps";
 
 const noop = () => {};
-const frame = (index: number) =>
+const frame = (index: number, over: Partial<WizardState> = {}, busy = false) =>
   renderToStaticMarkup(
-    <SetupWizardView index={index} onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
+    <SetupWizardView state={{ index, saved: [], skipped: [], ...over }} busy={busy} onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
       <p>body</p>
     </SetupWizardView>,
   );
@@ -57,195 +56,92 @@ const config = {
   needsSetup: false,
 } as unknown as PublicConfig;
 
-describe("S7 wizard navigation", () => {
-  it("Next and Skip move forward and record the step; Back moves back; the ends hold", () => {
-    let s: WizardState = initialWizard;
-    s = wizardReducer(s, { type: "back" });
-    expect(s.index).toBe(0);
-    s = wizardReducer(s, { type: "next" });
-    expect(s).toEqual({ index: 1, saved: ["provider"], skipped: [] });
-    s = wizardReducer(s, { type: "skip" });
-    expect(s).toEqual({ index: 2, saved: ["provider"], skipped: ["cost"] });
-    s = wizardReducer(s, { type: "back" });
-    expect(s.index).toBe(1);
-    // Saving a step that was skipped before un-skips it.
-    s = wizardReducer(s, { type: "next" });
-    expect(s).toEqual({ index: 2, saved: ["provider", "cost"], skipped: [] });
-    s = wizardReducer(s, { type: "skip" });
-    expect(s.index).toBe(3);
-    expect(s.skipped).toEqual(["folders"]);
-    // Done is the last step: Skip does nothing there.
-    expect(wizardReducer(s, { type: "skip" })).toBe(s);
-    expect(wizardReducer(s, { type: "goto", index: 99 }).index).toBe(3);
-    // 2026-12-05: the separate "Agent CLIs" step is gone; step 1 asks for the AI once.
-    expect(SETUP_STEPS.map((x) => x.id)).toEqual(["provider", "cost", "folders", "done"]);
-  });
-
-  it("the frame shows the step, the progress bar and the right buttons", () => {
+describe("the wizard frame", () => {
+  it("shows Step X of 5 with the question, the progress bar and Back / Skip for now / Next", () => {
     const first = frame(0);
-    expect(first).toContain("Step 1 of 4: Choose your AI");
-    expect(first).toContain('aria-valuenow="25"');
+    expect(first).toContain("Step 1 of 5: Which AI do you use?");
+    expect(first).toContain('aria-valuenow="20"');
+    expect(first).toContain('aria-label="Step 1 of 5"');
     expect(first).toMatch(/data-testid="setup-back" disabled=""/);
-    expect(first).toContain('data-testid="setup-skip"');
-    expect(first).toContain('data-testid="setup-next"');
+    expect(first).toMatch(/data-testid="setup-skip">Skip for now</);
+    expect(first).toMatch(/data-testid="setup-next">Next</);
     expect(first).toContain('data-testid="setup-close"');
     const third = frame(2);
-    expect(third).toContain("Step 3 of 4: Folders");
+    expect(third).toContain("Step 3 of 5: Add your folders");
     expect(third).not.toMatch(/data-testid="setup-back" disabled/);
-    const last = frame(3);
-    expect(last).toContain('aria-valuenow="100"');
-    expect(last).not.toContain('data-testid="setup-skip"');
-    expect(last).toContain('data-testid="setup-open-chat"');
-    expect(progressPct(1)).toBe(50);
+    expect(frame(1)).toContain("Step 2 of 5: Sign in");
+    expect(frame(3)).toContain("Step 4 of 5: Connect apps");
+    expect(frame(4)).toContain("Step 5 of 5: Safety level");
   });
 
-  it("a save in progress says so on the button: the tool check takes several seconds", () => {
-    const busy = renderToStaticMarkup(
-      <SetupWizardView index={0} busy onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
-        <p>body</p>
-      </SetupWizardView>,
-    );
-    expect(busy).toMatch(/data-testid="setup-next" disabled=""[^>]*>Saving and checking…</);
-    expect(busy).not.toContain("Save and continue");
-    // Not busy: the usual label, and the last step keeps "Open chat".
-    expect(frame(0)).toContain("Save and continue");
-    expect(frame(0)).not.toContain("Saving and checking");
+  it("the end screen has no step number and no Skip: its main button is Start a chat", () => {
+    const end = frame(SETUP_END);
+    expect(end).toContain('aria-valuenow="100"');
+    expect(end).not.toContain("Step 6");
+    expect(end).not.toContain('data-testid="setup-skip"');
+    expect(end).not.toContain('data-testid="setup-next"');
+    expect(end).toMatch(/data-testid="setup-start-chat">Start a chat</);
+    expect(end).toContain('data-testid="setup-step-end"');
+  });
+
+  it("a save in progress says so on the button and holds Back, Skip and Next", () => {
+    const busy = frame(1, {}, true);
+    expect(busy).toMatch(/data-testid="setup-next" disabled="">Saving…</);
+    expect(busy).toMatch(/data-testid="setup-skip" disabled=""/);
+    expect(busy).toMatch(/data-testid="setup-back" disabled=""/);
+    expect(frame(1)).not.toContain("Saving…");
+  });
+
+  it("the step list marks the current, saved and skipped steps", () => {
+    const html = frame(2, { saved: ["ai"], skipped: ["sign-in"] });
+    expect(html).toMatch(/data-mark="saved" data-testid="setup-steps-ai">Your AI</);
+    expect(html).toMatch(/data-mark="skipped" data-testid="setup-steps-sign-in">Sign in<span[^>]*> \(skipped\)</);
+    expect(html).toMatch(/aria-current="step" data-mark="current" data-testid="setup-steps-folders"/);
+    expect(html).toMatch(/data-mark="todo" data-testid="setup-steps-apps"/);
   });
 
   it("vs-anim: the step panel wraps a focusable heading and does not slide on first mount", () => {
     const html = frame(1);
     // The heading is the focus target on every step change (tabIndex -1, not in the tab order).
     expect(html).toMatch(/<div class="vs-setup-panel" data-dir="none" data-testid="setup-step-panel"><h3 tabindex="-1"[^>]*data-testid="setup-step-title"/);
-    expect(html).toContain('data-testid="setup-step-cost"');
+    expect(html).toContain('data-testid="setup-step-sign-in"');
   });
 
-  it("vs-anim: Done's summary lines carry their stagger slot for the checkmarks", () => {
+  it("a failed save is one red line", () => {
     const html = renderToStaticMarkup(
-      <DoneStepView lines={[0, 1, 2].map((i) => ({ id: `l${i}`, label: `L${i}`, text: "t", ok: true }))} />,
+      <SetupWizardView state={{ index: 0, saved: [], skipped: [] }} error={WIZARD_TEXT.noPick} onNext={noop} onSkip={noop} onBack={noop} onClose={noop}>
+        <p>body</p>
+      </SetupWizardView>,
     );
-    expect(html.match(/style="--vs-i:(\d)"/g)).toEqual(['style="--vs-i:0"', 'style="--vs-i:1"', 'style="--vs-i:2"']);
+    expect(html).toMatch(/role="alert" data-testid="setup-error"[^>]*>Pick an AI, or press Skip for now\.</);
   });
 });
 
-describe("S7 wizard steps", () => {
-  it("fresh or CLI setup never selects a synthetic provider", () => {
-    expect(choiceOf(undefined)).toBe("bedrock");
-    expect(choiceOf({ ...config, providers: {}, defaultProvider: "bedrock" })).toBe("bedrock");
-    expect(choiceOf({ ...config, defaultProvider: "claude" })).toBe("bedrock");
+describe("step 1: which AI do you use", () => {
+  it("lists the five answers in the owner's order, as one list, one help line each", () => {
+    const html = renderToStaticMarkup(<AiStepView pick={undefined} onPick={noop} />);
+    const order = [...html.matchAll(/data-testid="setup-ai-(claude|codex|gemini|kiro|bedrock)"/g)].map((m) => m[1]);
+    expect(order).toEqual(["claude", "codex", "gemini", "kiro", "bedrock"]);
+    for (const c of AI_CHOICES) {
+      expect(html).toContain(`<strong>${c.label}</strong>`);
+      expect(html).toContain(c.help.replace(/'/g, "&#x27;"));
+    }
+    // A list of rows, not a grid of cards; nothing is selected before a pick.
+    expect(html).toContain('class="vs-setup-list" role="radiogroup"');
+    expect(html).not.toContain("vs-card");
+    expect(html).not.toContain('data-selected="true"');
+    // No field collects a password or key on this step.
+    expect(html).not.toMatch(/type="password"|type="text"/);
   });
 
-  it("provider: real choices only; each shows only its own fields", () => {
-    const base = { fields: { profile: "", region: "", apiKey: "", baseURL: "" }, hasKey: false, models: [], model: "", onChoice: noop, onField: noop, onTest: noop, onModel: noop };
-    const mock = renderToStaticMarkup(<ProviderStepView {...base} choice="mock" />);
-    // Under the tools on step 1 it has no lead paragraph of its own, and no fields until one is picked.
-    const embedded = renderToStaticMarkup(<ProviderStepView {...base} embedded choice={undefined} />);
-    expect(embedded).not.toContain("vs-setup-lead");
-    expect(embedded).not.toContain("setup-provider-");
-    expect(mock).toContain("vs-setup-lead");
-    for (const c of ["bedrock", "anthropic", "local"]) expect(mock).toContain(`data-testid="setup-choice-${c}"`);
-    expect(mock).not.toContain("setup-choice-mock");
-    expect(mock).not.toContain("setup-provider-test");
-    const bedrock = renderToStaticMarkup(<ProviderStepView {...base} choice="bedrock" />);
-    expect(bedrock).toContain('data-testid="setup-provider-profile"');
-    expect(bedrock).toContain('data-testid="setup-provider-region"');
-    expect(bedrock).toContain('data-testid="setup-provider-test"');
-    const anthropic = renderToStaticMarkup(<ProviderStepView {...base} choice="anthropic" hasKey />);
-    expect(anthropic).toMatch(/data-testid="setup-provider-apiKey" type="password"/);
-    expect(anthropic).toContain("a key is stored");
-    const local = renderToStaticMarkup(<ProviderStepView {...base} choice="local" models={["llama3"]} model="llama3" test={{ ok: true, text: "Connected: 1 model available." }} />);
-    expect(local).toContain('data-testid="setup-provider-baseURL"');
-    expect(local).toContain('data-testid="setup-provider-model"');
-    expect(local).toContain("Connected: 1 model available.");
-  });
-
-  it("provider: Bedrock shows the sign-in card when given one, in place of its fields, test button and model list", () => {
-    const base = { fields: { profile: "", region: "", apiKey: "", baseURL: "" }, hasKey: false, models: ["m1"], model: "m1", onChoice: noop, onField: noop, onTest: noop, onModel: noop };
-    const card = <div data-testid="the-bedrock-card" />;
-    const bedrock = renderToStaticMarkup(<ProviderStepView {...base} choice="bedrock" bedrockCard={card} />);
-    expect(bedrock).toContain('data-testid="the-bedrock-card"');
-    expect(bedrock).not.toContain("setup-provider-");
-    // Every other choice is as before: the card belongs to Bedrock only.
-    const local = renderToStaticMarkup(<ProviderStepView {...base} choice="local" bedrockCard={card} />);
-    expect(local).not.toContain("the-bedrock-card");
-    expect(local).toContain('data-testid="setup-provider-test"');
-    expect(local).toContain('data-testid="setup-provider-model"');
-  });
-
-  it("cost, folders and done views", () => {
-    const cost = renderToStaticMarkup(<CostStepView priceCount={0} amount="50" mode="warn" onLoadPrices={noop} onAmount={noop} onMode={noop} />);
-    expect(cost).toContain('data-testid="setup-load-prices"');
-    expect(cost).toContain('value="50"');
-    expect(cost).toContain('<option value="warn" selected="">');
-    const folders = renderToStaticMarkup(<FoldersStepView roots={["/srv/repo"]} custom={false} onPickRoot={noop} onPickVault={noop} />);
-    expect(folders).toContain("Studio may only read and write inside these folders");
-    expect(folders).toContain("Pick a workspace folder");
-    expect(folders).toContain("A folder you pick replaces it");
-    expect(renderToStaticMarkup(<DoneStepView lines={undefined} />)).toContain("Reading what is set");
+  it("marks the picked answer, and only it", () => {
+    const html = renderToStaticMarkup(<AiStepView pick="bedrock" onPick={noop} />);
+    expect(html).toContain('data-testid="setup-ai-bedrock" data-selected="true"');
+    expect(html.match(/data-selected="true"/g)).toHaveLength(1);
+    expect(html.match(/<input[^>]*checked=""[^>]*>/g)).toHaveLength(1);
+    expect(html).toMatch(/<input[^>]*data-testid="setup-ai-radio-bedrock"[^>]*checked=""|<input[^>]*checked=""[^>]*data-testid="setup-ai-radio-bedrock"/);
   });
 });
-
-describe("S7 wizard request bodies", () => {
-  it("names a choice after the provider config already has, else after the choice", () => {
-    expect(providerNameFor(config, "mock")).toBe("mock");
-    expect(providerNameFor(config, "bedrock")).toBe("bedrock");
-    expect(providerNameFor(config, "local")).toBe("local");
-  });
-
-  it("a provider save keeps every other provider, the approval mode and the prices; no key unless typed", () => {
-    const input = providerInput("bedrock", { profile: " work ", region: "eu-west-1", apiKey: "ignored", baseURL: "" }, { type: "bedrock", region: "us-east-1" });
-    expect(input).toEqual({ type: "bedrock", profile: "work", region: "eu-west-1" });
-    const body = providerSaveBody(config, "bedrock", input, "model-x");
-    expect(body.defaultProvider).toBe("bedrock");
-    expect(body.defaultModel).toBe("model-x");
-    expect(body.approvalDefault).toBe("ask");
-    expect(body.modelPrices).toEqual(config.modelPrices);
-    // POST /api/config resets omitted listener fields, so they go back unchanged.
-    expect(body).toMatchObject({ bindHost: "127.0.0.1", port: 5611, allowRemote: false, yolo: { durations: [10, 20], defaultDuration: 10 } });
-    expect(Object.keys(body.providers)).toEqual(["mock", "bedrock", "claude"]);
-    expect(body.providers.claude).toEqual({ type: "cli", cli: "claude" });
-    expect(JSON.stringify(body)).not.toContain("apiKey");
-    // A new default with no model chosen drops the old provider's model.
-    expect(providerSaveBody(config, "bedrock", input).defaultModel).toBeUndefined();
-    expect(providerInput("anthropic", { profile: "", region: "", apiKey: "sk-test", baseURL: "" }).apiKey).toBe("sk-test");
-    expect(providerInput("anthropic", { profile: "", region: "", apiKey: "  ", baseURL: "" })).toEqual({ type: "anthropic" });
-  });
-
-  it("a picked root replaces the shipped default and is added otherwise", () => {
-    expect(nextRoots(["."], "/srv/work", false)).toEqual(["/srv/work"]);
-    expect(nextRoots(["/a"], "/srv/work", true)).toEqual(["/a", "/srv/work"]);
-    expect(nextRoots(["/a"], "/a", true)).toEqual(["/a"]);
-  });
-
-  it("the Done summary reads the server's status and marks skipped steps", () => {
-    const status: SetupStatus = {
-      complete: false,
-      completedAt: null,
-      steps: {
-        provider: { name: "mock", type: "mock", configured: true, tested: true, done: true },
-        prices: { count: 76, done: true },
-        budget: { mode: "warn", monthlyUsd: 50, done: true },
-        folders: { roots: 1, custom: true, done: true },
-        vault: { set: false, done: false },
-        cli: { checked: false, loggedIn: [], chat: [], done: false },
-      },
-    };
-    const lines = summaryLines(status, { ...config, workspaceRoots: ["/srv/work"] }, ["cost"]);
-    const html = renderToStaticMarkup(<DoneStepView lines={lines} />);
-    expect(html).toContain("76 models priced");
-    expect(html).toContain("warn at $50 a month");
-    expect(html).toContain("1 folder: /srv/work");
-    expect(html).toContain('data-testid="setup-summary-vault" data-ok="false"');
-    // The old "Agent CLIs" line is gone: the tool is the first line now.
-    expect(lines.map((l) => l.id)).toEqual(["provider", "prices", "budget", "folders", "vault"]);
-    expect(lines[0]!.label).toBe("Your AI");
-    const cliStatus: SetupStatus = { ...status, steps: { ...status.steps, provider: { name: "kiro", type: "cli", configured: true, tested: true, done: true } } };
-    expect(summaryLines(cliStatus, config, [])[0]!.text).toBe("kiro (your signed-in tool), checked: installed and signed in");
-    const unchecked: SetupStatus = { ...status, steps: { ...status.steps, provider: { name: "kiro", type: "cli", configured: true, tested: false, done: false } } };
-    expect(summaryLines(unchecked, config, ["provider"])[0]).toMatchObject({ text: "kiro (your signed-in tool), not checked yet (skipped)", ok: false });
-  });
-});
-
-/* ---------------- 2026-12-05: step 1 "Choose your AI" (sign in from the start) ---------------- */
 
 function tool(id: CliId, over: Partial<CliStatus> = {}): CliStatus {
   return {
@@ -262,77 +158,93 @@ function tool(id: CliId, over: Partial<CliStatus> = {}): CliStatus {
     ...over,
   };
 }
-// The server lists them in CLI_IDS order; the wizard shows AI_TOOL_ORDER.
-const allTools = (over: Partial<Record<CliId, Partial<CliStatus>>> = {}): CliStatus[] =>
-  (["claude", "antigravity", "codex", "kiro"] as const).map((id) => tool(id, over[id]));
-const apiProps = { fields: { profile: "", region: "", apiKey: "", baseURL: "" }, hasKey: false, models: [], model: "", onChoice: noop, onField: noop, onTest: noop, onModel: noop };
-const aiStep = (clis: CliStatus[] | undefined, pick: Parameters<typeof AiStepView>[0]["pick"], extra: Partial<Parameters<typeof AiStepView>[0]> = {}) =>
-  renderToStaticMarkup(<AiStepView clis={clis} pick={pick} onPickCli={noop} onSignIn={noop} onCheck={noop} api={apiProps} {...extra} />);
 
-describe("step 1: choose your AI", () => {
-  it("lists the four tools (no Gemini CLI), in order, each with its state and the right button", () => {
+const claudeTarget = signInTarget("claude", config);
+const signIn = (target: SignInTarget, phase: SignInPhase, extra: Partial<Parameters<typeof SignInStepView>[0]> = {}) =>
+  renderToStaticMarkup(<SignInStepView target={target} phase={phase} onSignIn={noop} onCheck={noop} installUrl="https://example.com/install" bedrockCard={<div data-testid="the-bedrock-card" />} {...extra} />);
+
+describe("step 2: sign in", () => {
+  it("idle: one Sign in button, Check again, and the help line; no field for a password", () => {
+    const html = signIn(claudeTarget, "idle");
+    expect(html).toContain('data-target="cli" data-phase="idle"');
+    expect(html).toContain("<strong>Claude</strong>");
+    expect(html).toMatch(/class="vs-btn" data-testid="setup-signin-button">Sign in</);
+    expect(html).toMatch(/data-testid="setup-signin-check">Check again</);
+    expect(html).toContain(WIZARD_HELP.signIn);
+    expect(html).not.toContain("setup-signin-ok");
+    expect(html).not.toMatch(/<input/);
+    expect(html).not.toContain("the-bedrock-card");
+  });
+
+  it("working: the first check says Checking and holds the buttons; an open window says Studio keeps checking", () => {
+    const checking = signIn(claudeTarget, "working");
+    expect(checking).toMatch(/aria-busy="true"[^>]*data-testid="setup-signin-checking">Checking…</);
+    expect(checking).toMatch(/data-testid="setup-signin-button" disabled=""/);
+    const waiting = signIn(claudeTarget, "working", { waiting: true });
+    expect(waiting).toContain(WIZARD_HELP.signInWaiting);
+    expect(waiting).not.toContain("setup-signin-checking");
+    // While a window is open the buttons stay live: Sign in again, or Check again now.
+    expect(waiting).not.toMatch(/data-testid="setup-signin-(button|check)" disabled/);
+    expect(signInHelp({ phase: "working", waiting: true })).toBe(WIZARD_HELP.signInWaiting);
+  });
+
+  it("tick: a green Signed in line, and Sign in again as the quiet button", () => {
+    const html = signIn(claudeTarget, "done");
+    expect(html).toMatch(/role="status" class="vs-setup-tick" data-testid="setup-signin-ok">.*Signed in</);
+    expect(html).toContain("var(--ok)");
+    expect(html).toMatch(/class="vs-btn-ghost vs-btn" data-testid="setup-signin-button">Sign in again</);
+    expect(html).not.toContain("setup-signin-error");
+  });
+
+  it("fail: one red line with its fix", () => {
+    const html = signIn(claudeTarget, "failed", { error: WIZARD_TEXT.signInTimeout });
+    expect(html).toMatch(/role="alert" class="vs-setup-fail" data-testid="setup-signin-error">Not signed in yet\. Finish in the sign-in window, then press Check again\.</);
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).not.toContain("setup-signin-ok");
+  });
+
+  it("not installed: grey Not installed and one Install link, never red, no Sign in button", () => {
+    const html = signIn(claudeTarget, "missing");
+    expect(html).toMatch(/class="vs-chip" data-testid="setup-signin-missing">Not installed</);
+    expect(html).toMatch(/data-testid="setup-signin-install" href="https:\/\/example.com\/install" target="_blank"[^>]*>Install</);
+    expect(html).not.toContain("setup-signin-button");
+    expect(html).not.toContain("var(--danger)");
+    expect(html).not.toContain("vs-setup-fail");
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("a tool Studio cannot check says so; Next is the way on", () => {
+    expect(signIn(claudeTarget, "unchecked")).toContain(WIZARD_HELP.signInUnchecked);
+  });
+
+  it("AWS Bedrock mounts the sign-in card under its own tick line", () => {
+    const idle = signIn({ kind: "bedrock" }, "idle");
+    expect(idle).toContain("<strong>AWS Bedrock</strong>");
+    expect(idle).toContain('data-testid="the-bedrock-card"');
+    expect(idle).not.toContain("setup-signin-button");
+    expect(idle).toContain('data-testid="setup-signin-check"');
+    expect(signIn({ kind: "bedrock" }, "done")).toContain('data-testid="setup-signin-ok"');
+  });
+
+  it("skipped step 1: says to go back or skip, with nothing to press; the demo AI needs no sign-in", () => {
+    const none = signIn({ kind: "none" }, "idle");
+    expect(none).toContain(WIZARD_HELP.signInNone);
+    expect(none).not.toMatch(/<button|<a /);
+    expect(signIn({ kind: "demo" }, "idle")).toContain(WIZARD_HELP.signInDemo);
+    const key = signIn({ kind: "key", name: "anthropic" }, "done");
+    expect(key).toContain(WIZARD_HELP.signInKey);
+    expect(key).toContain('data-testid="setup-signin-ok"');
+  });
+});
+
+describe("the agent tools the wizard signs in to", () => {
+  it("readiness follows the tool's own check", () => {
     expect(AI_TOOL_ORDER).toEqual(["claude", "kiro", "antigravity", "codex"]);
-    const html = aiStep(allTools({ kiro: { auth: "login-needed" }, codex: { installed: false, auth: "unknown" }, antigravity: { auth: "unknown" } }), { kind: "cli", id: "claude" });
-    const order = [...html.matchAll(/data-testid="setup-tool-(claude|kiro|antigravity|codex)"/g)].map((m) => m[1]);
-    expect(order).toEqual(["claude", "kiro", "antigravity", "codex"]);
-    expect(html).not.toMatch(/setup-tool-gemini|Gemini CLI<\/strong>/);
-    // State chip: the same words as Settings and the Tools board.
-    expect(html).toMatch(/data-testid="setup-tool-state-claude">Signed in</);
-    expect(html).toMatch(/data-testid="setup-tool-state-kiro">Sign-in needed</);
-    expect(html).toMatch(/data-testid="setup-tool-state-antigravity">Installed, sign-in not checked</);
-    expect(html).toMatch(/data-testid="setup-tool-state-codex">Not installed</);
-    // The selected card, and only it, is marked.
-    expect(html).toMatch(/data-testid="setup-tool-claude" data-selected="true" data-state="ready"/);
-    expect(html).toMatch(/data-testid="setup-tool-kiro" data-selected="false" data-state="sign-in"/);
-    // Sign in for an installed tool; install help (never a Sign in button) for a missing one.
-    expect(html).toMatch(/data-testid="setup-tool-signin-claude">Sign in again</);
-    expect(html).toMatch(/data-testid="setup-tool-signin-kiro">Sign in</);
-    expect(html).not.toContain('data-testid="setup-tool-signin-codex"');
-    expect(html).toContain('data-testid="setup-tool-install-codex"');
-    expect(html).not.toContain('data-testid="setup-tool-install-claude"');
-    // No field collects a password or key for a tool; the API fields stay closed while a tool is picked.
-    expect(html).not.toMatch(/type="password"/);
-    expect(html).not.toContain('data-testid="setup-provider-test"');
-    for (const c of ["bedrock", "anthropic", "local"]) expect(html).toContain(`data-testid="setup-choice-${c}" data-selected="false"`);
-  });
-
-  it("shows the check running, a failed check, a tool's message, and the API fields once an API provider is picked", () => {
-    expect(aiStep(undefined, { kind: "api", choice: "bedrock" })).toContain('data-testid="setup-tools-checking"');
-    const failed = aiStep(undefined, { kind: "api", choice: "bedrock" }, { clisError: "server is not reachable" });
-    expect(failed).toContain("Could not check the tools: server is not reachable");
-    expect(failed).not.toContain("setup-tools-checking");
-    const withMsg = aiStep(allTools(), { kind: "cli", id: "kiro" }, { cliMsg: { kiro: { ok: false, text: "no window could open" } } });
-    expect(withMsg).toMatch(/role="alert"[^>]*data-testid="setup-tool-msg-kiro"[^>]*>no window could open</);
-    const apiPicked = aiStep(allTools(), { kind: "api", choice: "bedrock" });
-    expect(apiPicked).toContain('data-testid="setup-choice-bedrock" data-selected="true"');
-    expect(apiPicked).toContain('data-testid="setup-provider-test"');
-    expect(apiPicked).not.toMatch(/data-testid="setup-tool-[a-z]+" data-selected="true"/);
-  });
-
-  it("readiness and the starting selection follow the tools' own checks", () => {
     expect(cliReadiness(undefined)).toBe("missing");
     expect(cliReadiness({ installed: false, auth: "ok" })).toBe("missing");
     expect(cliReadiness({ installed: true, auth: "ok" })).toBe("ready");
     expect(cliReadiness({ installed: true, auth: "login-needed" })).toBe("sign-in");
     expect(cliReadiness({ installed: true, auth: "unknown" })).toBe("unchecked");
-    const fresh = { ...config, defaultProvider: "bedrock" } as PublicConfig;
-    // Before the check answers: the API provider the config ships.
-    expect(initialPick(fresh, undefined)).toEqual({ kind: "api", choice: "bedrock" });
-    // A signed-in tool wins over an untested shipped provider; card order breaks a tie.
-    expect(initialPick(fresh, allTools())).toEqual({ kind: "cli", id: "claude" });
-    expect(initialPick(fresh, allTools({ claude: { auth: "login-needed" }, antigravity: { auth: "unknown" } }))).toEqual({ kind: "cli", id: "kiro" });
-    // Nobody signed in: an installed tool with no check, then one that needs a sign-in.
-    const none = { claude: { auth: "login-needed" }, kiro: { auth: "login-needed" }, codex: { installed: false } } as const;
-    expect(initialPick(fresh, allTools({ ...none, antigravity: { auth: "unknown" } }))).toEqual({ kind: "cli", id: "antigravity" });
-    expect(initialPick(fresh, allTools({ ...none, antigravity: { installed: false } }))).toEqual({ kind: "cli", id: "claude" });
-    // Nothing installed: the API provider.
-    const gone = { installed: false } as const;
-    expect(initialPick(fresh, allTools({ claude: gone, kiro: gone, antigravity: gone, codex: gone }))).toEqual({ kind: "api", choice: "bedrock" });
-    // A tool that is already the default stays; so does an API provider whose test passed.
-    expect(initialPick({ ...config, defaultProvider: "claude" } as PublicConfig, allTools({ claude: { auth: "login-needed" } }))).toEqual({ kind: "cli", id: "claude" });
-    expect(initialPick(fresh, allTools(), true)).toEqual({ kind: "api", choice: "bedrock" });
-    // The mock is never kept as the starting choice, tested or not.
-    expect(initialPick(config, allTools(), true)).toEqual({ kind: "cli", id: "claude" });
   });
 
   it("says what to press when the picked tool cannot be used yet", () => {
@@ -354,6 +266,95 @@ describe("step 1: choose your AI", () => {
     expect(Object.keys(body.providers)).toEqual(["mock", "bedrock", "claude", "kiro", "codex-personal"]);
     // A second account keeps its own program and sign-in folder through the save.
     expect(body.providers["codex-personal"]).toEqual({ type: "cli", cli: "codex", binaryPath: "/opt/codex", configDir: "/home/u/.codex-personal" });
+  });
+});
+
+describe("step 3: add your folders", () => {
+  const folders = (extra: Partial<Parameters<typeof FoldersStepView>[0]> = {}) =>
+    renderToStaticMarkup(
+      <FoldersStepView folders={[]} onAdd={noop} {...extra}>
+        <p data-testid="the-path-row" />
+      </FoldersStepView>,
+    );
+
+  it("idle: the drop area with Add a folder, then the paste row; no folder list yet", () => {
+    const html = folders();
+    expect(html).toContain(WIZARD_HELP.folders);
+    expect(html).toMatch(/data-testid="setup-drop" data-over="false"/);
+    expect(html).toContain(WIZARD_HELP.drop.replace(/'/g, "&#x27;"));
+    expect(html).toMatch(/data-testid="setup-add-folder">Add a folder</);
+    expect(html).toContain('data-testid="the-path-row"');
+    expect(html).not.toContain("setup-folders");
+    expect(html).not.toContain("setup-drop-note");
+  });
+
+  it("working: the button waits and says Adding; a drag over the area is marked", () => {
+    expect(folders({ busy: true })).toMatch(/data-testid="setup-add-folder" disabled="">Adding…</);
+    expect(folders({ over: true })).toContain('data-over="true"');
+  });
+
+  it("a drop with no path says drag is not supported and what to press", () => {
+    expect(folders({ dropUnsupported: true })).toMatch(/role="status"[^>]*data-testid="setup-drop-note">Drag is not supported here\. Press Add a folder\.</);
+  });
+
+  it("lists the folders that were added", () => {
+    const html = folders({ folders: ["/home/u/notes", "G:\\My Drive"] });
+    expect(html).toContain('data-testid="setup-folders"');
+    expect(html).toContain("/home/u/notes");
+    expect(html).toContain("G:\\My Drive");
+  });
+});
+
+describe("step 4: connect apps", () => {
+  const apps = (extra: Partial<Parameters<typeof AppsStepView>[0]> = {}) =>
+    renderToStaticMarkup(<AppsStepView importLine={<p data-testid="the-import-line" />} cards={<li data-testid="the-cards" />} more={<li data-testid="the-more" />} connected={0} {...extra} />);
+
+  it("idle: the import line on top, the cards, and the rest folded under More apps", () => {
+    const html = apps();
+    expect(html.indexOf("the-import-line")).toBeLessThan(html.indexOf("the-cards"));
+    expect(html).toMatch(/<details data-testid="setup-more-apps"><summary>More apps<\/summary>/);
+    expect(html.indexOf("the-cards")).toBeLessThan(html.indexOf("the-more"));
+    expect(html).toContain(WIZARD_HELP.apps);
+    expect(html).not.toContain("setup-apps-ok");
+  });
+
+  it("working: a real loading line, with the import line still shown", () => {
+    const html = apps({ loading: true });
+    expect(html).toMatch(/aria-busy="true"[^>]*data-testid="setup-apps-loading">Loading apps…</);
+    expect(html).toContain("the-import-line");
+    expect(html).not.toContain("the-cards");
+  });
+
+  it("tick: says how many apps are connected", () => {
+    expect(apps({ connected: 1 })).toMatch(/data-testid="setup-apps-ok">.*1 app connected</);
+    expect(apps({ connected: 2 })).toContain("2 apps connected");
+  });
+
+  it("fail: one red line with Try again, and no loading line beside it", () => {
+    const html = apps({ loading: true, error: "the server did not answer" });
+    expect(html).toMatch(/role="alert"[^>]*data-testid="setup-apps-error">Could not load the apps: the server did not answer/);
+    expect(html).toMatch(/data-testid="setup-apps-retry">Try again</);
+    expect(html).not.toContain("setup-apps-loading");
+  });
+});
+
+describe("step 5 and the end screen", () => {
+  it("safety: three levels as one list, safest first, the chosen one marked", () => {
+    const html = renderToStaticMarkup(<SafetyStepView value="trust-reads" onChange={noop} />);
+    const order = [...html.matchAll(/data-testid="setup-safety-(ask|trust-reads|trust)"/g)].map((m) => m[1]);
+    expect(order).toEqual(["ask", "trust-reads", "trust"]);
+    for (const label of ["Ask me", "Ask before changes", "Don&#x27;t ask"]) expect(html).toContain(`<strong>${label}</strong>`);
+    expect(html).toContain('data-testid="setup-safety-trust-reads" data-selected="true"');
+    expect(html.match(/data-selected="true"/g)).toHaveLength(1);
+    // Plain words only: no raw mode id is shown, and YOLO is not offered here.
+    expect(html).not.toMatch(/>trust-reads<|YOLO/);
+  });
+
+  it("end: one summary line; a loading line while the last save is read back", () => {
+    const html = renderToStaticMarkup(<EndStepView line="3 of 5 steps done. Claude is your chat AI." />);
+    expect(html).toMatch(/data-testid="setup-summary">3 of 5 steps done\. Claude is your chat AI\.</);
+    expect(html).toContain(WIZARD_HELP.end);
+    expect(renderToStaticMarkup(<EndStepView line={undefined} />)).toContain('data-testid="setup-end-loading"');
   });
 });
 
