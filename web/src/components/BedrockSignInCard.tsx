@@ -385,6 +385,8 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
       useStore.setState({ config: r.config });
       setReplacing(false);
       setTest(undefined);
+      // The stored keys are gone, so an earlier passing test no longer stands.
+      onTested?.(false);
     } catch (e) {
       setTest(failed(e));
     } finally {
