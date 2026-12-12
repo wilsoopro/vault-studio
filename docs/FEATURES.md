@@ -158,10 +158,12 @@ provider login or inference was verified in this audit.
   `catalog/services/scripts/meeting-notes.mjs`; the saved command that runs it
   is the `meeting-notes` entry in `commands.example.json`.
 - **Desktop apps** (Windows): open Claude desktop, the Antigravity IDE or Google
-  Chrome from Work → Desktop apps, in their own window or docked inside the view. Docked,
-  the real app window is kept over the view's pane and moves with Studio; Pop
-  out puts it back. Only the computer that runs Studio can use it: a paired
-  phone or another device is refused. See [docs/DESKTOP-APPS.md](DESKTOP-APPS.md).
+  Chrome from Work → Desktop apps, in their own window, inside the view, or
+  docked over it. Open inside makes the real app window part of the Studio
+  window, so it moves and resizes with it; Dock keeps it a separate window over
+  the view's pane; Pop out puts it back. Only the computer that runs Studio can
+  use it: a paired phone or another device is refused. See
+  [docs/DESKTOP-APPS.md](DESKTOP-APPS.md).
 - **CLI:** a small terminal for one command at a time. It runs an argv list
   with no shell, streams the output (capped and cleaned of secrets) and can
   save a run into your notes vault. Shell strings are off unless you turn them

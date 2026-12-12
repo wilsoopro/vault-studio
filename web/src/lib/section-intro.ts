@@ -33,7 +33,7 @@ export const SECTION_INTROS: Record<AppView, string> = {
   settings: "Providers, folders, tools, appearance, privacy and data. The same editor as the Settings dialog; changes apply without a restart.",
   slacker: "Type a site and a goal. Site Decoder maps the screens, finds the real API behind them, freezes a recipe and explains the impact. It drives the Slacker CLI, which you set up in Settings.",
   specs: "Turn an idea into requirements, a design and a task list that you approve one at a time, then start one build from them. The files are saved in the project under .kiro/specs/.",
-  "desktop-apps": "Open Claude desktop, the Antigravity IDE and Google Chrome from Studio on Windows, in their own window or docked inside this view. Each app keeps its own sign-in; drag its title bar to take it out.",
+  "desktop-apps": "Open Claude desktop, the Antigravity IDE and Google Chrome from Studio on Windows: in their own window, inside this view as part of Studio, or docked over it. Each app keeps its own sign-in. Pop out, or the app's Maximise or Minimise button, takes it out.",
   "calendar-hub": "One agenda from your work calendar, personal calendar feeds and more, in five layers you can show or hide. Every source is read-only: nothing is ever written back to a calendar.",
 };
 

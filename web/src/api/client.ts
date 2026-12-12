@@ -118,7 +118,7 @@ import type {
   SlackerStatus,
 } from "@shared/types";
 import type { CommConnectorServer, CommDraft, CommInbox, CommOutbox, CommOutboxStatus, CommPendingSend, CommSource, CommStatus, TriagePreview, TriageRule } from "@shared/communications";
-import type { DesktopAppId, DesktopAppList, DockGeometry, DockSessionView } from "@shared/desktop-apps";
+import type { DesktopAppId, DesktopAppList, DockGeometry, DockMode, DockSessionView } from "@shared/desktop-apps";
 import type { InboxSetupView, SetupAction, SetupActionResult } from "@shared/inbox-setup";
 import type { HubAddSourceBody, HubDraft, HubDraftDetail, HubNotifyTestResult, HubPendingSend, HubRemindersView, HubRuleInput, HubSourceStatus, HubSyncResponse, HubView } from "@shared/calendar-hub";
 import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
@@ -493,6 +493,11 @@ export async function logOut(): Promise<void> {
   window.location.assign(ok ? "/login" : "/logout");
 }
 
+/** When this page sends a request, in ms on a clock that every Studio page on this computer shares (see SentAtSchema). */
+function sentAt(): number {
+  return performance.timeOrigin + performance.now();
+}
+
 export const api = {
   /** qr-pair: mint a one-time phone-pairing code (Settings > Log in my phone). */
   createPairCode: () => req<PairCode>("/api/pair", { method: "POST" }),
@@ -825,15 +830,22 @@ export const api = {
     req<{ started: boolean; pid: number; startTimeoutSec: number }>(`/api/services/${encodeURIComponent(id)}/start`, { method: "POST", body: JSON.stringify({ confirm }) }),
   stopService: (id: string) => req<{ stopping: boolean }>(`/api/services/${encodeURIComponent(id)}/stop`, { method: "POST", body: "{}" }),
 
-  /** Desktop apps (Windows only): Claude desktop and the Antigravity IDE, in their own window or docked. */
+  /** Desktop apps (Windows only): Claude desktop, the Antigravity IDE and Chrome, in their own window, inside the view, or docked over it. */
   listDesktopApps: (refresh = false) => req<DesktopAppList>(`/api/desktop-apps${refresh ? "?refresh=1" : ""}`),
   openDesktopApp: (id: DesktopAppId) => req<{ opened: boolean; already: boolean }>(`/api/desktop-apps/${id}/open`, { method: "POST", body: "{}" }),
-  dockDesktopApp: (id: DesktopAppId) => req<DockSessionView>(`/api/desktop-apps/${id}/dock`, { method: "POST", body: "{}" }),
+  /** `embed` makes the app's window part of the Studio window; `dock` keeps it a separate window over the pane. */
+  dockDesktopApp: (id: DesktopAppId, mode: DockMode = "embed") => req<DockSessionView>(`/api/desktop-apps/${id}/dock`, { method: "POST", body: JSON.stringify({ mode }) }),
+  /**
+   * Take an embedded app out of the Studio window (`embed: false`, before the page unloads) or put it back.
+   * These three carry when they were sent (`at`), so a late one from a page that has since reloaded is dropped.
+   */
+  desktopDockEmbed: (id: DesktopAppId, session: string, embed: boolean, keepalive = false) =>
+    req<void>(`/api/desktop-apps/${id}/dock/embed`, { method: "POST", body: JSON.stringify({ session, embed, at: sentAt() }), keepalive }),
   desktopDockStatus: (id: DesktopAppId) => req<DockSessionView>(`/api/desktop-apps/${id}/dock`),
-  desktopDockGeometry: (id: DesktopAppId, g: DockGeometry) => req<void>(`/api/desktop-apps/${id}/dock/geometry`, { method: "POST", body: JSON.stringify(g) }),
+  desktopDockGeometry: (id: DesktopAppId, g: DockGeometry) => req<void>(`/api/desktop-apps/${id}/dock/geometry`, { method: "POST", body: JSON.stringify({ ...g, at: sentAt() }) }),
   /** `keepalive` lets the "hidden" call finish while the view unmounts or the page unloads. */
   desktopDockVisibility: (id: DesktopAppId, session: string, visible: boolean, keepalive = false) =>
-    req<void>(`/api/desktop-apps/${id}/dock/visibility`, { method: "POST", body: JSON.stringify({ session, visible }), keepalive }),
+    req<void>(`/api/desktop-apps/${id}/dock/visibility`, { method: "POST", body: JSON.stringify({ session, visible, at: sentAt() }), keepalive }),
   releaseDesktopDock: (id: DesktopAppId, session: string) => req<DockSessionView>(`/api/desktop-apps/${id}/dock/release`, { method: "POST", body: JSON.stringify({ session }) }),
 
   /** Inbox set up: where each step stands. */
