@@ -80,7 +80,23 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("connections-data-note")).toContainText("Know where your data goes.");
   await expect(page.getByTestId("connections-view")).not.toContainText("One workbench");
   await expect(page.getByRole("list", { name: "Connection workflow" })).toHaveCount(0);
+  // Simple view (a fresh browser): the title, the help line, the data note and
+  // the tool list only. No guides, and none of the words a new user cannot know.
+  await expect(page.getByTestId("nav-show-all")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("connections-guides")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Connection sections" })).toHaveCount(0);
+  await expect(page.getByTestId("connections-view")).not.toContainText(/\b(providers?|agent CLIs?|MCP|sessions?|panes?)\b/i);
+  await expect(page.getByTestId("connections-view")).not.toContainText(/Organisation|corporate|data classification|Guidance researched|ECC hooks|Studio host|Bring your own agent/i);
+  // Show all tools adds the guides, behind one closed fold.
+  await page.getByTestId("nav-show-all").click();
+  const guides = page.getByTestId("connections-guides");
+  await expect(guides).toBeVisible();
+  await expect(guides).not.toHaveAttribute("open", "");
+  await expect(page.getByRole("group", { name: "Agent login guides" })).toHaveCount(0);
+  await guides.locator("summary").first().click();
+  await expect(guides.locator("summary").first()).toHaveText("Guides");
   await expect(page.getByRole("group", { name: "Agent login guides" }).getByText("Not checked", { exact: true })).toHaveCount(4);
+  await expect(guides).not.toContainText(/Organisation|corporate|data classification|Guidance researched|ECC hooks|Studio host|Bring your own agent/i);
   // Tools board: on Connections it waits for a click (no probe on open), like the guides.
   const board = page.getByTestId("tools-board");
   await expect(board).toBeVisible();
@@ -116,17 +132,31 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await page.getByLabel("Your existing AWS profile name").fill("x;echo unsafe");
   await expect(page.getByRole("alert")).toContainText("Do not paste a command");
   await expect(page.getByText(/aws sts get-caller-identity/)).toHaveCount(0);
+  await page.getByLabel("Your existing AWS profile name").fill("my-profile");
+  await expect(page.getByText("aws sts get-caller-identity --profile my-profile", { exact: true })).toBeVisible();
   await page.getByLabel("Your existing AWS profile name").fill("");
-  await page.getByRole("button", { name: "Organisation-managed account", exact: true }).click();
-  await expect(page.getByText("Obtain temporary AWS credentials", { exact: true })).toBeVisible();
-  await expect(page.getByText("aws configure sso", { exact: true })).toHaveCount(0);
+  // One AWS guide, for a person with their own account: no account-type choice.
+  await expect(page.getByRole("heading", { name: "Use your own AWS account." })).toBeVisible();
+  await expect(page.getByRole("group", { name: "AWS setup guidance" })).toHaveCount(0);
   await page.getByRole("button", { name: "Attachments & tools", exact: true }).click();
+  await expect(guides.getByText("Apps and tools", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Attach deliberately. Review before enabling." })).toBeVisible();
   // The page no longer compares Studio with other products; docs/CONNECTIONS.md keeps a short note.
   await expect(page.getByText(/session control is not implemented/)).toHaveCount(0);
   await page.getByText("Workspace folders and files", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Open Files", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Agent CLIs", exact: true }).click();
+  await page.getByRole("button", { name: "AI tools on this computer", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to an AI tool." })).toBeVisible();
+  // Back to Simple view: the guides go, the list stays.
+  await page.getByTestId("nav-show-all").click();
+  await expect(guides).toHaveCount(0);
+  await expect(board).toBeVisible();
+  // With no guides on the page, a row's button opens its place in Settings.
+  await page.getByTestId("tool-open-mcp").click();
+  await expect(page.getByTestId("settings-section-panel-apps")).toBeVisible();
+  await expect(page.getByTestId("mcp-import-panel")).toHaveCount(0);
+  await page.getByTestId("settings-close").click();
+  await expect(page.getByTestId("settings-section-panel-apps")).toHaveCount(0);
   const width = () => page.evaluate(() => ({ viewport: innerWidth, body: document.documentElement.scrollWidth, content: document.querySelector('[data-testid="connections-view"]')!.scrollWidth, client: document.querySelector('[data-testid="connections-view"]')!.clientWidth }));
   expect((await width()).body).toBeLessThanOrEqual(1366);
   await page.setViewportSize({ width: 390, height: 844 });

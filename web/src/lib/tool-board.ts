@@ -36,9 +36,9 @@ export interface ToolTile {
 
 export const CLI_TILES: { id: CliId; name: string; blurb: string }[] = [
   { id: "claude", name: "Claude Code", blurb: "Claude in your terminal" },
-  { id: "antigravity", name: "Antigravity CLI", blurb: "Google's agent CLI, with your Google account" },
+  { id: "antigravity", name: "Antigravity CLI", blurb: "Google's coding tool, with your Google account" },
   { id: "kiro", name: "Kiro CLI", blurb: "Kiro in your terminal" },
-  { id: "codex", name: "Codex CLI", blurb: "OpenAI's agent CLI" },
+  { id: "codex", name: "Codex CLI", blurb: "OpenAI's coding tool" },
 ];
 
 /** A CLI tile. `checked` = a check has finished this visit. */
@@ -138,6 +138,14 @@ const PLAIN_STATUS: Record<string, string> = {
   "Installed, sign-in not checked": "Not tested yet",
   "Saved · not tested": "Not tested yet",
 };
+
+/** Tile names said the way the Connections list and Settings say them. Names not listed are already plain. */
+const PLAIN_NAMES: Record<string, string> = { "MCP tools": "Apps" };
+
+/** A tile's name in the Connections list's words. */
+export function plainName(name: string): string {
+  return PLAIN_NAMES[name] ?? name;
+}
 
 /** A tile's status in the Connections list's words. The tone (and so the evidence rule) is unchanged. */
 export function plainStatus(state: ConnectionState): ConnectionState {

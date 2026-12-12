@@ -18,7 +18,7 @@ import { api, type AwsStatus } from "../api/client";
 import { useStore } from "../store";
 import { checkClis, onCliStatus } from "../lib/cli-status";
 import { useToolFacts } from "../lib/tool-facts";
-import { CLI_TILES, PLAIN_GROUPS, extraTiles, apiProviderTile, bedrockTile, cliTile, mcpTile, plainStatus, rowAction, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
+import { CLI_TILES, PLAIN_GROUPS, extraTiles, apiProviderTile, bedrockTile, cliTile, mcpTile, plainName, plainStatus, rowAction, type ProviderTests, type ToolTarget, type ToolTile } from "../lib/tool-board";
 import { CommandLine, StatusLabel } from "./CommandLine";
 
 export interface ToolsBoardProps {
@@ -93,7 +93,7 @@ export function Row({ tile, onOpen }: { tile: ToolTile; onOpen: (t: ToolTarget) 
   return <li className="vs-tool-row" data-testid={`tool-tile-${tile.id}`}>
     <div className="vs-tool-row-main">
       <div className="vs-tool-row-text">
-        <strong>{tile.name}</strong>
+        <strong>{plainName(tile.name)}</strong>
         <p className="vs-tool-blurb">{tile.blurb}</p>
       </div>
       <StatusLabel state={plainStatus(tile.status)} />
@@ -175,7 +175,7 @@ export function ToolsBoard({ autoCheck, onOpen, layout = "grid" }: ToolsBoardPro
       <div>
         <h3 id="tools-board-title">Tools &amp; connections</h3>
         <p className="vs-tool-help-dim" role="status" data-testid="tools-board-status">
-          {busy ? "Checking… (CLI version and login checks, AWS CLI, model lists, MCP). No prompt is sent." : checkedAt ? `Checked at ${checkedAt}. A login can expire; a model list does not prove a chat works.` : "Not checked yet. Click Check all to start."}
+          {busy ? (list ? "Checking… No prompt is sent." : "Checking… (CLI version and login checks, AWS CLI, model lists, MCP). No prompt is sent.") : checkedAt ? `Checked at ${checkedAt}. A login can expire; a model list does not prove a chat works.` : "Not checked yet. Click Check all to start."}
         </p>
       </div>
       <button type="button" className="vs-btn" data-testid="tools-check-all" disabled={busy} onClick={() => void checkAll(true)}>

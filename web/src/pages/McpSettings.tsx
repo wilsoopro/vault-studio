@@ -953,8 +953,9 @@ export function McpSection({ active = true, onChanged }: { active?: boolean; /**
   const clearOverlayFocus = useStore((s) => s.clearOverlayFocus);
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (settingsFocus !== "mcp-import") return;
-    setImporting(true);
+    if (settingsFocus !== "mcp-import" && settingsFocus !== "apps") return;
+    // "apps" only lands here; the import panel opens for "mcp-import" alone.
+    if (settingsFocus === "mcp-import") setImporting(true);
     sectionRef.current?.scrollIntoView?.({ block: "start" });
     clearOverlayFocus();
   }, [settingsFocus, clearOverlayFocus]);
