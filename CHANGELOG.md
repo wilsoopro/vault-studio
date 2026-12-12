@@ -38,6 +38,8 @@ The first version meant for public use.
   Brain, Connections and Settings. **Show all tools** shows the rest.
 - Pages this computer cannot use are hidden: Site Decoder without its separate
   program, Desktop apps anywhere but Windows, and Panels with no plugin.
+- Messages that point into Settings name the real place, for example
+  "Settings > Workspace > Home and notes".
 - The safety levels have one set of names on every screen: Ask me, Ask before
   changes, Don't ask, and No limits (timed).
 - The built-in test AI is called Demo AI, and says that it only repeats your
@@ -57,8 +59,11 @@ The first version meant for public use.
 - Projects with no project shows one line and one **New project** button.
 - Connections is a plain list: one row per tool with a status (Ready, Needs
   sign-in, Not tested yet, Not installed) and one button for the next step.
+  In Simple view that list is the whole page; the sign-in guides are one
+  **Guides** fold under **Show all tools**.
 - Voice commands is off until you turn it on in Settings → Assistant →
-  Advanced. Its button then sits in the top bar, where it cannot cover a page.
+  Advanced. Until then its page, menu entry, button and shortcut are all off.
+  Its button then sits in the top bar, where it cannot cover a page.
 - With no AI set up, the app says "No AI is set up yet." with one **Set up
   your AI** button. Screens a new user meets say "AI" or "AI service" where
   they used to say "provider".
@@ -94,6 +99,8 @@ The first version meant for public use.
 
 ### Known limits
 
+- Site Decoder is not available yet. It needs a separate program that is not
+  public yet. Its page stays hidden until that program is set up.
 - On Windows the built-in shell tool is switched off on purpose.
 - Commands can be boxed in only on Linux, with bubblewrap installed.
 - Google apps need your own Google client id and secret.

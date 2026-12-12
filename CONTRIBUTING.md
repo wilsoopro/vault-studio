@@ -35,9 +35,6 @@ Run these before you send a change. All three must pass.
 
 The leak scan fails if the tree holds personal or private strings, such as your
 login name, your home path or a private host name.
-It also refuses a tree that holds a `.desktop-data` folder, which `npm start`
-creates. Run the tests in a checkout where you have not started the app, or move
-that folder out first. Never commit it.
 
 Browser tests are slower and optional for small changes:
 

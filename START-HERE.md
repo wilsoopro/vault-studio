@@ -46,7 +46,7 @@ and **Finish later** closes it. You can open it again from the setup bar on Home
 5. **Safety level.** Choose how often Vault Studio asks before it acts:
    - **Ask me**: it asks before every action.
    - **Ask before changes**: reading is free; it asks before it changes anything.
-   - **Don't ask**: it asks only before it runs a shell command.
+   - **Don't ask**: it asks only before shell commands, sends and memory saves.
 
    If you are not sure, choose **Ask before changes**.
 

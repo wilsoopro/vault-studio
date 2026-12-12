@@ -20,9 +20,10 @@ page; **Simple view** switches back.
 | Connections | Connections |
 | Settings | Settings |
 
-Three pages are left out of the menu when this computer cannot use them:
-**Panels** with no plugin installed, **Site Decoder** unless its separate program
-is set up, and **Desktop apps** anywhere but Windows. Everything below that is
+Four pages are left out of the menu until they can be used: **Panels** with no
+plugin installed, **Site Decoder** unless its separate program is set up,
+**Desktop apps** anywhere but Windows, and **Voice commands** until you turn it
+on in Settings. Everything below that is
 not one of the six Simple view pages is under **Show all tools**.
 
 ## Start here: connect, work, review
@@ -153,12 +154,12 @@ folders alone does not isolate a program that is already running.
   Site) from read-only sources: a calendar MCP server, a Google or other
   secret ICS address (kept in the secret store), a team roster CSV in your
   vault (birthdays and work anniversaries, consent only, day and month only),
-  the Daily brief's tasks and your site's shift rhythm. Rules set importance,
+  the Daily brief's tasks and your week's repeating pattern. Rules set importance,
   reminders (desktop, browser or your own Slack DM, never in quiet hours) and
   drafts written to your vault; a draft is sent only after you approve a card.
   See [docs/CALENDAR-HUB.md](CALENDAR-HUB.md).
 - **Money (optional):** a PIN-locked bank and budget dashboard for Australian
-  banks, in Apps → Money with a card on Home. **Excluded by default**: set
+  banks, under the **Apps** group the menu gains once it is on, with a card on Home. **Excluded by default**: set
   `"apps": { "money": true }` in config.json and restart to install it. Import
   OFX, QIF or CSV exports from any bank or sync Up Bank with a read-only token,
   add manual accounts for net worth, and set budgets; all analysis is worked
@@ -207,13 +208,14 @@ folders alone does not isolate a program that is already running.
   type or say a command (open a view, the time, build status, open a link).
   It is off until you tick **Turn on Voice commands** in Settings → Assistant →
   Advanced. That adds a Voice commands button to the top bar and makes
-  **Ctrl+Alt+J** open it; the Voice commands page is under Work. Commands
+  **Ctrl+Alt+J** open it, and puts the Voice commands page under Work. Until
+  then all of it is off, and a direct link to the page shows one line. Commands
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
   import yours in Settings → Assistant → Advanced) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
   When your words match no phrase and a model is configured, Voice commands asks it
   which of your commands you meant, shows how it read you, and waits for
-  Confirm before anything that opens a link or runs on the laptop.
+  Confirm before anything that opens a link or runs on your computer.
   Honest limits: launching desktop apps and PowerShell commands are Windows
   only. They run only when the desktop agent is online on
   `127.0.0.1:8765` of the Studio host; otherwise Voice commands says so and runs
@@ -230,11 +232,10 @@ folders alone does not isolate a program that is already running.
   ![Settings, Tools & connections, Your AI: the AI for new chats and the AWS Bedrock sign-in card](screenshots/settings-your-ai.png)
 
   ![Settings, Tools & connections, Apps: one Connect button per app](screenshots/settings-apps.png)
-- **Site Decoder:** needs a separate program on this computer. Vault Studio
-  finds it in two ways only: the command already saved in its settings, or a
-  program named `slacker` on your PATH. It does not search folders for it.
-  The page is hidden unless the program is found; a direct link to it then
-  shows "This tool needs a program that is not installed."
+- **Site Decoder:** not available yet. Site Decoder needs a separate program
+  that is not public yet. Its page stays hidden until that program is set up;
+  a direct link to it shows "This tool needs a program that is not installed."
+  Vault Studio does not search folders for the program.
 - **Navigation:** the menu described at the top of this page. A page opened by
   a link, a shortcut or the command palette while in Simple view shows as a
   seventh entry tagged **Not in menu**. Every page is a `?view=` link.

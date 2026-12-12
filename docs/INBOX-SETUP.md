@@ -19,7 +19,7 @@ changes. Sending is off unless you turn it on (see "Sending a draft" below). Fol
 | Step | What Set up does | What you do |
 |---|---|---|
 | 1. Notes vault | Makes `Vault/` in Studio's first workspace folder, with `Daily/`, `Digests/`, a README and today's note, and saves it as your vault. Nothing that already exists is overwritten. | Press **Create my vault**. |
-| 2. Daily brief schedule | Turns on the Daily brief job at the time and on the days you pick (06:00 on your work days to start with), on an API provider such as Bedrock. | Pick the time and days, press **Turn on**. |
+| 2. Daily brief schedule | Turns on the Daily brief job at the time and on the days you pick (06:00 on your work days to start with), on an AI service with a key, such as AWS Bedrock. | Pick the time and days, press **Turn on**. |
 
 **Check again** reads everything afresh, for example after you add a folder or a provider.
 

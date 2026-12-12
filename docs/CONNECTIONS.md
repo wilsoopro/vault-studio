@@ -29,7 +29,9 @@ up**. Use the provider's own browser/terminal login.
 
 ![The Connections page before Check all is pressed: one row per tool, each with a status and one button](screenshots/connections.png)
 
-In **Configure agent CLIs** or **Settings → Tools & connections → Advanced → Agent CLIs**, **Sign in** on an installed
+In Simple view the page shows only this list. Under **Show all tools** it also has one **Guides** fold with the
+sign-in guides. In **Guides > Set up AI tools on this computer**, or in
+**Settings → Tools & connections → Advanced → Agent CLIs**, **Sign in** on an installed
 tool opens its own sign-in window on Windows, from loopback only. Studio never
 sees your password and checks again when its window gets focus. A saved toggle
 is configuration, not access.
@@ -50,7 +52,7 @@ Userscripts. Opening Settings runs only local checks: each CLI's version and
 login command, the AWS CLI, and the profile **names** in your AWS config file.
 The credentials file is never opened. Press **Check all** to load model lists
 too. On this board, **Install** and **Sign in** only show the official command
-to copy. Run it in your own terminal on the Studio host, then press Check all.
+to copy. Run it in your own terminal on the computer that runs Vault Studio, then press Check all.
 **Set up** opens the existing editor. **Test with one prompt** on a saved provider sends one
 short real prompt after you confirm it. It may cost a little, and it counts in
 Usage and the monthly budget.
@@ -62,7 +64,8 @@ Usage and the monthly budget.
    plan, a Team or Enterprise seat you have been given, or a Console account.
    Inside Claude Code, `/login` changes or renews login; `/status` shows the active
    identity and authentication method. `/logout` signs out.
-3. In Connections > Configure agent CLIs, enable **Use for chat** for Claude, then
+3. In Connections > Guides > Set up AI tools on this computer (under **Show all
+   tools**), enable **Use for chat** for Claude, then
    choose that CLI in Chat. Its official account owns billing and limits.
 4. A Claude subscription does not configure Studio's **Anthropic API provider**.
    That provider needs its own API key. Never paste a subscription token into its

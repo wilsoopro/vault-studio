@@ -591,7 +591,6 @@ by design, not a fault. <!-- README.md:739-807 -->
 
 1. Voice commands is off until you turn it on. Open **Settings**, then
    **Assistant**, open **Advanced** and tick **Turn on Voice commands**.
-   <!-- web/src/components/JarvisSettingsSection.tsx:64; web/src/lib/jarvis.ts:25 -->
    Then press **Ctrl+Alt+J**, press the Voice commands button in the top bar,
    or open **Work**, then **Voice commands**.
    <!-- README.md:172-184 -->

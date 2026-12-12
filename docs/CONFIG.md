@@ -579,7 +579,8 @@ approval card in the Brief view. The draft is posted to `brief.slack` only
 when that card is approved (`POST /api/approvals/<approvalId>`, the same
 route as chat, with `decision` exactly `approve` or `approve-session`; any
 value other than those and `deny` is a `400` and leaves the card waiting).
-This holds in every mode, with a YOLO grant active, and after
+This holds in every mode, with a YOLO grant active (`yolo`, shown in the app
+as **No limits (timed)**), and after
 "Approve for session". The channel comes from config; an approver's edit may
 change the text only. One send per draft (a second request is `409`); a card
 left unanswered for 15 minutes is denied. Email itself has no send path.
@@ -1788,7 +1789,7 @@ which one you meant. The model gets no tools and can only answer with a
 command from your list, a short plan of them, a one-line answer, or "none".
 
 - The reply is shown as **AI read that as: …** above the result.
-- A command that opens a link, runs on the laptop, or has more than one step
+- A command that opens a link, runs on your computer, or has more than one step
   always waits for **Confirm**; nothing runs on a guess.
 - With no usable model, or when it times out (20 s), Voice commands falls back to
   the closest commands by shared words and offers them as buttons.
