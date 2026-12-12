@@ -45,8 +45,23 @@ test.describe("projects", () => {
     const empty = page.getByTestId("projects-empty");
     await expect(empty).toContainText("No projects yet. Start one, or use a folder you have.");
     await expect(page.getByTestId("nav-project")).toHaveAttribute("data-project", "All projects");
+    // With no project the page is the empty state only: ONE New project button,
+    // no builds filter, no "0 of 0 build(s)", no "Select a build" line.
+    const view = page.getByTestId("builds-view");
+    await expect(view.getByRole("button", { name: "New project", exact: true })).toHaveCount(1);
+    await expect(page.getByTestId("ci-project-new")).toHaveCount(0);
+    await expect(page.getByTestId("ci-filter")).toHaveCount(0);
+    await expect(page.getByTestId("ci-search")).toHaveCount(0);
+    await expect(page.getByTestId("projects-no-builds")).toHaveCount(0);
+    await expect(view).not.toContainText("build(s)");
+    await expect(view).not.toContainText("No builds match");
+    await expect(view).not.toContainText("Select a build");
+    // The intro above is one short line.
+    await expect(page.getByTestId("section-intro-builds")).toContainText("A project is a folder with its notes, tasks and builds.");
     await empty.getByTestId("projects-empty-new").click();
     await expect(page.getByTestId("ci-project-new-form")).toBeVisible();
+    // The form replaces the empty state, so there is still no second New project button.
+    await expect(page.getByTestId("projects-empty")).toHaveCount(0);
     // Only the name is required; Advanced starts closed.
     await expect(page.getByTestId("ci-project-new-form-save")).toBeDisabled();
     await expect(page.getByTestId("ci-project-new-form-template")).toBeHidden();
@@ -56,7 +71,8 @@ test.describe("projects", () => {
     const repo = repoWithTests(server.root, "shift-report");
     await gotoApp(page, server);
     await openWorkView(page, "builds");
-    await page.getByTestId("ci-project-new").click();
+    // No project yet: the empty state carries the one New project button.
+    await page.getByTestId("projects-empty-new").click();
     const form = page.getByTestId("ci-project-new-form");
     await form.getByTestId("ci-project-new-form-name").fill("Shift report");
     await form.getByTestId("ci-project-new-form-from").selectOption("folder");
@@ -233,7 +249,7 @@ test.describe("projects", () => {
       await page.route("**/api/fs/dirs*", (route) =>
         route.fulfill({ json: { path: folder, parent: null, insideRoot: false, gitTop: fs.existsSync(path.join(folder, ".git")), entries: [], hidden: 0, truncated: false } }),
       );
-      await page.getByTestId("ci-project-new").click();
+      await page.getByTestId("projects-empty-new").click();
       const form = page.getByTestId("ci-project-new-form");
       await form.getByTestId("ci-project-new-form-name").fill(name);
       await form.getByTestId("ci-project-new-form-from").selectOption("folder");
@@ -333,6 +349,18 @@ test.describe("projects", () => {
     await page.getByTestId("projects-refresh").click();
     await expect(page.getByTestId("projects-notes-error")).toContainText("Notes could not be read. Press Refresh.");
     await expect(page.getByTestId("project-row")).toHaveCount(1);
+  });
+
+  test("projects but no builds: one line on how to start a task, and no builds filter", async ({ page, server, request }) => {
+    await register(request, server, makeRepo(server.root, "no-builds-repo"), "nobuilds", "No builds yet project");
+    await page.goto(appUrl(server, "intro=skip&view=builds"));
+    await expect(page.getByTestId("project-row")).toHaveCount(1);
+    await expect(page.getByTestId("projects-no-builds")).toHaveText("To start a task, open a project and press Start a build.");
+    await expect(page.getByTestId("ci-filter")).toHaveCount(0);
+    await expect(page.getByTestId("builds-view")).not.toContainText("No builds match");
+    // With a project the card head carries Refresh and New project again.
+    await expect(page.getByTestId("ci-project-new")).toBeVisible();
+    await expect(page.getByTestId("projects-refresh")).toBeVisible();
   });
 
   test("phone width: the Projects page does not scroll sideways", async ({ page, server, request }) => {

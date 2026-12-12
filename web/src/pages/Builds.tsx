@@ -38,7 +38,7 @@ import { createdLine, NewProjectForm, ProjectForm } from "../components/ProjectE
 import { ProjectHomeView, ProjectListView, type RowMessage } from "../components/ProjectViews";
 import { starterLine } from "../lib/brain-folders";
 import { addBrainFolderLive } from "../lib/brain-folders-live";
-import { ALL_PROJECTS_LABEL, STARTER_NOT_IN_BRAIN_LINE, activeProjectOf, buildsForProject, recentBuilds, setUpBuildsError } from "../lib/projects";
+import { ALL_PROJECTS_LABEL, NO_BUILDS_LINE, STARTER_NOT_IN_BRAIN_LINE, activeProjectOf, buildsForProject, projectsPageLayout, recentBuilds, setUpBuildsError } from "../lib/projects";
 
 const muted = { color: "var(--text-dim)", fontSize: 13 } as const;
 const errText = { color: "var(--danger)", fontSize: 13 } as const;
@@ -419,6 +419,8 @@ export function Builds() {
   const projectsBrainError = useStore((s) => s.projectsBrainError);
   const ids = { filter: useId(), project: useId(), search: useId() };
   const [builds, setBuilds] = useState<Build[]>([]);
+  /** False until the first read lands, so "no builds" is never shown as a guess. */
+  const [buildsRead, setBuildsRead] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [err, setErr] = useState<string | undefined>();
@@ -436,7 +438,7 @@ export function Builds() {
   const projects = useMemo(() => (allProjects ?? []).flatMap((p) => (p.build ? [p.build] : [])), [allProjects]);
 
   const loadBuilds = useCallback(() => {
-    api.listBuilds().then((b) => { setBuilds(b); setErr(undefined); }).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+    api.listBuilds().then((b) => { setBuilds(b); setBuildsRead(true); setErr(undefined); }).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(() => {
     loadBuilds();
@@ -518,6 +520,9 @@ export function Builds() {
     return buildsForProject(builds, active).filter((b) => f.match(b.status) && (!q || b.title.toLowerCase().includes(q) || b.id.includes(q)));
   }, [builds, filter, active, search]);
   const editingProject = projects.find((p) => p.id === editing);
+  // With no project the page is its empty state only; the builds filter needs a build to filter.
+  const pageLayout = projectsPageLayout(allProjects?.length, buildsRead ? builds.length : undefined);
+  const noProjects = allProjects?.length === 0;
 
   return (
     <section aria-label="Projects" data-testid="builds-view" className="vs-scroll" style={{ flex: 1, minHeight: 0, padding: 16 }}>
@@ -531,10 +536,12 @@ export function Builds() {
           title="Your projects"
           testId="ci-projects"
           actions={
-            <>
-              <button type="button" className="vs-btn-ghost vs-btn" data-testid="projects-refresh" onClick={() => void refreshProjects()}>Refresh</button>
-              <button type="button" className="vs-btn" data-testid="ci-project-new" onClick={() => { setCreating(true); setEditing(undefined); setMsg(undefined); }}>New project</button>
-            </>
+            pageLayout.headActions ? (
+              <>
+                <button type="button" className="vs-btn-ghost vs-btn" data-testid="projects-refresh" onClick={() => void refreshProjects()}>Refresh</button>
+                <button type="button" className="vs-btn" data-testid="ci-project-new" onClick={() => { setCreating(true); setEditing(undefined); setMsg(undefined); }}>New project</button>
+              </>
+            ) : undefined
           }
         >
           {creating && (
@@ -546,7 +553,8 @@ export function Builds() {
               onCancel={() => setCreating(false)}
             />
           )}
-          <ProjectListView
+          {/* While the New project form is open on an empty list, the empty state (and its button) steps aside. */}
+          {!(creating && noProjects) && <ProjectListView
             projects={allProjects}
             error={projectsError}
             brainError={projectsBrainError}
@@ -571,7 +579,7 @@ export function Builds() {
             onEdit={(id) => { setEditing(id); setCreating(false); setMsg(undefined); }}
             onRemove={setRemoving}
             onNew={() => setCreating(true)}
-          />
+          />}
           {msg && <div role="status" data-testid="ci-project-msg" className={msg.ok ? "vs-cc-muted" : "vs-cc-err"}>{msg.text}</div>}
         </OpsCard>
       </div>
@@ -604,6 +612,8 @@ export function Builds() {
         Vault Studio forgets the project's build set-up and its backlog. The folder, its notes, its branches and past build records stay. A project
         with a build that is queued, running or waiting for review cannot be removed.
       </ConfirmDialog>
+      {pageLayout.builds === "hint" && <p style={muted} data-testid="projects-no-builds">{NO_BUILDS_LINE}</p>}
+      {pageLayout.builds === "filter" && (
       <div className="vs-ci-grid" style={{ display: "grid", gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 16, alignItems: "start" }}>
         <nav aria-label="Builds" className="vs-card" style={{ padding: 10 }}>
           <Field label="Show" htmlFor={ids.filter}>
@@ -653,6 +663,7 @@ export function Builds() {
           )}
         </div>
       </div>
+      )}
     </section>
   );
 }

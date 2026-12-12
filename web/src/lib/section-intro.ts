@@ -12,7 +12,7 @@ export const SECTION_INTROS: Record<AppView, string> = {
   home: "Your starting point: today's note, sessions, builds waiting for review and the next automation at a glance. Open it first, then jump into any view.",
   chat: "Chat with your AI. Each pane is a separate chat.",
   "command-centre": "One operating picture: what needs action, what needs attention and what is healthy, your saved commands, and the build loop with its kill switch below.",
-  builds: "Every project is a folder: its notes, its tasks and its builds. A build is one task in a project. Open one to see its diff and checks before you accept or reject it.",
+  builds: "A project is a folder with its notes, tasks and builds.",
   panels: "Panels added by plugins in your data home. Each one runs in a sandboxed frame and can only read its own plugin's data.",
   brief: "A catch-up of your unread mail with draft replies, made by the Morning brief automation. Nothing is sent unless you approve it: use it to clear your inbox each morning.",
   brain: "A map of your projects and how they connect, built from each project's own notes. Use it to get your bearings and to search across every project at once.",
