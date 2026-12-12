@@ -10,7 +10,7 @@ import type { AppView } from "./views";
 export const SECTION_INTROS: Record<AppView, string> = {
   connections: "Set up your agent logins, choose AWS access, and attach folders, MCP tools and reviewed skills. Connection status only reflects actual checks.",
   home: "Your starting point: today's note, sessions, builds waiting for review and the next automation at a glance. Open it first, then jump into any view.",
-  chat: "Talk to your agents. Each pane is its own session with its own AI, model and safety level; tool calls ask before they act unless you trust them.",
+  chat: "Chat with your AI. Each pane is a separate chat.",
   "command-centre": "One operating picture: what needs action, what needs attention and what is healthy, your saved commands, and the build loop with its kill switch below.",
   builds: "Every project is a folder: its notes, its tasks and its builds. A build is one task in a project. Open one to see its diff and checks before you accept or reject it.",
   panels: "Panels added by plugins in your data home. Each one runs in a sandboxed frame and can only read its own plugin's data.",

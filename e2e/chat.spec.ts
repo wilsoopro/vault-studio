@@ -1,4 +1,57 @@
-import { test, expect, gotoApp } from "./fixtures";
+import { test, expect, gotoApp, appUrl } from "./fixtures";
+
+// A plain browser context has no stored menu choice, so it gets Simple view (what a new user sees).
+test.describe("chat in Simple view", () => {
+  test("says chat, hides the pane furniture, and typing with no chat open creates the chat", async ({ browser, server }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await page.goto(appUrl(server));
+    const sidebar = page.getByTestId("sidebar");
+    await expect(sidebar).toBeVisible();
+    await expect(page.getByTestId("new-session")).toHaveText("+ New chat");
+    await expect(page.getByTestId("chats-empty")).toHaveText("No chats yet. Press New chat.");
+    const empty = page.getByTestId("empty-transcript");
+    await expect(empty).toContainText("No chat open");
+    await expect(empty).toContainText("Type a message below to start one.");
+    // The one tip a new user needs stays; the slash-command and palette tips do not.
+    await expect(page.getByTestId("empty-tips").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("empty-tips")).toContainText("sends");
+    // Nothing a user reads on the page says "session".
+    await expect(page.getByTestId("chat-view")).not.toContainText(/session/i);
+
+    // One pane: no "Empty pane" row, no "active" chip, no pane switcher, no banner.
+    await expect(page.getByTestId("pane-head")).toHaveCount(0);
+    await expect(page.getByTestId("pane-active-chip")).toHaveCount(0);
+    await expect(page.getByTestId("layout-picker")).toHaveCount(0);
+    await expect(page.getByTestId("section-intro-chat")).toHaveCount(0);
+
+    // A new user can type at once: the first message creates the chat.
+    const input = page.getByTestId("composer-input");
+    await expect(input).toHaveAttribute("placeholder", "Message your AI. Enter sends.");
+    await expect(input).toBeEditable();
+    await input.fill("hello from a new user");
+    await input.press("Enter");
+    await expect(page.getByTestId("user-message")).toHaveText("hello from a new user");
+    await expect(page.getByTestId("assistant-message")).toContainText("echo: hello from a new user");
+    await expect(page.getByTestId("session-row")).toHaveCount(1);
+    await expect(page.getByTestId("chats-empty")).toHaveCount(0);
+    // The pane now names its chat, still with no "active" chip.
+    await expect(page.getByTestId("pane-head")).toBeVisible();
+    await expect(page.getByTestId("pane-active-chip")).toHaveCount(0);
+    await expect(page.getByTestId("end-session-button")).toHaveText("End chat");
+    await ctx.close();
+  });
+
+  test("Show all tools keeps the pane switcher, the active chip and the long hint", async ({ page, server }) => {
+    await gotoApp(page, server);
+    await expect(page.getByTestId("layout-picker")).toBeVisible();
+    await expect(page.getByTestId("pane-head")).toContainText("Empty pane");
+    await expect(page.getByTestId("pane-active-chip")).toBeVisible();
+    await expect(page.getByTestId("empty-tips").locator("li")).toHaveCount(3);
+    await expect(page.getByTestId("section-intro-chat")).toHaveText(/Chat with your AI\. Each pane is a separate chat\./);
+    await expect(page.getByTestId("composer-input")).toHaveAttribute("placeholder", /Shift\+Enter for newline/);
+  });
+});
 
 test.describe("chat", () => {
   test("sends a message and streams the echo reply", async ({ page, server }) => {

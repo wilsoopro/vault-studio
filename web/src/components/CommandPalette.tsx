@@ -24,8 +24,8 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     const activePane = store.activePaneId;
     return [
-      { id: "new", label: "New session", run: () => void store.newSession(activePane) },
-      { id: "fork", label: "Fork current session", run: () => { const p = store.panes.find((x) => x.id === activePane); if (p?.sessionId) void store.forkSession(p.sessionId); } },
+      { id: "new", label: "New chat", run: () => void store.newSession(activePane) },
+      { id: "fork", label: "Fork current chat", run: () => { const p = store.panes.find((x) => x.id === activePane); if (p?.sessionId) void store.forkSession(p.sessionId); } },
       { id: "optimize", label: "Optimise draft", run: () => void store.optimizeDraft(activePane) },
       { id: "yolo", label: "Turn on No limits (default time)", run: () => void store.activateYolo((store.config?.yolo.defaultDuration ?? 30) * 60) },
       { id: "theme", label: `Next theme (now ${themeInfo(store.theme).label})`, run: () => store.setTheme(nextTheme(store.theme)) },

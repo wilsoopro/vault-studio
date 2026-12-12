@@ -15,6 +15,8 @@ import { Transcript } from "./Transcript";
 import { Composer } from "./Composer";
 import { DeckPanel } from "./DeckPanel";
 import { MODAL_SELECTOR, composerInput, focusComposerAtEnd, focusInputAtEnd, pasteTargetText, shouldTypeToFocus } from "../lib/composer-focus";
+import { CHAT_WORDS, activeChipShown, paneHeadShown } from "../lib/chat-words";
+import { useShowAllTools } from "../lib/rail-mode";
 
 // Chat window UX: memoised, so a keystroke in one pane (a new pane object for
 // it alone) does not re-render the other panes.
@@ -24,8 +26,12 @@ const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
   const sessions = useStore((s) => s.sessions);
   const endSession = useStore((s) => s.endSession);
   const [deckOpen, setDeckOpen] = useState(false);
-  const title = pane.sessionId ? (sessions.find((s) => s.id === pane.sessionId)?.title ?? "Session") : "Empty pane";
+  const title = pane.sessionId ? (sessions.find((s) => s.id === pane.sessionId)?.title ?? CHAT_WORDS.untitled) : CHAT_WORDS.emptyPane;
   const active = pane.id === activePaneId;
+  // Simple view with one pane: no "Empty pane" row and no "active" chip (there is nothing to tell apart).
+  const simple = !useShowAllTools();
+  const paneCount = useStore((s) => s.layout);
+  const headShown = paneHeadShown({ simple, paneCount, hasChat: Boolean(pane.sessionId) });
   // Overhaul G: which tab of the strip this pane shows (1-based).
   const tabIndex = useStore((s) => (pane.sessionId ? s.tabs.findIndex((t) => t.id === pane.sessionId) : -1));
 
@@ -37,14 +43,15 @@ const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
       className="vs-pane"
       onMouseDownCapture={() => setActivePane(pane.id)}
     >
-      <header className="vs-pane-head">
+      {headShown && (
+      <header className="vs-pane-head" data-testid="pane-head">
         <span className="vs-pane-title">{title}</span>
         {tabIndex >= 0 && (
           <span className="vs-chip vs-pane-tab-chip" data-testid="pane-tab-chip" title="The tab this pane shows">
             tab {tabIndex + 1}
           </span>
         )}
-        {active && <span className="vs-chip">active</span>}
+        {activeChipShown({ simple, paneCount, active }) && <span className="vs-chip" data-testid="pane-active-chip">active</span>}
         {pane.sessionId && (
           <button
             type="button"
@@ -62,13 +69,14 @@ const ChatPane = memo(function ChatPane({ pane }: { pane: Pane }) {
             type="button"
             className="vs-btn-ghost vs-btn"
             data-testid="end-session-button"
-            title="End this session"
+            title={CHAT_WORDS.endHelp}
             onClick={() => void endSession(pane.sessionId!)}
           >
-            End session
+            {CHAT_WORDS.end}
           </button>
         )}
       </header>
+      )}
       {deckOpen && pane.sessionId ? (
         <div className="vs-pane-body-split">
           <Transcript sessionId={pane.sessionId} paneId={pane.id} />

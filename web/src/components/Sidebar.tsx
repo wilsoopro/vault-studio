@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMeta } from "@shared/types";
 import { useStore } from "../store";
 import { activeProjectOf, chatGroupLabel, chatsForProject } from "../lib/projects";
+import { CHAT_WORDS } from "../lib/chat-words";
 
 export function Sidebar() {
   const sessions = useStore((s) => s.sessions);
@@ -106,7 +107,7 @@ export function Sidebar() {
         id="vs-sidebar"
         className="vs-sidebar"
         data-open={sidebarOpen}
-        aria-label="Sessions"
+        aria-label={CHAT_WORDS.list}
         data-testid="sidebar"
         onKeyDown={onDrawerKeyDown}
         {...(sidebarOpen ? { role: "dialog", "aria-modal": true } : {})}
@@ -126,11 +127,11 @@ export function Sidebar() {
               void newSession(activePaneId);
             }}
           >
-            + New session
+            + {CHAT_WORDS.newChat}
           </button>
         </div>
         <div style={{ padding: 8 }}>
-          <input className="vs-input" aria-label="Search sessions" data-testid="session-search" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="vs-input" aria-label={CHAT_WORDS.search} data-testid="session-search" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {activeProject && (
           <div data-testid="chat-project-filter" data-showing={showAll ? "all" : "project"} style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", padding: "0 12px 8px", fontSize: 12, color: "var(--text-dim)" }}>
@@ -175,7 +176,7 @@ export function Sidebar() {
                       data-testid="session-rename"
                       style={{ fontSize: 12 }}
                       onClick={() => {
-                        const title = window.prompt("Rename session", s.title);
+                        const title = window.prompt(CHAT_WORDS.rename, s.title);
                         if (title) void renameSession(s.id, title);
                       }}
                     >
@@ -198,9 +199,9 @@ export function Sidebar() {
               ))}
             </div>
           ))}
-          {sessions.length === 0 && <div style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }}>No sessions yet. Click + New session to start one.</div>}
+          {sessions.length === 0 && <div style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }} data-testid="chats-empty">{CHAT_WORDS.noChats}</div>}
           {sessions.length > 0 && activeProject && !showAll && grouped.length === 0 && !query && (
-            <div data-testid="chat-project-empty" style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }}>No chats in this project yet. Click + New session.</div>
+            <div data-testid="chat-project-empty" style={{ color: "var(--text-faint)", padding: 10, fontSize: 13 }}>{CHAT_WORDS.noChatsInProject}</div>
           )}
         </div>
       </aside>

@@ -1676,7 +1676,7 @@ export const useStore = create<StoreState>((set, get) => {
       let created = false;
       try {
         const meta = await api.createSession({
-          title: "New session",
+          title: "New chat",
           ...(provider ? { provider } : {}),
           ...(provider && pane?.model ? { model: pane.model } : {}),
           ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),

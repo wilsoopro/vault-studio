@@ -94,6 +94,7 @@ import { Brief } from "./pages/Brief";
 import { Brain } from "./pages/Brain";
 import { JarvisPage } from "./pages/Jarvis";
 import { JarvisHost, VoiceCommandsButton } from "./components/JarvisHost";
+import { useShowAllTools } from "./lib/rail-mode";
 import { CalendarHubNotifier } from "./components/CalendarHubNotifier";
 import { VaultIntro } from "./components/VaultIntro";
 import { SetupWizard } from "./components/SetupWizard";
@@ -119,6 +120,7 @@ export function App() {
   const theme = useStore((s) => s.theme);
   const rainEnabled = useStore((s) => s.rainEnabled);
   const layout = useStore((s) => s.layout);
+  const showAllTools = useShowAllTools();
   const view = useStore((s) => s.view);
   const needsSetup = useStore((s) => s.config?.needsSetup ?? false);
   const introAutomations = useStore((s) => s.config?.intro?.runAutomations);
@@ -275,7 +277,7 @@ export function App() {
             type="button"
             className="vs-btn-ghost vs-btn vs-menu-btn"
             data-testid="sidebar-toggle"
-            aria-label="Sessions"
+            aria-label="Chats"
             aria-controls="vs-sidebar"
             aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -290,7 +292,8 @@ export function App() {
           </button>
         )}
         <strong className="vs-brand">Vault Studio</strong>
-        {view === "chat" && (
+        {/* Simple view has no pane layout picker: it stays on the layout already chosen (one pane for a new user). */}
+        {view === "chat" && showAllTools && (
           <div className="vs-topbar-nav">
             <div className="vs-seg" role="group" aria-label="Pane layout" data-testid="layout-picker">
               {([1, 2, 4] as const).map((n) => (
@@ -337,8 +340,9 @@ export function App() {
             </div>
           )}
           {/* Wave 1: chat has no title row, so its intro is a slim strip above the
-              panes; dismissed, it takes no space (restore from Settings → Home). */}
-          {view === "chat" && (
+              panes; dismissed, it takes no space (restore from Settings → Home).
+              Simple view shows none: its one pane needs no explaining. */}
+          {view === "chat" && showAllTools && (
             <div className="vs-chat-intro" inert={sidebarOpen}>
               <SectionIntro view="chat" compact />
             </div>

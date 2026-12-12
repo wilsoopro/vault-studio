@@ -159,7 +159,7 @@ test.describe("phone layout", () => {
     await toggle.click();
     await expect(sidebar).toHaveAttribute("role", "dialog");
     await expect(sidebar).toHaveAttribute("aria-modal", "true");
-    await expect(sidebar).toHaveAccessibleName(/sessions/i);
+    await expect(sidebar).toHaveAccessibleName(/chats/i);
     await expect.poll(focusInDrawer).toBe(true);
     for (const sel of ["[data-testid=composer-input]", "[data-testid=pane-grid]", "[data-testid=view-switch]", "[data-testid=settings-button]"]) {
       expect(await inert(sel), `${sel} inert`).toBe(true);

@@ -52,6 +52,8 @@ import { composerMayTakeFocus, focusInputAtEnd } from "../lib/composer-focus";
 import { TRANSCRIPT_PAGE_EVENT } from "../lib/transcript-follow";
 import { imageFilesFrom, MAX_CHAT_IMAGES, prepareChatImage, type ChatImage } from "../lib/chat-images";
 import { Paperclip } from "@phosphor-icons/react";
+import { composerHint } from "../lib/chat-words";
+import { useShowAllTools } from "../lib/rail-mode";
 
 /** The composer's menus; one is open at a time. */
 type ComposerMenu = "agent" | "model" | "approval";
@@ -159,6 +161,7 @@ export function Composer({ pane }: { pane: Pane }) {
   });
   // With 2 or 4 panes the chips get shorter (icons for agent and approval); nothing folds away.
   const compact = useStore((s) => s.layout > 1);
+  const simple = !useShowAllTools();
   // The one composer menu open now (model, agent or approval), and the search a `/model` opened it with.
   const [menu, setMenu] = useState<ComposerMenu | null>(null);
   const [modelQuery, setModelQuery] = useState("");
@@ -597,7 +600,7 @@ export function Composer({ pane }: { pane: Pane }) {
           aria-label="Message"
           data-testid="composer-input"
           rows={compact ? 1 : 2}
-          placeholder={compact ? "Message… (Enter to send)" : "Message… (Enter to send, Shift+Enter for newline, Ctrl+Shift+Enter to optimise)"}
+          placeholder={composerHint({ simple, compact })}
           value={pane.draft}
           onChange={(e) => patchPane(pane.id, { draft: e.target.value })}
           onKeyDown={onKeyDown}

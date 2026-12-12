@@ -52,7 +52,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
   }
 
   return (
-    <aside className="vs-deck-panel" data-testid="deck-panel" aria-label="Session artifacts, runs and export">
+    <aside className="vs-deck-panel" data-testid="deck-panel" aria-label="Chat artifacts, runs and saving to your vault">
       <div className="vs-deck-head">
         <strong>Deck</strong>
         <button type="button" className="vs-btn-ghost vs-btn" onClick={load}>Refresh</button>
@@ -82,7 +82,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
       <section aria-labelledby={`deck-art-${sessionId}`}>
         <h4 id={`deck-art-${sessionId}`}>Artifacts ({artifacts.length})</h4>
         {artifacts.length === 0 ? (
-          <div className="vs-cc-muted">Files this session's tools write appear here.</div>
+          <div className="vs-cc-muted">Files this chat's tools write appear here.</div>
         ) : (
           <ul className="vs-deck-list" data-testid="deck-artifacts">
             {artifacts.map((a) => (

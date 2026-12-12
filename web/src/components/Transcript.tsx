@@ -20,6 +20,8 @@ import { ApprovalCard, DiffCard, LessonsAppliedChip, Markdown, OptionsChips, Tok
 import { ProviderSetupPrompt } from "./OnboardingPrompts";
 import { sessionProviderPrompt, showProviderPrompt } from "../lib/onboarding";
 import { NEW_CHAT_LINE, startersFor } from "../lib/starters";
+import { CHAT_WORDS, noChatOpenHelp } from "../lib/chat-words";
+import { useShowAllTools } from "../lib/rail-mode";
 import { friendlyError, type FixAction } from "../lib/friendly-errors";
 import { CLI_AGENT_SPEC } from "../lib/cli-agent";
 import type { ThemeId } from "../lib/theme";
@@ -200,6 +202,7 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
   });
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const simple = !useShowAllTools();
   const isActivePane = useCallback(() => useStore.getState().activePaneId === paneId, [paneId]);
   const { showJump, jumpToLatest, followEnd } = useTranscriptFollow(scrollRef, contentRef, sessionId, isActivePane);
   const items = chat?.items ?? NO_ITEMS;
@@ -232,19 +235,24 @@ export const Transcript = memo(function Transcript({ sessionId, paneId }: { sess
       <div className="vs-scroll vs-empty" data-testid="empty-transcript">
         <div className="vs-empty-inner">
           <div className="vs-empty-icon" aria-hidden="true">✦</div>
-          <div className="vs-empty-title">No session in this pane</div>
-          <div className="vs-empty-sub">Pick a session from the sidebar or start typing to create one.</div>
+          <div className="vs-empty-title">{CHAT_WORDS.noChatOpen}</div>
+          <div className="vs-empty-sub">{noChatOpenHelp(simple)}</div>
           {showProviderPrompt({ providerType }) && <ProviderSetupPrompt />}
-          <ul className="vs-empty-tips">
+          <ul className="vs-empty-tips" data-testid="empty-tips">
             <li>
               <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a line
             </li>
-            <li>
-              <span className="mono">/model</span>, <span className="mono">/agent</span>, <span className="mono">/clear</span> work in the composer
-            </li>
-            <li>
-              <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette
-            </li>
+            {/* Simple view keeps the one tip a new user needs; the slash commands and the palette are for "Show all tools". */}
+            {!simple && (
+              <>
+                <li>
+                  <span className="mono">/model</span>, <span className="mono">/agent</span>, <span className="mono">/clear</span> work in the composer
+                </li>
+                <li>
+                  <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette
+                </li>
+              </>
+            )}
           </ul>
         </div>
       </div>
