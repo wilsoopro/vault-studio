@@ -82,6 +82,33 @@ test.describe("destination navigation", () => {
     await expect(page.getByTestId("view-panels")).toHaveCount(0);
   });
 
+  test("Desktop apps is hidden where it cannot run, and its direct link still opens", async ({ page, server }) => {
+    // Answer as a server that is not on Windows would, whatever this machine is.
+    await page.route("**/api/desktop-apps*", async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as Record<string, unknown>;
+      await route.fulfill({ response: res, json: { ...body, supported: false } });
+    });
+    await gotoApp(page, server);
+    await page.getByTestId("nav-dest-work").click();
+    await expect(page.getByTestId("view-pipeline")).toBeVisible();
+    await expect(page.getByTestId("view-desktop-apps")).toHaveCount(0);
+    // Visibility only: the link opens the page and the menu shows where the user is.
+    await page.goto(appUrl(server, "intro=skip&view=desktop-apps"));
+    await expect(page.getByTestId("view-desktop-apps")).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Desktop apps is in the menu where it can run", async ({ page, server }) => {
+    await page.route("**/api/desktop-apps*", async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as Record<string, unknown>;
+      await route.fulfill({ response: res, json: { ...body, supported: true } });
+    });
+    await gotoApp(page, server);
+    await page.getByTestId("nav-dest-work").click();
+    await expect(page.getByTestId("view-desktop-apps")).toBeVisible();
+  });
+
   test("legacy deep links still open, expanded under their destination", async ({ page, server }) => {
     await page.goto(appUrl(server, "intro=skip&view=pipeline"));
     await expect(page.getByTestId("view-pipeline")).toHaveAttribute("aria-current", "page");
