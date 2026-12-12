@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AWS_CLI_INSTALL_URL } from "@shared/bedrock";
-import { bedrockFailure } from "../lib/bedrock-card";
+import { awsCliInstallUrl, AWS_CLI_INSTALL_URL } from "@shared/bedrock";
+import { awsSignInLine, bedrockFailure } from "../lib/bedrock-card";
 import {
   BedrockSignInCardView,
   credentialsFromFields,
@@ -81,6 +81,32 @@ describe("BedrockSignInCardView", () => {
     expect(has(html, "bedrock-signin")).toBe(false);
   });
 
+  it("the Install link is the one for this computer when the page gives it", () => {
+    const html = render({ cli: "missing", installUrl: awsCliInstallUrl("Mozilla/5.0 (Windows NT 10.0; Win64; x64)") });
+    expect(html).toContain(`href="${AWS_CLI_INSTALL_URL}#install-windows"`);
+  });
+
+  it("no sign-in window on this computer: the command to run, grey and copyable, never a red dead end", () => {
+    const html = render({ signIn: awsSignInLine({ opened: false, command: "aws login --profile work" }) });
+    expect(html).toContain("Run this in your terminal, then press Test connection:");
+    expect(html).toMatch(/data-testid="bedrock-signin-command"[^>]*>aws login --profile work</);
+    expect(html).not.toContain("var(--danger)");
+    // A window that did open shows no command.
+    const opened = render({ signIn: awsSignInLine({ opened: true, command: "aws login" }) });
+    expect(opened).toContain("A sign-in window opened.");
+    expect(has(opened, "bedrock-signin-command")).toBe(false);
+  });
+
+  it("saved keys and a model reply use the same icon tick", () => {
+    const saved = render({ choice: "keys", saved: "keys" });
+    expect(saved).toMatch(/color:var\(--ok\)[^>]*><svg[^]*Saved/);
+    expect(saved).not.toContain("✓");
+    const models = [{ id: "m1", name: "Model One" }];
+    const replied = render({ test: { state: "pass", models }, defaultModel: "m1", prompt: { state: "pass" } });
+    expect(replied).toContain("The model replied.");
+    expect(replied).not.toContain("✓");
+  });
+
   it("AWS CLI check running: a loading line, no button yet", () => {
     const html = render({ cli: "checking" });
     expect(has(html, "bedrock-cli-checking")).toBe(true);
@@ -128,7 +154,11 @@ describe("BedrockSignInCardView", () => {
     ];
     const html = render({ test: { state: "pass", models }, defaultModel: "amazon.nova-pro-v1:0" });
     expect(has(html, "bedrock-test-pass")).toBe(true);
-    expect(html).toContain("✓ Connected. 2 models found.");
+    // The tick is the Check icon in the theme's colour: no text glyph, no hard-coded colour.
+    expect(html).toContain("Connected. 2 models found.");
+    expect(html).toMatch(/color:var\(--ok\)[^>]*><svg/);
+    expect(html).not.toContain("✓");
+    expect(html).not.toMatch(/#[0-9a-f]{6}/i);
     expect(html).toContain("Claude Sonnet 4.5");
     expect(html).toContain("Nova Pro");
     expect(html).toMatch(/<input[^>]*data-testid="bedrock-model-amazon\.nova-pro-v1:0"[^>]*checked=""/);

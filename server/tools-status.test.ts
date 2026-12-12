@@ -112,6 +112,16 @@ describe("chatProbe", () => {
     expect(r.error).toContain("AccessDenied");
   });
 
+  it("scrubs stored secret values out of an error event and a thrown error", async () => {
+    const stored = ["stored-key-value-one", "stored-key-value-two"];
+    const event = await chatProbe(fakeProvider([{ type: "error", message: "The key stored-key-value-one was refused" }]), "m", 45_000, stored);
+    expect(event.error).toContain("was refused");
+    expect(event.error).not.toContain("stored-key-value-one");
+    const thrown = await chatProbe(fakeProvider([], { throws: "bad signature for stored-key-value-two" }), "m", 45_000, stored);
+    expect(thrown.error).toContain("bad signature");
+    expect(thrown.error).not.toContain("stored-key-value-two");
+  });
+
   it("reports a thrown error and an empty reply", async () => {
     expect((await chatProbe(fakeProvider([], { throws: "boom" }), "m")).error).toContain("boom");
     expect((await chatProbe(fakeProvider([]), "m")).error).toContain("no text");

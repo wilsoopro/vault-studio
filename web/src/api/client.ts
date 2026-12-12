@@ -544,7 +544,8 @@ export const api = {
   checkUpdate: () => req<UpdateView>("/api/update"),
   /** Opens the AWS sign-in (aws sso login or aws configure) in a window on this computer. Sends no credentials. */
   awsLogin: (profile?: string, browser = false) =>
-    req<{ ok: boolean; command?: string }>("/api/tools/aws/login", {
+    // `opened: false`: no window could be opened on this computer; `command` is what to run in a terminal.
+    req<{ ok: boolean; opened?: boolean; command?: string }>("/api/tools/aws/login", {
       method: "POST",
       // `browser`: ask for the browser sign-in (aws login) rather than aws configure.
       body: JSON.stringify({ ...(profile ? { profile } : {}), ...(browser ? { browser: true } : {}) }),

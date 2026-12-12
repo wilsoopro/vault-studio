@@ -144,4 +144,14 @@ export function bedrockFailure(code: BedrockErrorCode | undefined, opts: { regio
   }
 }
 
+/**
+ * The line after "Sign in with AWS" (or "Refresh AWS sign-in"): a window
+ * opened, or, where Studio cannot open one (not Windows), the command to run
+ * in a terminal. The second is a next step, not a failure.
+ */
+export function awsSignInLine(r: { opened?: boolean; command?: string }): { ok: true; text: string; command?: string } {
+  if (r.opened === false && r.command) return { ok: true, text: "Run this in your terminal, then press Test connection:", command: r.command };
+  return { ok: true, text: "A sign-in window opened. Finish there, then press Test connection." };
+}
+
 export { AWS_CLI_INSTALL_URL };

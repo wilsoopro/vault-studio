@@ -182,9 +182,14 @@ export function chatProbeTimeoutMs(type: string | undefined): number {
   return type === "cli" ? 180_000 : 45_000;
 }
 
-/** One short prompt, no tools, capped in time and in reply length. */
-export async function chatProbe(provider: Provider, model: string, timeoutMs = 45_000): Promise<ChatProbeResult> {
+/**
+ * One short prompt, no tools, capped in time and in reply length.
+ * `secrets`: stored values (keys, tokens) scrubbed out of an error message
+ * before it is returned, on top of the pattern-based scrub.
+ */
+export async function chatProbe(provider: Provider, model: string, timeoutMs = 45_000, secrets: readonly string[] = []): Promise<ChatProbeResult> {
   const started = Date.now();
+  const scrub = (s: string): string => redactString(s, { secrets: [...secrets] }).slice(0, 500);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let text = "";
@@ -198,7 +203,7 @@ export async function chatProbe(provider: Provider, model: string, timeoutMs = 4
       if (ev.type === "text") {
         if (text.length < 200) text += ev.delta;
       } else if (ev.type === "token_usage") usage = { in: ev.in, out: ev.out };
-      else if (ev.type === "error") return { ok: false, error: redactString(ev.message).slice(0, 500), ms: Date.now() - started };
+      else if (ev.type === "error") return { ok: false, error: scrub(ev.message), ms: Date.now() - started };
     }
     if (ctrl.signal.aborted) return { ok: false, error: `No reply within ${Math.round(timeoutMs / 1000)} s.`, ms: Date.now() - started };
     const reply = text.trim().slice(0, 200);
@@ -206,7 +211,7 @@ export async function chatProbe(provider: Provider, model: string, timeoutMs = 4
     return { ok: true, reply, ...(usage ? { usage } : {}), ms: Date.now() - started };
   } catch (e) {
     const msg = ctrl.signal.aborted ? `No reply within ${Math.round(timeoutMs / 1000)} s.` : (e as Error).message;
-    return { ok: false, error: redactString(msg).slice(0, 500), ms: Date.now() - started };
+    return { ok: false, error: scrub(msg), ms: Date.now() - started };
   } finally {
     clearTimeout(timer);
   }

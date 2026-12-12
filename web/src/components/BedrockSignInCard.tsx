@@ -15,7 +15,8 @@
  * react-dom/server); BedrockSignInCard holds the state and the API calls.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { BEDROCK_REGIONS, bedrockConsoleUrl, type BedrockAuthMode } from "@shared/bedrock";
+import { Check } from "@phosphor-icons/react";
+import { awsCliInstallUrl, BEDROCK_REGIONS, bedrockConsoleUrl, type BedrockAuthMode } from "@shared/bedrock";
 import { api, type AwsStatus, type BedrockCredentialsInput } from "../api/client";
 import { useStore } from "../store";
 import {
@@ -23,6 +24,7 @@ import {
   bedrockFailure,
   bedrockProviderName,
   bedrockRegionOf,
+  awsSignInLine,
   bedrockSaveBody,
   choiceForAuth,
   modelChoices,
@@ -62,8 +64,10 @@ export interface BedrockSignInCardViewProps {
   region: string;
   fields: BedrockCardFields;
   busy?: boolean;
-  /** One line after Sign in with AWS: a window opened, or why it could not. */
-  signIn?: { ok: boolean; text: string };
+  /** One line after Sign in with AWS: a window opened, the command to run instead, or why it could not. */
+  signIn?: { ok: boolean; text: string; command?: string };
+  /** The AWS CLI install page for this computer (default: the page's top). */
+  installUrl?: string;
   test?: BedrockTestState;
   /** The default model, when it belongs to this provider. */
   defaultModel?: string;
@@ -85,6 +89,16 @@ const help = (text: string): ReactNode => (
     {text}
   </span>
 );
+
+/** A passing result: the Check icon in the theme's "ok" colour (as the Vault Brain page does), then the words. */
+function Passed({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--ok)" }}>
+      <Check size={14} weight="bold" aria-hidden="true" />
+      <span>{children}</span>
+    </span>
+  );
+}
 
 const CHOICES: { id: BedrockChoice; label: string; note: string }[] = [
   { id: "signin", label: "Sign in with AWS", note: "Opens your browser. Studio never sees your password." },
@@ -119,7 +133,7 @@ function FailureLine(p: { testId: string; failure: BedrockFailure & { detail?: s
 }
 
 /** Choice A: the Sign in button, or one Install link when the AWS CLI is missing or too old. */
-function SignInChoice(p: Pick<BedrockSignInCardViewProps, "cli" | "saved" | "busy" | "signIn" | "onSignIn" | "onRemove">) {
+function SignInChoice(p: Pick<BedrockSignInCardViewProps, "cli" | "saved" | "busy" | "signIn" | "installUrl" | "onSignIn" | "onRemove">) {
   if (p.saved !== "chain") {
     return (
       <div data-testid="bedrock-signin-blocked" style={{ fontSize: 13 }}>
@@ -135,7 +149,7 @@ function SignInChoice(p: Pick<BedrockSignInCardViewProps, "cli" | "saved" | "bus
     return (
       <div data-testid={`bedrock-cli-${p.cli}`} style={{ fontSize: 13 }}>
         {p.cli === "missing" ? "Sign in with AWS needs the AWS CLI, which is not installed." : "Your AWS CLI is too old for Sign in with AWS."}{" "}
-        <a data-testid="bedrock-cli-install" href={AWS_CLI_INSTALL_URL} target="_blank" rel="noreferrer noopener">
+        <a data-testid="bedrock-cli-install" href={p.installUrl ?? AWS_CLI_INSTALL_URL} target="_blank" rel="noreferrer noopener">
           Install the AWS CLI
         </a>
         {help("After installing, close and reopen Studio, then come back here.")}
@@ -152,6 +166,12 @@ function SignInChoice(p: Pick<BedrockSignInCardViewProps, "cli" | "saved" | "bus
           {p.signIn.text}
         </span>
       )}
+      {/* No window could be opened here (not Windows): the command to run, to copy. Not a failure, so not red. */}
+      {p.signIn?.command && (
+        <code className="mono" data-testid="bedrock-signin-command" style={{ display: "block", marginTop: 4, fontSize: 13, userSelect: "all" }}>
+          {p.signIn.command}
+        </code>
+      )}
     </div>
   );
 }
@@ -162,7 +182,7 @@ function PasteChoice(p: Pick<BedrockSignInCardViewProps, "choice" | "saved" | "r
   if (p.saved === mine && !p.replacing) {
     return (
       <div data-testid="bedrock-saved" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-        <span style={{ color: "var(--ok, #3fb950)" }}>✓ Saved</span>
+        <Passed>Saved</Passed>
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="bedrock-replace" disabled={p.busy} onClick={p.onReplace}>
           Replace
         </button>
@@ -205,8 +225,8 @@ function TestResult(p: Pick<BedrockSignInCardViewProps, "test" | "defaultModel" 
   if (t.state === "fail") return <FailureLine testId="bedrock-test-fail" failure={t} onSignIn={p.onSignIn} />;
   return (
     <div data-testid="bedrock-test-pass" style={{ marginTop: 8 }}>
-      <div role="status" style={{ fontSize: 13, color: "var(--ok, #3fb950)" }}>
-        ✓ Connected. {t.models.length} model{t.models.length === 1 ? "" : "s"} found.
+      <div role="status" style={{ fontSize: 13 }}>
+        <Passed>Connected. {t.models.length} model{t.models.length === 1 ? "" : "s"} found.</Passed>
       </div>
       {t.models.length === 0 ? (
         <div data-testid="bedrock-models-empty" style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 4 }}>
@@ -241,7 +261,7 @@ function TestResult(p: Pick<BedrockSignInCardViewProps, "test" | "defaultModel" 
           </button>
           {help("Sends one short prompt to the ticked model. May cost a little.")}
           {p.prompt?.state === "running" && <div role="status" data-testid="bedrock-prompt-running" style={{ fontSize: 13, color: "var(--text-dim)" }}>Waiting for a reply…</div>}
-          {p.prompt?.state === "pass" && <div role="status" data-testid="bedrock-prompt-pass" style={{ fontSize: 13, color: "var(--ok, #3fb950)" }}>✓ The model replied.</div>}
+          {p.prompt?.state === "pass" && <div role="status" data-testid="bedrock-prompt-pass" style={{ fontSize: 13 }}><Passed>The model replied.</Passed></div>}
           {p.prompt?.state === "fail" && <FailureLine testId="bedrock-prompt-fail" failure={p.prompt} onSignIn={p.onSignIn} />}
         </div>
       )}
@@ -327,7 +347,7 @@ export function BedrockSignInCard({ heading }: { heading?: string }) {
   const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aws, setAws] = useState<AwsStatus | undefined>();
-  const [signIn, setSignIn] = useState<{ ok: boolean; text: string } | undefined>();
+  const [signIn, setSignIn] = useState<BedrockSignInCardViewProps["signIn"]>();
   const [test, setTest] = useState<BedrockTestState | undefined>();
   const [prompt, setPrompt] = useState<BedrockSignInCardViewProps["prompt"]>();
 
@@ -352,8 +372,7 @@ export function BedrockSignInCard({ heading }: { heading?: string }) {
   async function doSignIn(): Promise<void> {
     setChoice("signin");
     try {
-      await api.awsLogin(provider?.profile, true);
-      setSignIn({ ok: true, text: "A sign-in window opened. Finish there, then press Test connection." });
+      setSignIn(awsSignInLine(await api.awsLogin(provider?.profile, true)));
     } catch (e) {
       setSignIn({ ok: false, text: errText(e) });
     }
@@ -455,6 +474,7 @@ export function BedrockSignInCard({ heading }: { heading?: string }) {
       fields={fields}
       busy={busy}
       {...(signIn ? { signIn } : {})}
+      installUrl={awsCliInstallUrl(typeof navigator === "undefined" ? undefined : navigator.userAgent)}
       {...(test ? { test } : {})}
       {...(defaultModel ? { defaultModel } : {})}
       {...(prompt ? { prompt } : {})}

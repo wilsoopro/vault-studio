@@ -21,6 +21,22 @@ const GLYPH: Record<HealthStatus, string> = { ok: "âœ“", warning: "!", error: "â
 const LABEL: Record<HealthStatus, string> = { ok: "OK", warning: "Warning", error: "Error" };
 const CHIP: Record<HealthStatus, string> = { ok: "vs-chip vs-chip-ok", warning: "vs-chip vs-chip-warn", error: "vs-chip vs-chip-danger" };
 
+/**
+ * A probe's "why" text. The Shell isolation row's is technical (bwrap,
+ * unconfined), so it sits in a closed "Learn more" fold under the plain line,
+ * as the same note does in Settings. Every other row shows it as before.
+ */
+export function ProbeWhy({ p }: { p: Pick<HealthProbeResult, "kind" | "fix"> }) {
+  if (!p.fix?.explanation) return null;
+  if (p.kind !== "shell") return <p className="vs-home-dim vs-health-why">{p.fix.explanation}</p>;
+  return (
+    <details className="vs-health-why" data-testid="health-why-fold">
+      <summary className="vs-home-dim">Learn more</summary>
+      <p className="vs-home-dim" style={{ margin: "4px 0 0" }}>{p.fix.explanation}</p>
+    </details>
+  );
+}
+
 function ProbeCard({ p }: { p: HealthProbeResult }) {
   const [copied, setCopied] = useState<"ok" | "fail" | undefined>();
   const cmd = p.fix?.command;
@@ -39,7 +55,7 @@ function ProbeCard({ p }: { p: HealthProbeResult }) {
           <span className={CHIP[p.status]} data-testid="health-status">{LABEL[p.status]}</span>
         </div>
         <p className="vs-health-detail" data-testid="health-detail">{p.detail}</p>
-        {p.fix?.explanation && <p className="vs-home-dim vs-health-why">{p.fix.explanation}</p>}
+        <ProbeWhy p={p} />
         {cmd && (
           <div className="vs-health-fix">
             {fixIsLink(cmd) ? (

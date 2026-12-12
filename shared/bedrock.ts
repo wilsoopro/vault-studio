@@ -45,7 +45,17 @@ export type BedrockErrorCode =
 
 /** `aws login` (browser sign-in) first shipped in this AWS CLI version. */
 export const AWS_LOGIN_MIN_VERSION = "2.32.0";
-export const AWS_CLI_INSTALL_URL = "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html#install-windows";
+/** AWS's install page for the AWS CLI (it has a section per operating system). */
+export const AWS_CLI_INSTALL_URL = "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html";
+
+/**
+ * The install link for the computer the page runs on: the Windows section on
+ * Windows, the top of the page (where the Linux and macOS steps start) on
+ * anything else. `userAgent` is the browser's; unknown reads as "not Windows".
+ */
+export function awsCliInstallUrl(userAgent: string | undefined): string {
+  return /Windows|Win32|Win64/i.test(userAgent ?? "") ? `${AWS_CLI_INSTALL_URL}#install-windows` : AWS_CLI_INSTALL_URL;
+}
 /** First-time-use form for Anthropic models (AWS asks for it once per account). */
 export const BEDROCK_ANTHROPIC_FORM_URL = "https://console.aws.amazon.com/bedrock/home#/providers/anthropic";
 
@@ -70,11 +80,14 @@ export function awsCliSupportsLogin(version: string | undefined): boolean {
   return true;
 }
 
+/** How many `cause` levels of an error are read. */
+const BEDROCK_CAUSE_DEPTH = 5;
+
 /** Name, type, code and message of an error and of every `cause` under it. */
 function errorText(err: unknown): string {
   const parts: string[] = [];
   let cur: unknown = err;
-  for (let depth = 0; cur && depth < 5; depth++) {
+  for (let depth = 0; cur && depth < BEDROCK_CAUSE_DEPTH; depth++) {
     const e = cur as { name?: unknown; message?: unknown; __type?: unknown; Code?: unknown; code?: unknown; cause?: unknown };
     for (const v of [e.name, e.__type, e.Code, e.code, e.message]) {
       if (typeof v === "string") parts.push(v);
@@ -90,9 +103,11 @@ function errorText(err: unknown): string {
  * by the innermost one, because the wrapper's own words ("appear expired or
  * lack permission") describe a guess, not the service's answer.
  */
-export function bedrockErrorCode(err: unknown): BedrockErrorCode {
+export function bedrockErrorCode(err: unknown, depth = 0): BedrockErrorCode {
   const cause = (err as { cause?: unknown } | undefined)?.cause;
-  if (cause) return bedrockErrorCode(cause);
+  // At most 5 levels down, as errorText reads: a cause chain that loops back
+  // on itself must not recurse without end.
+  if (cause && depth < BEDROCK_CAUSE_DEPTH) return bedrockErrorCode(cause, depth + 1);
   const hay = errorText(err);
   if (/ExpiredToken|TokenExpired|token included in the request is expired|\b(has|is|have) expired\b|session.{0,40}expired|aws (sso )?login/i.test(hay)) {
     return "expired";

@@ -422,6 +422,12 @@ export interface CreateAppOptions {
    */
   providerFactory?: (pc: ProviderConfig, name: string) => Provider;
   /**
+   * The AWS CLI lookups and the window opener behind POST /tools/aws/login.
+   * Defaults to the real ones. Tests inject fakes so no program is looked up
+   * or started.
+   */
+  awsSignIn?: { status?: typeof awsStatus; command?: typeof awsSignInCommand; open?: typeof openSignInWindow };
+  /**
    * Wave 1: where startup notices from the plugin loader go (default
    * console.warn). Tests capture it to assert "plugin rejected".
    */
@@ -778,9 +784,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
   const liveSecrets: string[] = [token];
   let secretsStamp = "";
   const allSecrets = (): string[] => {
-    let mtime = -1;
+    // Time, size and file identity: every write replaces the file (a new
+    // inode), so a second write inside one tick of a coarse clock still shows.
+    let mtime = "-1";
     try {
-      mtime = fs.statSync(paths.secretsJson).mtimeMs;
+      const st = fs.statSync(paths.secretsJson);
+      mtime = `${st.mtimeMs}:${st.size}:${st.ino}`;
     } catch {
       /* no secrets file yet */
     }
@@ -794,6 +803,16 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const next = [...new Set([token, ...inline, ...stored, ...refs].filter((v) => typeof v === "string" && v.length >= 4))];
     liveSecrets.splice(0, liveSecrets.length, ...next);
     return liveSecrets;
+  };
+  /**
+   * After a route wrote the secrets store: re-read it now, whatever the
+   * file's time says. Two writes inside one tick of the file system's clock
+   * carry the same mtime, and the second key would stay out of the scrub
+   * list until some later write.
+   */
+  const refreshSecrets = (): string[] => {
+    secretsStamp = "";
+    return allSecrets();
   };
   allSecrets();
 
@@ -1970,6 +1989,17 @@ export function createApp(opts: CreateAppOptions): AppContext {
       return;
     }
     const merged = { ...current, ...incoming, type } as ProviderConfig;
+    // A stored Bedrock sign-in (pasted keys or a Bedrock API key) is only
+    // ever sent to the SAVED endpoint. An unsaved endpoint in the request is
+    // not used with it: otherwise any caller could have the key sent to a
+    // host of its choosing. Save the endpoint first, then test.
+    let endpointIgnored = false;
+    if (type === "bedrock" && readSecrets(paths.secretsJson)[name]?.bedrock && (merged.endpoint ?? "") !== (current?.endpoint ?? "")) {
+      endpointIgnored = true;
+      if (current?.endpoint) merged.endpoint = current.endpoint;
+      else delete merged.endpoint;
+    }
+    const savedEndpointNote = endpointIgnored ? { detail: "Tested with the saved endpoint. Save the new endpoint first to test it." } : {};
     // Resolve the key: a masked/absent key means "use the stored secret".
     if (merged.apiKey === undefined || merged.apiKey === SECRET_MASK) {
       const stored = readSecrets(paths.secretsJson)[name]?.apiKey;
@@ -1988,14 +2018,14 @@ export function createApp(opts: CreateAppOptions): AppContext {
       // S7: the setup wizard shows this provider as tested while its saved
       // settings still match the ones that passed (setup.json, no key kept).
       setup.recordTest(name, merged);
-      res.json({ ok: true, models, ...(detail ? { detail } : {}) });
+      res.json({ ok: true, models, ...savedEndpointNote, ...(detail ? { detail } : {}) });
     } catch (err) {
       // A failed connection is an expected outcome, not a server error.
       // Bedrock also answers WHY as a code, which the sign-in card turns into one line and one fix.
       if (type === "bedrock") {
         // A service message can quote the access key ID it refused: scrub stored values before it leaves.
         const error = redactString((err as Error).message, { secrets: allSecrets() }).slice(0, 500);
-        res.json({ ok: false, error, code: bedrockErrorCode(err) });
+        res.json({ ok: false, error, code: bedrockErrorCode(err), ...savedEndpointNote });
         return;
       }
       res.json({ ok: false, error: (err as Error).message });
@@ -2023,7 +2053,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     try {
       setProviderBedrockCredentials(paths.secretsJson, name, creds);
       applySecretsToConfig(config, paths.secretsJson);
-      allSecrets();
+      refreshSecrets();
       res.json({ ok: true, config: publicConfig(config) });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -2039,6 +2069,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     try {
       setProviderBedrockCredentials(paths.secretsJson, name, undefined);
       applySecretsToConfig(config, paths.secretsJson);
+      refreshSecrets();
       res.json({ ok: true, config: publicConfig(config) });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -2073,11 +2104,12 @@ export function createApp(opts: CreateAppOptions): AppContext {
         prices: () => config.modelPrices,
         estimateUsd: () => config.budget.reserveUsd,
       });
-      const result = await chatProbe(metered, model, chatProbeTimeoutMs(current.type));
+      // A service message can quote a stored key: the probe scrubs with the live secrets list.
+      const result = await chatProbe(metered, model, chatProbeTimeoutMs(current.type), allSecrets());
       // Bedrock: say WHY a prompt failed as a code too (the usual one here is a model not turned on).
       res.json(!result.ok && current.type === "bedrock" ? { ...result, code: bedrockErrorCode(result.error) } : result);
     } catch (err) {
-      res.json({ ok: false, error: redactString((err as Error).message).slice(0, 500), ms: 0, ...(current.type === "bedrock" ? { code: bedrockErrorCode(err) } : {}) });
+      res.json({ ok: false, error: redactString((err as Error).message, { secrets: allSecrets() }).slice(0, 500), ms: 0, ...(current.type === "bedrock" ? { code: bedrockErrorCode(err) } : {}) });
     }
   });
 
@@ -2097,25 +2129,33 @@ export function createApp(opts: CreateAppOptions): AppContext {
     // (`aws login`), which needs a recent AWS CLI. Other callers keep the
     // older behaviour (aws sso login, or aws configure).
     let browserLogin = false;
+    const awsHooks = opts.awsSignIn ?? {};
     if (body["browser"] === true) {
-      const { cli: awsCli } = await awsStatus();
+      const { cli: awsCli } = await (awsHooks.status ?? awsStatus)();
       if (awsCli.installed && !awsCliSupportsLogin(awsCli.version)) {
         res.status(409).json({ error: `Sign in with AWS needs AWS CLI ${AWS_LOGIN_MIN_VERSION} or newer. Install the latest AWS CLI, then try again.` });
         return;
       }
       browserLogin = true;
     }
-    const cmd = awsSignInCommand(process.env, asked ?? fromConfig, { browserLogin });
+    const cmd = (awsHooks.command ?? awsSignInCommand)(process.env, asked ?? fromConfig, { browserLogin });
     if (!cmd) {
-      res.status(409).json({ error: "The AWS CLI is not installed. Install it from aws.amazon.com/cli, then press Refresh AWS sign-in again." });
+      // Each caller is told to press the button IT has.
+      const again = body["browser"] === true ? "Sign in with AWS" : "Refresh AWS sign-in";
+      res.status(409).json({ error: `The AWS CLI is not installed. Install it from aws.amazon.com/cli, then press ${again} again.` });
       return;
     }
-    const problem = openSignInWindow(cmd.binary, cmd.args);
+    // The command as the user would type it: the program's name (never its
+    // full path) and arguments that passed the profile-name check.
+    const command = path.basename(cmd.binary).replace(/\.(exe|cmd)$/i, "") + (cmd.args.length ? ` ${cmd.args.join(" ")}` : "");
+    const problem = (awsHooks.open ?? openSignInWindow)(cmd.binary, cmd.args);
     if (problem) {
-      res.status(501).json({ error: `${problem} Run "aws sso login" in your own terminal.` });
+      // Not Windows: no window can be opened, so the answer is the exact
+      // command to run (as the agent-CLI account flow does), not a dead end.
+      res.json({ ok: true, opened: false, command });
       return;
     }
-    res.json({ ok: true, command: path.basename(cmd.binary).replace(/\.(exe|cmd)$/i, "") + (cmd.args.length ? ` ${cmd.args.join(" ")}` : "") });
+    res.json({ ok: true, opened: true, command });
   });
   api.get("/tools/aws", async (_req: Request, res: Response) => {
     res.json(await awsStatus());

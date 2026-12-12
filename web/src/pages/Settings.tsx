@@ -441,8 +441,12 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
 
   async function refreshAwsLogin(name: string) {
     try {
-      await api.awsLogin();
-      const text = "A sign-in window opened. Finish there, close it, then press Test connection.";
+      const r = await api.awsLogin();
+      // Not Windows: no window can be opened, so the line names the command to run.
+      const text =
+        r.opened === false && r.command
+          ? `Run "${r.command}" in your terminal, then press Test connection.`
+          : "A sign-in window opened. Finish there, close it, then press Test connection.";
       setTestResult((prev) => ({ ...prev, [name]: { ok: true, text } }));
     } catch (e) {
       setTestResult((r) => ({ ...r, [name]: { ok: false, text: (e as Error).message } }));
