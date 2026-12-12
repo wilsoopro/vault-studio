@@ -261,6 +261,11 @@ export const SessionMetaSchema = z.object({
   createdAt: z.number(),
   updatedAt: z.number(),
   pinned: z.boolean().default(false),
+  /**
+   * The chat's group: its project's key (a full folder path) or an older
+   * group name. No limit HERE so old records stay readable; POST
+   * /api/sessions refuses a new one over SESSION_FOLDER_MAX.
+   */
   folder: z.string().optional(),
   agent: z.string().optional(),
   provider: z.string().optional(),
@@ -273,6 +278,9 @@ export const SessionMetaSchema = z.object({
   locked: z.boolean().optional(),
 });
 export type SessionMeta = z.infer<typeof SessionMetaSchema>;
+
+/** The longest `folder` a new session may carry: room for a deep folder path, not for a payload. */
+export const SESSION_FOLDER_MAX = 1024;
 
 /** A fully loaded session (meta + replayed turns). */
 export const SessionRecordSchema = z.object({

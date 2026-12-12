@@ -28,7 +28,7 @@ import type { AddressInfo } from "node:net";
 import { createApp } from "./index.js";
 import { studioPaths } from "./config.js";
 import { SessionStore } from "./session/store.js";
-import { ConfigSchema, type ProviderMessage, type SessionRecord, type SseEvent } from "../shared/types.js";
+import { ConfigSchema, SESSION_FOLDER_MAX, type ProviderMessage, type SessionRecord, type SseEvent } from "../shared/types.js";
 import type { Provider, StreamRequest } from "./providers/base.js";
 
 let home: string;
@@ -194,13 +194,13 @@ describe("S1 A1: provider / model / agent are stored on the session", () => {
   });
 });
 
+async function sessionCount(): Promise<number> {
+  const r = await fetch(`${base}/api/sessions`, { headers: { "x-vault-token": token } });
+  return ((await r.json()) as { sessions: unknown[] }).sessions.length;
+}
+
 describe("S2 #5: provider / agent are validated as own keys, on create as well", () => {
   const PROTO_NAMES = ["constructor", "toString", "__proto__", "hasOwnProperty"];
-
-  async function sessionCount(): Promise<number> {
-    const r = await fetch(`${base}/api/sessions`, { headers: { "x-vault-token": token } });
-    return ((await r.json()) as { sessions: unknown[] }).sessions.length;
-  }
 
   it("POST /sessions/:id/settings refuses a provider name inherited from Object.prototype", async () => {
     const meta = (await (await post("/sessions", { title: "S" })).json()) as { id: string };
@@ -236,6 +236,31 @@ describe("S2 #5: provider / agent are validated as own keys, on create as well",
     expect(((await ok.json()) as { provider: string }).provider).toBe("beta");
     expect((await post("/sessions", {})).status).toBe(200);
     expect((await post("/sessions", { title: "T" })).status).toBe(200);
+  });
+});
+
+describe("the chat's folder (its project key) is capped on the way in", () => {
+  it("POST /sessions stores a folder up to the cap and refuses a longer or non-text one (400, nothing created)", async () => {
+    const atCap = `/${"p".repeat(SESSION_FOLDER_MAX - 1)}`;
+    const ok = await post("/sessions", { title: "In a project", folder: atCap });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { folder: string }).folder).toBe(atCap);
+    const before = await sessionCount();
+    for (const folder of [`${atCap}x`, "x".repeat(5000), 42, null, ["/work"], { path: "/work" }]) {
+      const r = await post("/sessions", { title: "X", folder });
+      expect(r.status, JSON.stringify(folder).slice(0, 40)).toBe(400);
+      expect(((await r.json()) as { error: string }).error).toBe(`folder must be text of ${SESSION_FOLDER_MAX} characters at most`);
+    }
+    expect(await sessionCount()).toBe(before);
+  });
+
+  it("a session written before the cap, with a longer folder, still loads, lists and forks", async () => {
+    const long = `/${"old".repeat(SESSION_FOLDER_MAX)}`;
+    const meta = new SessionStore(studioPaths(home).sessionsDir).create({ title: "Old", folder: long });
+    expect((await load(meta.id)).meta.folder).toBe(long);
+    const fork = await post(`/sessions/${meta.id}/fork`, {});
+    expect(fork.status).toBe(200);
+    expect(((await fork.json()) as { folder: string }).folder).toBe(long);
   });
 });
 

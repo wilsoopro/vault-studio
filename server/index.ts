@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import type { ApprovalDecision, ApprovalMode, Build, Config, ProviderConfig, ProviderMessage, SessionTurn, SseEvent } from "../shared/types.js";
-import { AgentSpecSchema, BUILD_STREAM, CLI_IDS, ConfigSchema } from "../shared/types.js";
+import { AgentSpecSchema, BUILD_STREAM, CLI_IDS, ConfigSchema, SESSION_FOLDER_MAX } from "../shared/types.js";
 import { loadConfig, studioPaths, resolveHome, writeConfigAtomic, type StudioPaths } from "./config.js";
 import {
   ensureToken,
@@ -2255,6 +2255,13 @@ export function createApp(opts: CreateAppOptions): AppContext {
     const parsed = parseRunSettings(body);
     if ("error" in parsed) {
       res.status(400).json({ error: parsed.error });
+      return;
+    }
+    // The chat's group: a project key (a full folder path) or an older group
+    // name. Capped on the way IN only, so a record written before the cap
+    // still loads (SessionMetaSchema itself has no limit).
+    if (body.folder !== undefined && (typeof body.folder !== "string" || body.folder.length > SESSION_FOLDER_MAX)) {
+      res.status(400).json({ error: `folder must be text of ${SESSION_FOLDER_MAX} characters at most` });
       return;
     }
     // `model: null` on create simply means no stored model.
