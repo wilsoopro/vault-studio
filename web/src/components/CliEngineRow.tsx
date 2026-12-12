@@ -229,7 +229,7 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           <p style={{ margin: "4px 0", color: "var(--text-dim)" }}>
             Two sign-ins for one CLI: Studio makes a separate config folder (<span className="mono">~/.{c.id}-&lt;label&gt;</span>), opens {c.label}&apos;s
             own sign-in with <span className="mono">{configVar}</span> pointing at it, then adds a provider named <span className="mono">{c.id}-&lt;label&gt;</span> you
-            can pick in Chat. Studio never sees the password. Keep work and personal content apart: a personal account must not be given work data.
+            can pick in Chat. Studio never sees the password. Each sign-in sees only what you send it.
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label style={{ display: "grid", gap: 2 }}>

@@ -771,7 +771,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                   that folder set ({CLI_CONFIG_DIR_VAR[(d.cli ?? "claude") as CliId] ?? "its config variable"}), then enter the same folder here.
                   Easier: {SP.agentClis} &gt; <em>Add a second account</em> does these steps for you.
                   A separate program path is only needed when the second account uses a different install of the CLI.
-                  Studio never performs the sign-in. Keep work and personal content apart: a personal account must not see work data.
+                  Studio never performs the sign-in. Each sign-in sees only what you send it.
                 </p>
                 <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Config folder (optional)</label>
                 <input
