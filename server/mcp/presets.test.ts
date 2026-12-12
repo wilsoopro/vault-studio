@@ -62,10 +62,32 @@ describe("MCP presets are pinned", () => {
     expect(fields.filter((f) => f.plain).map((f) => f.key)).toEqual(["AWS_REGION", "AWS_API_MCP_PROFILE_NAME", "READ_OPERATIONS_ONLY", "REQUIRE_MUTATION_CONSENT"]);
   });
   it("no field whose name looks like a secret is ever marked plain", () => {
-    const secretLooking = /TOKEN|SECRET|PASSWORD|API_KEY|AUTHORIZATION|CREDENTIAL/i;
+    const secretLooking = /TOKEN|SECRET|PASSWORD|PASSWD|KEY|PAT\b|AUTH|COOKIE|CREDENTIAL|SESSION|BEARER/i;
     const plain = MCP_PRESETS.flatMap((p) => [...(p.env ?? []), ...(p.headers ?? [])]).filter((f) => f.plain);
     expect(plain.length).toBeGreaterThan(0);
-    expect(plain.filter((f) => secretLooking.test(f.key)).map((f) => f.key)).toEqual([]);
+    // The one name the pattern would catch by accident: an OAuth client id is public by design.
+    const known = new Set(["GOOGLE_OAUTH_CLIENT_ID"]);
+    expect(plain.filter((f) => secretLooking.test(f.key) && !known.has(f.key)).map((f) => f.key)).toEqual([]);
+  });
+  it("pins every plain field of every preset: a new one needs an edit here", () => {
+    // A name pattern can miss a secret, so the whole list is written out. Before
+    // adding a key, check its value is safe to show on screen as typed.
+    const plainByPreset = Object.fromEntries(
+      MCP_PRESETS.map((p) => [p.id, [...(p.env ?? []), ...(p.headers ?? [])].filter((f) => f.plain === true).map((f) => f.key)]),
+    );
+    expect(plainByPreset).toEqual({
+      "ms365-outlook": ["MS365_MCP_CLIENT_ID", "MS365_MCP_TENANT_ID"],
+      "ms365-outlook-full": ["MS365_MCP_CLIENT_ID", "MS365_MCP_TENANT_ID"],
+      "google-workspace": ["GOOGLE_OAUTH_CLIENT_ID"],
+      google: ["GOOGLE_OAUTH_CLIENT_ID", "USER_GOOGLE_EMAIL", "WORKSPACE_MCP_TOOLS", "WORKSPACE_MCP_TOOL_TIER", "WORKSPACE_MCP_READ_ONLY"],
+      "aws-account": ["AWS_REGION", "AWS_API_MCP_PROFILE_NAME", "READ_OPERATIONS_ONLY", "REQUIRE_MUTATION_CONSENT"],
+      github: [],
+      slack: ["SLACK_TEAM_ID", "SLACK_CHANNEL_IDS"],
+    });
+  });
+  it("the fields that hold a secret stay masked", () => {
+    const masked = MCP_PRESETS.flatMap((p) => [...(p.env ?? []), ...(p.headers ?? [])]).filter((f) => f.plain !== true).map((f) => f.key);
+    expect([...new Set(masked)].sort()).toEqual(["Authorization", "GOOGLE_OAUTH_CLIENT_SECRET", "MS365_MCP_CLIENT_SECRET", "SLACK_BOT_TOKEN"]);
   });
   it("no preset launches an unpinned or @latest package", () => {
     for (const p of MCP_PRESETS) {
