@@ -1,6 +1,8 @@
 # Vault Studio security model
 
-What Vault Studio enforces, and where its limits are. For a summary see the [README](../README.md).
+What Vault Studio enforces, and where its limits are. For a summary see the [README](../README.md). To report a security problem, see [SECURITY.md](../SECURITY.md) in the top folder.
+
+This page uses the config names of the safety levels: `ask` is **Ask me**, `trust-reads` is **Ask before changes**, `trust` is **Don't ask**, and `yolo` (also written YOLO) is **No limits (timed)**. `bwrap` is the bubblewrap program, which is used on Linux only.
 
 - Binds to `127.0.0.1` by default; a non-loopback bind is refused unless
   `allowRemote: true` (and logs a warning).

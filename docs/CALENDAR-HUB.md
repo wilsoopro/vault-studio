@@ -284,7 +284,7 @@ Sending is optional. It uses the Daily brief's Slack send setting
 draft: Studio creates an approval card under **Drafts** that shows the tool
 and every argument it will receive. The message is sent once, only when you
 select **Approve and send**. Deny sends nothing; an unanswered card expires.
-An automatic approval (any approval mode, including yolo) never sends a
+An automatic approval (any safety level, including the timed "No limits" one) never sends a
 draft. A draft that was sent cannot be sent again.
 
 ## Privacy
