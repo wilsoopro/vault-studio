@@ -3,6 +3,8 @@
  * scripts/leak-scan.mjs — fail (exit 1) if the repo contains any
  * personal/employer-internal strings. Wired into `npm test`.
  *
+ * Usage: node scripts/leak-scan.mjs [folder] [--distribution]
+ *
  * Design notes:
  * - The scanner must not itself embed a forbidden literal (that would be the
  *   very leak it guards against), so the current user's login and home path are
@@ -17,10 +19,19 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SELF = fileURLToPath(import.meta.url);
-// An optional first CLI arg overrides the scan root (used by the test suite).
-const scanRoot = process.argv[2] ? path.resolve(process.argv[2]) : repoRoot;
+const cliArgs = process.argv.slice(2);
+// --distribution: the tree is about to be packaged and handed out, so private
+// app data inside it is an error. Without it (every `npm test`) that folder is
+// only skipped, so someone who ran `npm start` here can still run the tests.
+const DISTRIBUTION_FLAG = "--distribution";
+const forDistribution = cliArgs.includes(DISTRIBUTION_FLAG);
+// An optional path argument overrides the scan root (used by the test suite).
+const rootArg = cliArgs.find((a) => a !== DISTRIBUTION_FLAG);
+const scanRoot = rootArg ? path.resolve(rootArg) : repoRoot;
 
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".vitest"]);
+// .desktop-data is the app's private data, made by `npm start` in this folder
+// and ignored by git: it is not source, so it is never read or printed here.
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".vitest", ".desktop-data"]);
 // The lockfile is NO LONGER skipped: it previously hid the CodeArtifact mirror
 // leak (account id in every `resolved` URL). It must be scanned like any source.
 const SKIP_FILES = new Set();
@@ -105,7 +116,7 @@ function shouldScan(file) {
 }
 
 const findings = [];
-if (fs.existsSync(path.join(scanRoot, ".desktop-data"))) {
+if (forDistribution && fs.existsSync(path.join(scanRoot, ".desktop-data"))) {
   console.error("leak-scan FAILED: private .desktop-data exists in the scan root. Scan a source-only staging copy before distribution.");
   process.exit(1);
 }

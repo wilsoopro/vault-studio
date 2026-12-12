@@ -15,6 +15,8 @@ import { spawn } from 'node:child_process';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The desktop launcher only accepts a data home inside the project folder.
 const dataHome = path.join(root, '.desktop-data', `smoke-start-${process.pid}`);
+/** Any text this script prints, with the single-use sign-in code taken out. */
+const maskLink = (text) => text.replace(/(\/__desktop\/open\?n=)[^\s"'<>]+/g, '$1<single-use code>');
 let child;
 let output = '';
 try {
@@ -64,7 +66,8 @@ try {
   console.log(`GET the printed link a second time -> ${reused.status}`);
   console.log('start smoke: PASS');
 } catch (err) {
-  console.error(`start smoke: FAIL\n${err.stack ?? err}`);
+  // The error may quote the app's output, which holds the sign-in link: mask it.
+  console.error(`start smoke: FAIL\n${maskLink(String(err.stack ?? err))}`);
   process.exitCode = 1;
 } finally {
   if (child && child.exitCode === null) {
@@ -77,6 +80,7 @@ try {
   }
   fs.rmSync(dataHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   // Leave no empty .desktop-data behind (the leak scan refuses a tree that has
-  // one). rmdir only removes an empty folder, so real app data is never touched.
+  // one when it is run with --distribution). rmdir only removes an empty
+  // folder, so real app data is never touched.
   try { fs.rmdirSync(path.dirname(dataHome)); } catch { /* not empty: someone's real data, keep it */ }
 }
