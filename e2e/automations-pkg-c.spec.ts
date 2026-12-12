@@ -17,9 +17,16 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { test, expect, appUrl, type ServerHandle } from "./fixtures";
+import { ADVANCED_KEY } from "../web/src/lib/views";
 
 const WINDOWS_NOTE = "Windows only — open the Vault on your Windows laptop.";
+
+/** The dock is on Home with "Show all tools" only; a plain browser context starts in Simple view. */
+async function showAllTools(page: Page): Promise<void> {
+  await page.addInitScript((key) => window.localStorage.setItem(key, "1"), ADVANCED_KEY);
+}
 
 function seed(server: ServerHandle): void {
   fs.writeFileSync(
@@ -83,6 +90,17 @@ test.describe("package C: PC automations and service tiles", () => {
     await expect(dock.getByTestId("quick-launch-status")).toContainText("Daily agenda: finished");
   });
 
+  // Home in Simple view ends with the recent chats: saved commands do not add a dock there.
+  test("Simple view Home has no dock, even with saved commands", async ({ browser, server }) => {
+    seed(server);
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    await expect(page.getByTestId("home-pickup")).toBeVisible();
+    await expect(page.getByTestId("quick-launch-dock")).toHaveCount(0);
+    await ctx.close();
+  });
+
   // Review m6: the Voice commands button never covers the dock. With Voice
   // commands turned on it sits in the top bar at every width. Screenshots go
   // to VS_SHOTS_DIR when set (review evidence only).
@@ -91,6 +109,7 @@ test.describe("package C: PC automations and service tiles", () => {
       seed(server);
       const ctx = await browser.newContext({ viewport: vp });
       const page = await ctx.newPage();
+      await showAllTools(page);
       await page.addInitScript(() => window.localStorage.setItem("vault-studio.jarvis", JSON.stringify({ orb: true, hotkey: true, voice: true })));
       await page.goto(appUrl(server, "intro=skip&view=home"));
       const dock = page.getByTestId("quick-launch-dock");
@@ -121,6 +140,7 @@ test.describe("package C: PC automations and service tiles", () => {
         seed(server);
         const ctx = await browser.newContext({ viewport: vp });
         const page = await ctx.newPage();
+        await showAllTools(page);
         await page.goto(appUrl(server, `intro=skip&view=${v.view}`));
         const dock = page.getByTestId("quick-launch-dock");
         await expect(dock.getByTestId("quick-launch-agenda")).toBeVisible();
