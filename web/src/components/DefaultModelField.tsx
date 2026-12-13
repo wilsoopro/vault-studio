@@ -7,7 +7,7 @@
  *   a real AI a dropdown of friendly names filled by "Show my models"
  *
  * The raw model id is never in the first view. It can still be typed under
- * the closed fold "Type a model ID instead".
+ * the closed fold "Type the model's exact name instead".
  */
 import { demoModelLine } from "../lib/demo-ai";
 import type { ModelOption } from "../lib/default-model";
@@ -58,7 +58,7 @@ export function DefaultModelField(props: DefaultModelFieldProps) {
         </>
       )}
       <details className="vs-model-fold" data-testid="default-model-fold">
-        <summary>Type a model ID instead</summary>
+        <summary>Type the model's exact name instead</summary>
         <label htmlFor="default-model-input" style={labelStyle}>Model ID (the exact name your AI service uses)</label>
         <input id="default-model-input" className="vs-input mono" data-testid="default-model" placeholder="Blank: choose in each chat" value={props.value} onChange={(e) => props.onChange(e.target.value)} />
       </details>

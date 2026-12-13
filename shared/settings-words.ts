@@ -47,7 +47,7 @@ export const SETTINGS_JARGON_EXCEPTIONS: readonly JargonException[] = [
   { phrase: "Codex CLI", reason: "a product name" },
   { phrase: "Antigravity CLI", reason: "a product name" },
   { phrase: "Bedrock API key", reason: "AWS's own name for this kind of key" },
-  { phrase: "API keys", reason: "the name of the page in the AWS console the user is sent to" },
+  { phrase: "Bedrock, API keys", reason: "the name of the page in the AWS console the user is sent to, said with the menu it is under" },
   { phrase: "Session token", reason: "AWS's own name for the field, shown next to the two keys it belongs to" },
 ];
 

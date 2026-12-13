@@ -66,14 +66,52 @@ const BASICS_FILES: readonly BasicsFile[] = [
   { file: "components/SiteDecoderSetup.tsx", advanced: ["TypeItIn", "AdvancedFold"] },
   { file: "components/FilePicker.tsx" },
   { file: "pages/Slacker.tsx" },
+  // The safety levels' names and help lines (drawn in Basics by SafetyLevel.tsx).
+  // What an agent CLI is told per level is shown in chat, not in Settings.
+  { file: "lib/approval-modes.ts", advanced: ["cliChatPermissions", "CLI_CHAT_PERMISSIONS"] },
+];
+
+/**
+ * Settings sources that are NOT scanned, each with the reason. Every
+ * component pages/Settings.tsx imports must be in BASICS_FILES or here, so a
+ * new section cannot be left out by accident.
+ */
+const UNSCANNED_FILES: readonly { file: string; reason: string }[] = [
+  { file: "components/SkillsSection.tsx", reason: "drawn only under Tools & connections > Advanced (imported skills, for people who write them)" },
+  { file: "components/DataSettingsSection.tsx", reason: "drawn only under Workspace > Advanced (how long data is kept, where it is stored)" },
+  { file: "components/JarvisSettingsSection.tsx", reason: "drawn only under Assistant > Advanced (voice, hotkey, imported actions)" },
+  { file: "components/UpdateSection.tsx", reason: "drawn only under Look & devices > Advanced (update source and version details)" },
+  { file: "components/CliEngineRow.tsx", reason: "drawn only by CliToolsSection, under Tools & connections > Advanced (agent CLI rows)" },
+  { file: "components/ToolsBoard.tsx", reason: "drawn only under Tools & connections > Advanced (the board of every tool)" },
+  { file: "components/cards.tsx", reason: "chat cards; Settings uses only the command sandbox note, under Advanced" },
+  { file: "components/ops.tsx", reason: "the shared confirm dialog: it has no words of its own, each caller passes them" },
+  { file: "components/useSettingsSave.ts", reason: "a hook: nothing is drawn" },
+  { file: "components/useSettingsFocus.ts", reason: "a hook: nothing is drawn" },
+  { file: "components/useSetupFacts.ts", reason: "a hook: nothing is drawn" },
 ];
 
 /** Attributes whose value is never read by a person. */
 const SILENT_ATTRS = new Set(["className", "style", "id", "type", "role", "htmlFor", "key", "name", "rel", "target", "autoComplete", "inputMode", "list", "href", "accept", "value", "tone", "scope", "kind"]);
 
+/** Props and object keys whose text a person reads, even when it is one word. */
+const SHOWN_NAMES = new Set(["label", "placeholder", "title", "summary", "help", "hint", "aria-label", "confirmLabel", "cancelLabel", "alt", "legend", "heading", "text", "line", "note", "description"]);
+
 interface Found {
   text: string;
   line: number;
+}
+
+const isSummary = (node: ts.Node): boolean => ts.isJsxElement(node) && node.openingElement.tagName.getText() === "summary";
+
+/** The string literal of a label-like JSX prop (`label="Provider"`) or object key (`label: "Provider"`), if `node` is one. */
+function shownLiteral(node: ts.Node): ts.StringLiteralLike | undefined {
+  if (ts.isJsxAttribute(node) && SHOWN_NAMES.has(node.name.getText())) {
+    const init = node.initializer;
+    if (init && ts.isStringLiteral(init)) return init;
+    if (init && ts.isJsxExpression(init) && init.expression && ts.isStringLiteralLike(init.expression)) return init.expression;
+  }
+  if (ts.isPropertyAssignment(node) && SHOWN_NAMES.has(node.name.getText()) && ts.isStringLiteralLike(node.initializer)) return node.initializer;
+  return undefined;
 }
 
 const attrName = (node: ts.JsxAttribute): string => node.name.getText();
@@ -93,7 +131,12 @@ function declaredName(node: ts.Node): string | undefined {
 /** Every string a person can read in a file, split into Basics words and help lines. */
 function read(entry: BasicsFile): { words: Found[]; help: Found[] } {
   const full = path.join(web, entry.file);
-  const src = ts.createSourceFile(full, fs.readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  return readSource(entry, full, fs.readFileSync(full, "utf8"));
+}
+
+/** The same, for source text given directly (the scan's own tests use small samples). */
+function readSource(entry: Pick<BasicsFile, "advanced">, full: string, text: string): { words: Found[]; help: Found[] } {
+  const src = ts.createSourceFile(full, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const words: Found[] = [];
   const help: Found[] = [];
   const lineOf = (n: ts.Node): number => src.getLineAndCharacterOfPosition(n.getStart()).line + 1;
@@ -110,13 +153,30 @@ function read(entry: BasicsFile): { words: Found[]; help: Found[] } {
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
       const open = ts.isJsxElement(node) ? node.openingElement : node;
       const tag = open.tagName.getText();
-      if (tag === "details" || hasAttr(open, "data-words", "advanced")) return;
+      if (hasAttr(open, "data-words", "advanced")) {
+        // A fold drawn by a component: its `summary` prop is the visible part.
+        for (const p of open.attributes.properties) {
+          const summary = ts.isJsxAttribute(p) && attrName(p) === "summary" ? shownLiteral(p) : undefined;
+          if (summary) add(summary, summary.text);
+        }
+        return;
+      }
+      // A fold's body is Advanced, but its <summary> is on screen before the
+      // fold is opened, so the summary is read as Basics.
+      if (tag === "details") {
+        if (ts.isJsxElement(node)) for (const child of node.children) if (isSummary(child)) visit(child);
+        return;
+      }
       if (ts.isJsxElement(node) && (tag === "Help" || hasAttr(open, "data-help"))) {
         const text = clean(node.children.map((c) => (ts.isJsxText(c) ? c.text : ts.isJsxExpression(c) && c.expression && ts.isStringLiteralLike(c.expression) ? c.expression.text : "")).join(" "));
         if (text) help.push({ text, line: lineOf(node) });
       }
     }
     if (ts.isJsxAttribute(node) && (SILENT_ATTRS.has(attrName(node)) || attrName(node).startsWith("data-"))) return;
+    // A label, a placeholder or a button's words may be ONE word ("Provider", "Token"):
+    // read it wherever the prop or key says a person reads it.
+    const shown = shownLiteral(node);
+    if (shown && !shown.text.includes(" ")) add(shown, shown.text);
     if (ts.isJsxText(node)) add(node, node.text);
     // A sentence, a label or a placeholder has a space; an id, a class or a test id does not.
     else if (ts.isStringLiteralLike(node) && node.text.includes(" ")) add(node, node.text);
@@ -171,6 +231,51 @@ describe("Settings Basics words", () => {
     // The scan really finds the help lines (a renamed marker would pass an empty list).
     expect(lines.length).toBeGreaterThanOrEqual(15);
     expect(long).toEqual([]);
+  });
+
+  it("every component the Settings page imports is scanned, or listed as not scanned with a reason", () => {
+    const full = path.join(web, "pages", "Settings.tsx");
+    const src = ts.createSourceFile(full, fs.readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const imported = src.statements
+      .filter(ts.isImportDeclaration)
+      .map((d) => (d.moduleSpecifier as ts.StringLiteral).text)
+      .filter((spec) => spec.startsWith("../components/") || spec === "./McpSettings")
+      .map((spec) => path.posix.normalize(path.posix.join("pages", spec)));
+    const known = [...BASICS_FILES.map((f) => f.file), ...UNSCANNED_FILES.map((f) => f.file)];
+    const missing = imported.filter((stem) => !known.some((file) => file.replace(/\.tsx?$/, "") === stem));
+
+    expect(imported.length).toBeGreaterThanOrEqual(15);
+    expect(missing).toEqual([]);
+    for (const f of UNSCANNED_FILES) {
+      expect(fs.existsSync(path.join(web, f.file)), f.file).toBe(true);
+      expect(f.reason.length, f.file).toBeGreaterThan(20);
+      expect(BASICS_FILES.some((b) => b.file === f.file), f.file).toBe(false);
+    }
+  });
+
+  it("a fold's summary and a one-word label are read; the fold's body is not", () => {
+    const home = read({ file: "components/HomeSettingsSection.tsx" }).words.map((w) => w.text);
+    const sample = [
+      "const ROWS = [{ id: 'row-one', label: 'Provider' }];",
+      "export function Sample() {",
+      "  return (",
+      "    <div className='Endpoint' data-testid='shell'>",
+      "      <Field label='Token' placeholder='JSON' />",
+      "      <details><summary>Edit the MCP list</summary><p>Hidden worktree words</p></details>",
+      "      <Fold data-words='advanced' summary='Type a model ID instead' label='Sandbox' />",
+      "    </div>",
+      "  );",
+      "}",
+    ].join("\n");
+    const words = readSource({}, "sample.tsx", sample).words.map((w) => w.text);
+
+    // The More fold's summary is on screen before the fold is opened; its body is not.
+    expect(home.some((t) => t.startsWith("More: daily brief"))).toBe(true);
+    expect(home.some((t) => t.includes("Mail app ID"))).toBe(false);
+    // One word, no space: read because the prop or key says a person reads it.
+    // Summaries are read; a fold's body, a class, a test id and an id are not.
+    expect(words.sort()).toEqual(["Edit the MCP list", "JSON", "Provider", "Token", "Type a model ID instead"]);
+    expect(words.flatMap(jargonIn).sort()).toEqual(["JSON", "MCP", "model ID", "provider", "token"]);
   });
 
   it("the scan reads a fold as Advanced and a listed function as Advanced", () => {

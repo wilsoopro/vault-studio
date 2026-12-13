@@ -42,7 +42,7 @@ describe("DefaultModelField", () => {
   it("the raw box is in a closed fold, for the demo AI and a real one", () => {
     const html = real(NOVA.id, [NOVA]);
 
-    expect(html).toMatch(/<details class="vs-model-fold" data-testid="default-model-fold"><summary>Type a model ID instead<\/summary>/);
+    expect(html).toMatch(/<details class="vs-model-fold" data-testid="default-model-fold"><summary>Type the model&#x27;s exact name instead<\/summary>/);
     expect(html).not.toContain("<details open");
     expect(html).toMatch(/data-testid="default-model"[^>]*value="amazon\.nova-pro-v1:0"/);
   });

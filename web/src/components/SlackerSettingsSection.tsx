@@ -8,8 +8,8 @@
  *   3. Turn it on              Check it works -> a tick, or one red line
  *
  * Saved through PUT /api/slacker/settings with only the field that changed.
- * The raw fields live under closed folds: "Type it in instead", "Type a
- * model ID instead" and Advanced (data folder, extra arguments, extra
+ * The raw fields live under closed folds: "Type it in instead", "Type the
+ * model's exact name instead" and Advanced (data folder, extra arguments, extra
  * environment variables). Each extra environment VALUE goes to the private
  * secrets store, never to config.json, and is never sent back: a saved
  * value shows as "saved"; leaving its box empty keeps it, typing replaces
@@ -316,7 +316,7 @@ export function SlackerSettingsSection() {
               />
               <TypeItIn
                 data-words="advanced"
-                summary="Type a model ID instead"
+                summary="Type the model's exact name instead"
                 label="Model ID"
                 help="The exact name your AI service gives this model."
                 placeholder="e.g. anthropic.claude-3-haiku-20240307-v1:0"

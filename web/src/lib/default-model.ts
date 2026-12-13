@@ -1,7 +1,7 @@
 /**
  * web/src/lib/default-model.ts — the choices for "Which model?" in Settings >
  * Your AI. The list shows friendly names; the raw model id is only ever in
- * the value that is saved and in the "Type a model ID instead" fold.
+ * the value that is saved and in the "Type the model's exact name instead" fold.
  */
 import type { Model } from "@shared/types";
 import { friendlyBedrockModelName } from "@shared/bedrock";
