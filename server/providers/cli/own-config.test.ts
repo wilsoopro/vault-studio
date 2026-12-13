@@ -127,11 +127,17 @@ describe("W1-B own config: builds", () => {
   });
   afterEach(() => fx.cleanup());
 
-  async function build(cli: CliId, own: boolean) {
+  // `xdgConfig` is the user's own XDG_CONFIG_HOME for this run: a path, or
+  // undefined for "not set". It is always set here explicitly, so the result
+  // never depends on the machine running the tests (a CI runner has one set).
+  async function build(cli: CliId, own: boolean, xdgConfig?: string) {
+    const baseEnv: NodeJS.ProcessEnv = { ...fake.env("kiro-agent"), HOME: realHome };
+    delete baseEnv["XDG_CONFIG_HOME"];
+    if (xdgConfig !== undefined) baseEnv["XDG_CONFIG_HOME"] = xdgConfig;
     const engine = createCliEngine(CLI_ADAPTERS[cli], {
       binary: () => fake.bin(cli),
       enabled: () => true,
-      baseEnv: { ...fake.env("kiro-agent"), HOME: realHome },
+      baseEnv,
       envPassthrough: FAKE_ENV_PASSTHROUGH,
       ownConfig: () => own,
     });
@@ -153,6 +159,21 @@ describe("W1-B own config: builds", () => {
     expect(cap.argv).not.toContain("--strict-mcp-config");
     expect(cap.argv).toEqual(expect.arrayContaining(["--permission-mode", "acceptEdits", "--disallowedTools", "Bash(git push:*)", "Bash(git remote:*)"]));
     expect(timeline).toMatch(/uses your own config/);
+  });
+
+  it("claude ON: the user's own XDG_CONFIG_HOME is passed through, not the build's private one", async () => {
+    const own = path.join(realHome, "my-xdg-config");
+    const { cap } = await build("claude", true, own);
+    expect(cap.env.HOME).toBe(realHome);
+    expect(cap.env.XDG_CONFIG_HOME).toBe(own);
+  });
+
+  it("claude OFF: a private XDG_CONFIG_HOME, never the user's own", async () => {
+    const own = path.join(realHome, "my-xdg-config");
+    const { cap } = await build("claude", false, own);
+    expect(cap.env.XDG_CONFIG_HOME).not.toBeNull();
+    expect(cap.env.XDG_CONFIG_HOME).not.toBe(own);
+    expect(cap.env.XDG_CONFIG_HOME!.startsWith(realHome)).toBe(false);
   });
 
   it("claude OFF: unchanged — private HOME, --strict-mcp-config", async () => {
