@@ -70,7 +70,7 @@ describe("FolderPickerView", () => {
     );
     expect(html).toContain('data-testid="folder-picker-dir-notes"');
     expect(html).toContain('data-testid="folder-picker-dir-repo"');
-    expect(html).toMatch(/folder-picker-dir-repo[\s\S]*?>git</);
+    expect(html).toMatch(/folder-picker-dir-repo[\s\S]*?>code project</);
     expect(html).toContain('data-testid="folder-picker-up"');
     expect(html).toContain("2 hidden or protected folders not shown.");
     expect(html).toMatch(/aria-modal="true"/);
