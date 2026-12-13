@@ -97,7 +97,8 @@ The first version meant for public use.
 ### Testing and docs
 
 - Unit and browser tests run on GitHub for Linux. The Windows unit tests run
-  there as a preview and are not yet proven. macOS has not been tested.
+  there as a preview and pass; browser tests do not run on Windows, and the
+  app has not been tried on a real Windows PC. macOS has not been tested.
 - The docs were rewritten for a public reader, and working notes were removed.
   Every Settings path in them names the group, then Advanced where it applies,
   then the heading. The pictures were retaken from this version.

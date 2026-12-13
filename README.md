@@ -71,7 +71,7 @@ Version 0.2.0. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 | System | Status |
 |---|---|
 | Linux | Tested. |
-| Windows | Preview. The Windows unit tests run on GitHub and are not yet proven. The built-in shell tool is switched off on Windows on purpose. |
+| Windows | Preview. Unit tests pass on GitHub. Not yet tried on a real PC. The built-in shell tool is switched off on Windows on purpose. |
 | macOS | Not tested. |
 
 ## More to read
