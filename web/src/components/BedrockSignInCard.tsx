@@ -19,6 +19,7 @@ import { Check } from "@phosphor-icons/react";
 import { awsCliInstallUrl, BEDROCK_REGIONS, bedrockConsoleUrl, type BedrockAuthMode } from "@shared/bedrock";
 import { api, type AwsStatus, type BedrockCredentialsInput } from "../api/client";
 import { useStore } from "../store";
+import { ConfirmDialog } from "./ops";
 import {
   awsCliState,
   bedrockFailure,
@@ -36,7 +37,7 @@ import {
 } from "../lib/bedrock-card";
 
 export const BEDROCK_CARD_TITLE = "AWS Bedrock (Claude, Nova, Llama on your AWS account)";
-export const BEDROCK_CARD_HELP = "Get a key: AWS Console > Bedrock > API keys > Create. Or press Sign in with AWS.";
+export const BEDROCK_CARD_HELP = "Use AI models through your own AWS account. Pick one way to sign in.";
 
 export interface BedrockCardFields {
   accessKeyId: string;
@@ -144,11 +145,13 @@ function SignInChoice(p: Pick<BedrockSignInCardViewProps, "cli" | "saved" | "bus
       </div>
     );
   }
-  if (p.cli === "checking") return <div data-testid="bedrock-cli-checking" style={{ fontSize: 13, color: "var(--text-dim)" }}>Checking for the AWS CLI…</div>;
+  if (p.cli === "checking") return <div role="status" data-testid="bedrock-cli-checking" style={{ fontSize: 13, color: "var(--text-dim)" }}>Checking this computer for the AWS CLI…</div>;
   if (p.cli !== "ready") {
     return (
       <div data-testid={`bedrock-cli-${p.cli}`} style={{ fontSize: 13 }}>
-        {p.cli === "missing" ? "Sign in with AWS needs the AWS CLI, which is not installed." : "Your AWS CLI is too old for Sign in with AWS."}{" "}
+        {p.cli === "missing"
+          ? "Sign in with AWS needs the AWS CLI, a free program from AWS. It is not installed."
+          : "Your AWS CLI (a free program from AWS) is too old for Sign in with AWS."}{" "}
         <a data-testid="bedrock-cli-install" href={p.installUrl ?? AWS_CLI_INSTALL_URL} target="_blank" rel="noreferrer noopener">
           Install the AWS CLI
         </a>
@@ -184,10 +187,10 @@ function PasteChoice(p: Pick<BedrockSignInCardViewProps, "choice" | "saved" | "r
       <div data-testid="bedrock-saved" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
         <Passed>Saved</Passed>
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="bedrock-replace" disabled={p.busy} onClick={p.onReplace}>
-          Replace
+          {mine === "keys" ? "Replace saved keys" : "Replace saved key"}
         </button>
         <button type="button" className="vs-btn-danger vs-btn" data-testid="bedrock-remove" disabled={p.busy} onClick={p.onRemove}>
-          Remove
+          {mine === "keys" ? "Remove saved keys" : "Remove saved key"}
         </button>
       </div>
     );
@@ -207,7 +210,7 @@ function PasteChoice(p: Pick<BedrockSignInCardViewProps, "choice" | "saved" | "r
       {help(note)}
     </label>
   );
-  if (p.choice === "apikey") return <div>{field("apiKey", "Bedrock API key", "From AWS Console > Bedrock > API keys.")}</div>;
+  if (p.choice === "apikey") return <div>{field("apiKey", "Bedrock API key", "Make one in the AWS Console: Bedrock, API keys, Create.")}</div>;
   return (
     <div>
       {field("accessKeyId", "Access key ID", "The shorter one, in capital letters and digits.", false)}
@@ -221,7 +224,7 @@ function PasteChoice(p: Pick<BedrockSignInCardViewProps, "choice" | "saved" | "r
 function TestResult(p: Pick<BedrockSignInCardViewProps, "test" | "defaultModel" | "prompt" | "busy" | "onModel" | "onPrompt" | "onSignIn"> & { group: string }) {
   const t = p.test;
   if (!t) return null;
-  if (t.state === "running") return <div role="status" data-testid="bedrock-test-running" style={{ marginTop: 8, fontSize: 13, color: "var(--text-dim)" }}>Testing…</div>;
+  if (t.state === "running") return <div role="status" data-testid="bedrock-test-running" style={{ marginTop: 8, fontSize: 13, color: "var(--text-dim)" }}>Testing the connection…</div>;
   if (t.state === "fail") return <FailureLine testId="bedrock-test-fail" failure={t} onSignIn={p.onSignIn} />;
   return (
     <div data-testid="bedrock-test-pass" style={{ marginTop: 8 }}>
@@ -257,9 +260,9 @@ function TestResult(p: Pick<BedrockSignInCardViewProps, "test" | "defaultModel" 
       {p.defaultModel && t.models.some((m) => m.id === p.defaultModel) && (
         <div style={{ marginTop: 6 }}>
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="bedrock-prompt" disabled={p.busy || p.prompt?.state === "running"} onClick={p.onPrompt}>
-            Send one test prompt
+            Send one test message
           </button>
-          {help("Sends one short prompt to the ticked model. May cost a little.")}
+          {help("Sends one short message to the ticked model. May cost a little.")}
           {p.prompt?.state === "running" && <div role="status" data-testid="bedrock-prompt-running" style={{ fontSize: 13, color: "var(--text-dim)" }}>Waiting for a reply…</div>}
           {p.prompt?.state === "pass" && <div role="status" data-testid="bedrock-prompt-pass" style={{ fontSize: 13 }}><Passed>The model replied.</Passed></div>}
           {p.prompt?.state === "fail" && <FailureLine testId="bedrock-prompt-fail" failure={p.prompt} onSignIn={p.onSignIn} />}
@@ -298,7 +301,7 @@ export function BedrockSignInCardView(p: BedrockSignInCardViewProps) {
       </div>
 
       <label style={{ display: "block", marginBottom: 10, maxWidth: 260 }}>
-        <span className="vs-field-label" style={{ fontSize: 12, color: "var(--text-dim)" }}>Region</span>
+        <span className="vs-field-label" style={{ fontSize: 12, color: "var(--text-dim)" }}>AWS region</span>
         <select className="vs-select" data-testid="bedrock-region" value={p.region} disabled={p.busy} onChange={(e) => p.onRegion(e.target.value)}>
           {regions.map((r) => (
             <option key={r} value={r}>{r}</option>
@@ -315,7 +318,7 @@ export function BedrockSignInCardView(p: BedrockSignInCardViewProps) {
           Open Bedrock in the AWS console
         </a>
       </div>
-      {help("Saves this card, then lists your models. No prompt is sent.")}
+      {help("Saves this card, then lists your models. No message is sent.")}
       <TestResult {...p} group={group} />
     </section>
   );
@@ -350,6 +353,7 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
   const [signIn, setSignIn] = useState<BedrockSignInCardViewProps["signIn"]>();
   const [test, setTest] = useState<BedrockTestState | undefined>();
   const [prompt, setPrompt] = useState<BedrockSignInCardViewProps["prompt"]>();
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   // Follow the server: what is stored decides the starting choice, the saved region the dropdown.
   useEffect(() => setChoice(choiceForAuth(saved)), [saved]);
@@ -468,6 +472,7 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
   }
 
   return (
+    <>
     <BedrockSignInCardView
       {...(heading ? { heading } : {})}
       choice={choice}
@@ -490,10 +495,26 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
       onField={(k, v) => setFields((f) => ({ ...f, [k]: v }))}
       onSignIn={() => void doSignIn()}
       onReplace={() => setReplacing(true)}
-      onRemove={() => void doRemove()}
+      onRemove={() => setConfirmRemove(true)}
       onTest={() => void doTest()}
       onModel={(id) => void doModel(id)}
       onPrompt={() => void doPrompt()}
     />
+    {/* Removing the saved keys cannot be undone here (they are never shown again): it asks once. */}
+    <ConfirmDialog
+      open={confirmRemove}
+      testId="bedrock-remove-confirm"
+      title="Remove the saved AWS keys?"
+      confirmLabel="Remove saved keys"
+      tone="danger"
+      onConfirm={() => {
+        setConfirmRemove(false);
+        void doRemove();
+      }}
+      onCancel={() => setConfirmRemove(false)}
+    >
+      They are deleted from this computer. AWS Bedrock stops working in Studio until you sign in again or paste new keys.
+    </ConfirmDialog>
+    </>
   );
 }

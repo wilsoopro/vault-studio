@@ -69,7 +69,10 @@ describe("CliEngineRow", () => {
       expect(html).toContain("Use for chat");
       expect(html).toContain("Use for builds");
       expect(html).toContain("Use my own agents &amp; plugins");
-      expect(html).toContain("How to log in");
+      expect(html).toContain("How to sign in by hand");
+      // The two ticks say what they do, and the row's fold is not a second "Advanced".
+      expect(html).toContain("Use for chat adds it to the list of AIs you can pick in a chat.");
+      expect(html).toContain(`More options for ${id}`);
       const cmds = CLI_LOGIN_STEPS[id].map((s) => s.cmd);
       expect(cmds).toEqual(expect.arrayContaining(want[id]));
       for (const c of cmds) expect(html).toContain(`<code class="mono">${esc(c)}</code>`);

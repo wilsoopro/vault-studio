@@ -32,6 +32,8 @@ export const SETTINGS_PATHS = {
   agentClis: path(TOOLS, ADVANCED, "Agent CLIs"),
   siteDecoder: path(TOOLS, ADVANCED, "Site Decoder"),
   skills: path(TOOLS, ADVANCED, "Skills"),
+  /** The saved agents: instructions, tools, apps, safety level. */
+  agents: path(ASSISTANT, "Agents"),
   /** The folders Studio may use. */
   folders: path(WORKSPACE, "Folders"),
   /** Greeting, time zone, notes vault, and the blocks below. */

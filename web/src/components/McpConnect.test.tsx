@@ -41,50 +41,50 @@ describe("the import line", () => {
   it("loading: says it is looking, with no buttons yet", () => {
     const html = line({ kind: "loading" });
     expect(html).toContain('data-state="loading"');
-    expect(html).toContain("Looking for tools you already set up…");
+    expect(html).toContain("Looking for apps you already set up…");
     expect(html).not.toContain("<button");
   });
 
-  it("found: names the tool, the count, and offers Yes and Pick", () => {
+  it("found: names the tool, the count, and offers Add all of them and Choose which", () => {
     const scan: ImportScan = { kind: "done", found: [{ source: "kiro", fresh: 0, total: 0 }, { source: "claude", fresh: 6, total: 6 }] };
-    expect(importLineText(scan)).toBe("Found 6 tools already set up in Claude Code. Use them?");
+    expect(importLineText(scan)).toBe("Found 6 apps already set up in Claude Code. Add them here?");
     const html = line(scan);
     expect(html).toContain('data-state="found"');
-    expect(html).toContain('data-testid="mcp-import-yes"');
-    expect(html).toContain('data-testid="mcp-import-open"');
+    expect(html).toMatch(/data-testid="mcp-import-yes"[^>]*>Add all of them</);
+    expect(html).toMatch(/data-testid="mcp-import-open"[^>]*>Choose which</);
     expect(html).not.toContain("mcp-import-rescan");
   });
 
   it("found in both tools: one total, both names", () => {
     const scan: ImportScan = { kind: "done", found: [{ source: "kiro", fresh: 1, total: 3 }, { source: "claude", fresh: 2, total: 2 }] };
-    expect(importLineText(scan)).toBe("Found 3 tools already set up in Kiro and Claude Code. Use them?");
-    expect(importLineText({ kind: "done", found: [{ source: "kiro", fresh: 1, total: 1 }] })).toBe("Found 1 tool already set up in Kiro. Use them?");
+    expect(importLineText(scan)).toBe("Found 3 apps already set up in Kiro and Claude Code. Add them here?");
+    expect(importLineText({ kind: "done", found: [{ source: "kiro", fresh: 1, total: 1 }] })).toBe("Found 1 app already set up in Kiro. Add it here?");
   });
 
-  it("none: says None found and offers Scan again, never a blank", () => {
+  it("none: says no apps were found and offers Look again, never a blank", () => {
     const scan: ImportScan = { kind: "done", found: [{ source: "kiro", fresh: 0, total: 0 }, { source: "claude", fresh: 0, total: 0 }] };
     const html = line(scan);
     expect(html).toContain('data-state="none"');
-    expect(html).toContain("None found");
+    expect(html).toContain("No apps found in Kiro or Claude Code.");
     expect(html).toContain('data-testid="mcp-import-rescan"');
-    expect(html).toContain("Scan again");
+    expect(html).toContain("Look again");
     expect(html).not.toContain("mcp-import-yes");
     expect(html).not.toContain("mcp-import-open");
   });
 
-  it("nothing new: says how many are already added and keeps Pick", () => {
+  it("nothing new: says how many are already added and keeps Choose which", () => {
     const scan: ImportScan = { kind: "done", found: [{ source: "kiro", fresh: 0, total: 2 }] };
-    expect(importLineText(scan)).toBe("No new tools found. 2 tools already added.");
+    expect(importLineText(scan)).toBe("No new apps found. 2 apps already added.");
     const html = line(scan, "Added 2, switched off.");
     expect(html).toContain('data-testid="mcp-import-open"');
     expect(html).toContain('data-testid="mcp-import-rescan"');
     expect(html).toContain("Added 2, switched off.");
   });
 
-  it("failed: a red line with the reason and Scan again", () => {
+  it("failed: a red line with the reason and Look again", () => {
     const html = line({ kind: "error", message: "offline" });
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Could not look for your tools: offline");
+    expect(html).toContain("Could not look for your apps: offline");
     expect(html).toContain('data-testid="mcp-import-rescan"');
   });
 });
@@ -148,7 +148,7 @@ describe("card state and the one fix", () => {
     expect(connectFix(uvx, "spawn uvx ENOENT")).toBe("Install uv, then press Connect again.");
     expect(connectFix({ transport: "stdio", command: "npx" }, "spawn npx ENOENT")).toBe("Install Node.js, then press Connect again.");
     expect(connectFix({ transport: "stdio", command: "my-tool" }, "my-tool: not found")).toBe("Install my-tool, then press Connect again.");
-    expect(connectFix({ transport: "http" }, "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit, then retype the key.");
+    expect(connectFix({ transport: "http" }, "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit this app, retype the key.");
     expect(connectFix(uvx, "timed out after 15 s")).toBe("Check your internet connection, then press Connect again.");
     expect(connectFix({ ...uvx, setupNote: "Sign in once." }, "Connection closed")).toBe("Open Details and do the one-time sign-in, then press Connect again.");
     expect(connectFix(uvx, "Connection closed")).toBe("Open Details to check the setup, then press Connect again.");
