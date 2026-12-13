@@ -129,17 +129,29 @@ export function SettingsTabPanel({
   );
 }
 
+/** The Save button's words. They never change: the note beside it carries the state. */
+export const SAVE_BUTTON_LABEL = "Save changes";
+
+/** The note beside the Save button, one per state (never blank). */
+export function saveBarNote(state: SaveBarState, error?: string): string {
+  switch (state) {
+    case "clean": return "Nothing to save";
+    case "dirty": return `You have unsaved changes. Press ${SAVE_BUTTON_LABEL}.`;
+    case "saving": return "Saving…";
+    case "saved": return "✓ Saved";
+    case "error": return `Not saved: ${error ?? "try again"}`;
+  }
+}
+
 /** The one Save for the main form. Live only with changes; says "Saved" for two seconds. */
 export function SettingsSaveBarView({ state, error, onSave }: { state: SaveBarState; error?: string | undefined; onSave: () => void }) {
   return (
     <div className="vs-settings-savebar" data-testid="settings-savebar" data-state={state}>
       <span role="status" data-testid="settings-save-result" className="vs-settings-save-note" data-tone={state === "error" ? "danger" : "neutral"}>
-        {state === "saved" && "Saved"}
-        {state === "dirty" && "You have unsaved changes."}
-        {state === "error" && `Not saved: ${error ?? "try again"}`}
+        {saveBarNote(state, error)}
       </span>
-      <button type="button" className="vs-btn" data-testid="settings-save" disabled={saveButtonDisabled(state)} onClick={onSave}>
-        {state === "saving" ? "Saving" : "Save"}
+      <button type="button" className="vs-btn" data-testid="settings-save" disabled={saveButtonDisabled(state)} aria-busy={state === "saving"} onClick={onSave}>
+        {SAVE_BUTTON_LABEL}
       </button>
     </div>
   );
