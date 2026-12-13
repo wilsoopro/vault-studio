@@ -57,7 +57,7 @@ import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
-import type { ModelLookState } from "../lib/settings-words";
+import { modelLookAfter, type ModelLookState } from "../lib/settings-words";
 import { DefaultModelField } from "../components/DefaultModelField";
 import { aiServiceName, modelOptions } from "../lib/default-model";
 import {
@@ -402,9 +402,11 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   async function showModels(provider: string) {
     setModelLook({ kind: "looking" });
     try {
-      setModelLook({ kind: "found", count: (await reloadModels(provider)).length });
+      const count = (await reloadModels(provider)).length;
+      // reloadModels does not throw on a failed read: the list's status says so.
+      setModelLook(modelLookAfter(useStore.getState().modelLists[provider]?.status, count));
     } catch {
-      setModelLook({ kind: "found", count: 0 });
+      setModelLook({ kind: "failed" });
     }
   }
 
@@ -669,7 +671,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>Choose the AI that answers your chats.</p>
 
       {/* Global defaults */}
-      {/* A small bottom margin: the closed "Type a model ID instead" fold is the gap, so the first screen still fits. */}
+      {/* A small bottom margin: the closed "Type the model's exact name instead" fold is the gap, so the first screen still fits. */}
       <div className="vs-settings-pair" style={{ marginBottom: 2 }}>
         <div>
           <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Which AI should new chats use?</label>

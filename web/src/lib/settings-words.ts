@@ -7,18 +7,28 @@
 /* ------------------------------ Your AI: models ---------------------------- */
 
 /** What "Show my models" is doing or found. */
-export type ModelLookState = { kind: "idle" } | { kind: "looking" } | { kind: "found"; count: number };
+export type ModelLookState = { kind: "idle" } | { kind: "looking" } | { kind: "found"; count: number } | { kind: "failed" };
+
+/**
+ * What a finished look says. A read that failed (status "error": the request
+ * did not arrive, or the service refused it) is not the same as a list that
+ * came back empty, so it gets its own line.
+ */
+export function modelLookAfter(status: string | undefined, count: number): ModelLookState {
+  return status === "error" ? { kind: "failed" } : { kind: "found", count };
+}
 
 /** The words beside "Which model?": what to do, that it is working, or what came back. */
 export function modelLookText(s: ModelLookState): string {
   if (s.kind === "idle") return "(press Show my models, then pick one)";
   if (s.kind === "looking") return "Looking for your models…";
+  if (s.kind === "failed") return "Your models could not be read. Press Show my models again.";
   if (s.count === 0) return "No models found. Sign in below, then try again.";
   return `✓ ${s.count} model${s.count === 1 ? "" : "s"} found. Pick one in the list.`;
 }
 
 /** True when the look ended with nothing: the line is shown in red. */
-export const modelLookFailed = (s: ModelLookState): boolean => s.kind === "found" && s.count === 0;
+export const modelLookFailed = (s: ModelLookState): boolean => s.kind === "failed" || (s.kind === "found" && s.count === 0);
 
 /* --------------------------------- Folders --------------------------------- */
 

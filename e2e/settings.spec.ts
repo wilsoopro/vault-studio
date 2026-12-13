@@ -1,6 +1,6 @@
 import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings } from "./fixtures";
 
-/** Type a model id in Your AI: the raw box is under the closed fold "Type a model ID instead". */
+/** Type a model id in Your AI: the raw box is under the closed fold "Type the model's exact name instead". */
 async function typeModel(page: import("@playwright/test").Page, id: string): Promise<void> {
   const fold = page.getByTestId("default-model-fold");
   if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
@@ -188,7 +188,10 @@ test.describe("settings — AWS Bedrock sign-in card", () => {
     await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByTestId("bedrock-saved")).toBeVisible();
     await page.getByTestId("bedrock-remove").click();
-    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Remove saved keys" }).click();
+    // One pasted key: the dialog says "key", as the button did.
+    await expect(page.getByTestId("bedrock-remove-confirm")).toContainText("Remove the saved key?");
+    await expect(page.getByTestId("bedrock-remove-confirm")).toContainText("It is deleted from this computer.");
+    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Remove saved key", exact: true }).click();
     await expect(page.getByTestId("bedrock-choice-signin")).toHaveAttribute("data-selected", "true");
     await expect(page.getByTestId("bedrock-saved")).toHaveCount(0);
     expect(fs.readFileSync(path.join(server.home, "secrets.json"), "utf8")).not.toContain(KEY);

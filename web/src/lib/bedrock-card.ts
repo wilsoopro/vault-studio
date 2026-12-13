@@ -26,6 +26,14 @@ export function choiceForAuth(auth: BedrockAuthMode | undefined): BedrockChoice 
   return auth === "keys" ? "keys" : auth === "bearer" ? "apikey" : "signin";
 }
 
+/** The words of the "remove what is saved" confirm: one key or a set of keys, as the button said. */
+export function removeSavedWords(saved: BedrockAuthMode | undefined): { title: string; confirmLabel: string; body: string } {
+  const after = "AWS Bedrock stops working in Studio until you sign in again or paste";
+  return saved === "bearer"
+    ? { title: "Remove the saved key?", confirmLabel: "Remove saved key", body: `It is deleted from this computer. ${after} a new key.` }
+    : { title: "Remove the saved AWS keys?", confirmLabel: "Remove saved keys", body: `They are deleted from this computer. ${after} new keys.` };
+}
+
 /**
  * The config entry the card edits: the default provider when it is Bedrock,
  * else the first Bedrock provider, else a free name for a new one.

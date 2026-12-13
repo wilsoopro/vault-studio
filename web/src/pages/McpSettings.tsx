@@ -728,7 +728,7 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
       const ids = scan.filter((c) => selected.has(c.name) && canImport(c)).map((c) => c.id);
       const r = await api.importMcp(source, { dryRun: false, ids });
       const n = r.created?.length ?? 0;
-      setDone(n > 0 ? `✓ Added ${n}, switched off. Switch on the ones you want under Your apps.` : "Nothing was added.");
+      setDone(n > 0 ? `✓ Added ${n}, switched off. Test each one under Your apps before you switch it on.` : "Nothing was added.");
       setSelected(new Set());
       onAdded();
       rescan();

@@ -10,7 +10,7 @@ import { jargonIn } from "@shared/settings-words";
 import { SAFETY_CHOICES, YOLO_ON_HELP } from "../components/SafetyLevel";
 import { saveBarNote, SAVE_BUTTON_LABEL } from "../components/SettingsChrome";
 import { PAIR_STEPS } from "../components/PhonePair";
-import { FOLDER_REFUSED_HELP, FOLDERS_REACH_LINE, FOLDERS_SCOPE_LINE, folderRefusedLine, modelLookFailed, modelLookText } from "./settings-words";
+import { FOLDER_REFUSED_HELP, FOLDERS_REACH_LINE, FOLDERS_SCOPE_LINE, folderRefusedLine, modelLookAfter, modelLookFailed, modelLookText } from "./settings-words";
 
 describe("Settings words", () => {
   it("the words that come from constants use no jargon", () => {
@@ -23,6 +23,9 @@ describe("Settings words", () => {
       modelLookText({ kind: "looking" }),
       modelLookText({ kind: "found", count: 0 }),
       modelLookText({ kind: "found", count: 3 }),
+      modelLookText({ kind: "failed" }),
+      FOLDERS_SCOPE_LINE,
+      FOLDERS_REACH_LINE,
       FOLDER_REFUSED_HELP,
       ...PAIR_STEPS,
     ];
@@ -45,6 +48,15 @@ describe("Settings words", () => {
     expect(modelLookText({ kind: "found", count: 1 })).toBe("✓ 1 model found. Pick one in the list.");
     expect(modelLookText({ kind: "found", count: 12 })).toBe("✓ 12 models found. Pick one in the list.");
     expect(modelLookText({ kind: "found", count: 0 })).toBe("No models found. Sign in below, then try again.");
+  });
+
+  it("a read that failed is told apart from an empty list", () => {
+    expect(modelLookAfter("error", 0)).toEqual({ kind: "failed" });
+    expect(modelLookAfter("signed-out", 0)).toEqual({ kind: "found", count: 0 });
+    expect(modelLookAfter("live", 4)).toEqual({ kind: "found", count: 4 });
+    expect(modelLookText({ kind: "failed" })).toBe("Your models could not be read. Press Show my models again.");
+    expect(modelLookText({ kind: "failed" })).not.toMatch(/sign in/i);
+    expect(modelLookFailed({ kind: "failed" })).toBe(true);
   });
 
   it("only an empty result is shown in red", () => {

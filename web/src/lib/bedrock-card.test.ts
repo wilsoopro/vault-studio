@@ -15,7 +15,23 @@ import {
   bedrockSaveBody,
   choiceForAuth,
   modelChoices,
+  removeSavedWords,
 } from "./bedrock-card";
+
+describe("removeSavedWords", () => {
+  it("says key for one saved key and keys for a saved pair, as the button did", () => {
+    expect(removeSavedWords("bearer")).toEqual({
+      title: "Remove the saved key?",
+      confirmLabel: "Remove saved key",
+      body: "It is deleted from this computer. AWS Bedrock stops working in Studio until you sign in again or paste a new key.",
+    });
+    expect(removeSavedWords("keys")).toEqual({
+      title: "Remove the saved AWS keys?",
+      confirmLabel: "Remove saved keys",
+      body: "They are deleted from this computer. AWS Bedrock stops working in Studio until you sign in again or paste new keys.",
+    });
+  });
+});
 
 function config(over: Partial<PublicConfig> = {}): PublicConfig {
   return {

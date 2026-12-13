@@ -29,6 +29,7 @@ import {
   bedrockSaveBody,
   choiceForAuth,
   modelChoices,
+  removeSavedWords,
   AWS_CLI_INSTALL_URL,
   type AwsCliState,
   type BedrockChoice,
@@ -372,6 +373,7 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
   }, []);
 
   const failed = (e: unknown): BedrockTestState => ({ state: "fail", line: errText(e), fix: { kind: "none" } });
+  const removeWords = removeSavedWords(saved);
 
   async function doSignIn(): Promise<void> {
     setChoice("signin");
@@ -504,8 +506,8 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
     <ConfirmDialog
       open={confirmRemove}
       testId="bedrock-remove-confirm"
-      title="Remove the saved AWS keys?"
-      confirmLabel="Remove saved keys"
+      title={removeWords.title}
+      confirmLabel={removeWords.confirmLabel}
       tone="danger"
       onConfirm={() => {
         setConfirmRemove(false);
@@ -513,7 +515,8 @@ export function BedrockSignInCard({ heading, onTested }: { heading?: string; /**
       }}
       onCancel={() => setConfirmRemove(false)}
     >
-      They are deleted from this computer. AWS Bedrock stops working in Studio until you sign in again or paste new keys.
+      {/* True to the server: the stored entry is removed from the private secrets file (server/secrets.ts setProviderBedrockCredentials). */}
+      {removeWords.body}
     </ConfirmDialog>
     </>
   );
