@@ -68,8 +68,11 @@ import {
 
 /** A Settings section Settings scrolls to when it opens (see settingsFocus). */
 /** "mcp-import": Settings > MCP with the "Import from Kiro" panel open (Tools board shortcut). */
+/** "apps": the same Apps section, with no panel opened (the Connections list in Simple view). */
 /** "brain": Settings > Workspace at the Vault Brain folders, with the folder picker button focused. */
-export type SettingsFocus = "providers" | "slacker" | "mcp-import" | "agents" | "brain";
+/** "voice": Settings > Assistant > Advanced at Voice commands (its page links here while it is off). */
+/** "skills": Settings > Tools & connections > Advanced at Skills (the Connections Skills row in Simple view). */
+export type SettingsFocus = "providers" | "slacker" | "skills" | "mcp-import" | "apps" | "agents" | "brain" | "voice";
 
 /* ----------------------------- chat item model ---------------------------- */
 
@@ -264,6 +267,8 @@ export interface StoreState {
   optimizeModal?: OptimizeModalState;
 
   sessions: SessionMeta[];
+  /** True once the chat list was read at least once, so an empty list is a fact and not a list still loading. */
+  sessionsLoaded: boolean;
   chats: Record<string, ChatState>;
   /**
    * Chat window UX: unsent drafts of chats no pane shows, by session id (and
@@ -1097,6 +1102,7 @@ export const useStore = create<StoreState>((set, get) => {
     lessonsOpen: false,
     usageOpen: false,
     sessions: [],
+    sessionsLoaded: false,
     chats: {},
     drafts: draftTexts(storedDrafts),
     jobs: [],
@@ -1637,7 +1643,7 @@ export const useStore = create<StoreState>((set, get) => {
           changed = true;
           return { ...t, title };
         });
-        return changed ? { sessions, tabs } : { sessions };
+        return changed ? { sessions, sessionsLoaded: true, tabs } : { sessions, sessionsLoaded: true };
       });
     },
 
@@ -1676,7 +1682,7 @@ export const useStore = create<StoreState>((set, get) => {
       let created = false;
       try {
         const meta = await api.createSession({
-          title: "New session",
+          title: "New chat",
           ...(provider ? { provider } : {}),
           ...(provider && pane?.model ? { model: pane.model } : {}),
           ...(pane?.agent && agents.some((a) => a.name === pane.agent) ? { agent: pane.agent } : {}),

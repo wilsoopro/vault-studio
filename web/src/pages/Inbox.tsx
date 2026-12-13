@@ -21,6 +21,7 @@ import { api } from "../api/client";
 import { BriefList } from "../components/BriefList";
 import { InboxSetup } from "../components/InboxSetup";
 import { INBOX_TAB_KEY, defaultInboxTab, isInboxTab, type InboxTab } from "../lib/inbox-setup";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 function readInboxTab(): string | null {
   try {
@@ -43,7 +44,7 @@ export function SetupHelp() {
     <div className="vs-card vs-home-card vs-home-empty" data-testid="inbox-setup">
       <p>No inbox source is configured. Nothing is shown until you add one; there is no sample data.</p>
       <ol className="vs-cal-steps">
-        <li>Add and enable your mail, Slack or Teams MCP server in Settings → MCP, and sign in there.</li>
+        <li>Add and enable your mail, Slack or Teams MCP server in {SP.apps}, and sign in there.</li>
         <li>Press "Set up sources and rules" above: pick the registered server, one of its read tools and an identity label.</li>
         <li>Write tools (send, reply, post, react, delete …) are refused whatever the server says about them.</li>
       </ol>
@@ -244,9 +245,9 @@ export function OutboxEditor({ onSaved }: { onSaved: () => void }) {
     <div data-testid="inbox-outbox">
       <h3>Sending (optional)</h3>
       <p className="vs-home-dim">
-        Off unless you set it. Name the one send tool of your mail server (Settings → MCP) and the arguments it takes. Vault Studio never sends on its own: each message waits on an approval card that shows exactly what will go, and to whom.
+        Off unless you set it. Name the one send tool of your mail server ({SP.apps}) and the arguments it takes. Vault Studio never sends on its own: each message waits on an approval card that shows exactly what will go, and to whom.
       </p>
-      {field("MCP server", "server", "the server id from Settings → MCP")}
+      {field("MCP server", "server", `the server id from ${SP.apps}`)}
       {field("Send tool", "tool", "for example send_mail")}
       {field("Recipient argument", "toArg", "to")}
       {field("Subject argument (leave empty if the tool has none)", "subjectArg", "subject")}
@@ -377,7 +378,7 @@ export function SetupPanel({ onSaved }: { onSaved: () => void }) {
   return (
     <section aria-label="Inbox setup" className="vs-card vs-home-card" data-testid="inbox-setup-panel">
       <h3>Sources</h3>
-      {connectors.length === 0 && <p className="vs-home-dim">No connected MCP server tools are registered. Servers that are disabled or not connected are not listed: add, enable and sign in to one in Settings → MCP first, then reopen this panel.</p>}
+      {connectors.length === 0 && <p className="vs-home-dim">No connected MCP server tools are registered. Servers that are disabled or not connected are not listed: add, enable and sign in to one in {SP.apps} first, then reopen this panel.</p>}
       {sources.map((s, i) => (
         <SourceEditorRow key={i} s={s} connectors={connectors} onChange={(n) => setSources(sources.map((x, j) => (j === i ? n : x)))} onRemove={() => setSources(sources.filter((_, j) => j !== i))} />
       ))}
@@ -499,7 +500,7 @@ export function Inbox() {
       <header className="vs-page-head">
         <div>
           <h2>Inbox</h2>
-          <p className="vs-home-dim">Today is the list you track, the same one as the Daily brief and Home. Set up makes your notes vault and schedules the Daily brief; mail, calendar and Slack are chosen in Settings → Home. Messages reads them and changes nothing in any account. A draft is sent only if you set a send tool and approve that message.</p>
+          <p className="vs-home-dim">Today is the list you track, the same one as the Daily brief and Home. Set up makes your notes vault and schedules the Daily brief; mail, calendar and Slack are chosen in {SP.notes}. Messages reads them and changes nothing in any account. A draft is sent only if you set a send tool and approve that message.</p>
         </div>
       </header>
       <div className="vs-seg vs-inbox-tabs" role="tablist" aria-label="Inbox">

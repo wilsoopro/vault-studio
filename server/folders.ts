@@ -8,6 +8,8 @@
  *                                            live -> FoldersSaveResult + {config}
  *   PUT  /config/sync   {repos}              replace sync.repos -> FoldersSaveResult + {config}
  *   GET  /fs/dirs?path=&scope=home|roots     one level of SUB-FOLDERS (names only, never files)
+ *   GET  /fs/dirs?...&files=1                the same level plus its FILE names (to pick a program
+ *                                            file); same folders, same refusals, same rate limit
  *
  * Security decisions:
  *  - a NEW root must be absolute, exist and be a folder, and is refused when
@@ -31,6 +33,12 @@
  *    folders above a root, so a root outside the home can be reached and
  *    left). scope=roots walks the roots and the folders above them only. A
  *    symlinked folder is judged by its real path. 120 calls per minute;
+ *  - files=1 opens no folder the folder listing would not: it adds the
+ *    names of that folder's files (no size, no content, no dot names), but
+ *    only for a folder inside a root, or inside the home in scope=home. A
+ *    folder above a root still shows only the sub-folders that lead to a
+ *    root. A link to a file is named only when its target could be named
+ *    where it really is (same folder rule, not hidden, not a credential);
  *  - a sync repo must be absolute, inside a root, not refused as above, and
  *    the top level of a git checkout (git rev-parse --show-toplevel).
  * Logging: counts only, never paths.
@@ -40,7 +48,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Request, Response, Router } from "express";
 import { z } from "zod/v3";
-import type { Config, FileRoot, FoldersSaveResult, FsDirEntry, FsDirsResponse, FsInsideResponse, RootStatus } from "../shared/types.js";
+import type { Config, FileRoot, FoldersSaveResult, FsDirEntry, FsDirsResponse, FsFileEntry, FsInsideResponse, RootStatus } from "../shared/types.js";
 import { RateLimiter } from "./automations/webhook.js";
 import { brainRootsProblem } from "./brain.js";
 import { isGitToplevel } from "./builds/worktree.js";
@@ -85,6 +93,15 @@ function realOrUndefined(p: string): string | undefined {
 function isDir(p: string): boolean {
   try {
     return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** True when `p` is a regular file (symlinks followed); false when absent or unreadable. */
+function isFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
   } catch {
     return false;
   }
@@ -307,12 +324,22 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
   /** Whether the picker may show / open `real` in this scope. */
   const walkable = (real: string, scope: "home" | "roots"): boolean =>
     guard.refusal(real) === null && (insideRoot(real) || aboveRoot(real) || (scope === "home" && guard.withinHome(real)));
+  /**
+   * Whether file names in `real` may be told. Narrower than walkable: a
+   * folder above a root is walked only to reach the root, so its own files
+   * (those of "/", or of a drive's top level) are never named.
+   */
+  const namesFiles = (real: string, scope: "home" | "roots"): boolean =>
+    guard.refusal(real) === null && (insideRoot(real) || (scope === "home" && guard.withinHome(real)));
 
   api.get("/fs/dirs", (req, res) => {
     if (!limiter.tryAcquire("dirs", DIRS_PER_MIN)) return bad(res, 429, "rate limit exceeded");
     const scopeQ = one(req, "scope");
     if (scopeQ === null || (scopeQ !== undefined && scopeQ !== "home" && scopeQ !== "roots")) return bad(res, 400, "scope must be home or roots");
     const scope = scopeQ ?? "home";
+    const filesQ = one(req, "files");
+    if (filesQ === null || (filesQ !== undefined && filesQ !== "1")) return bad(res, 400, "files must be 1 or left out");
+    const listFiles = filesQ === "1";
     const q = one(req, "path");
     if (q === null) return bad(res, 400, "path must be given once");
     const start = scope === "roots" ? deps.config.workspaceRoots[0] : deps.userHome ?? os.homedir();
@@ -336,16 +363,34 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
       return bad(res, 403, "that folder cannot be read");
     }
     const entries: FsDirEntry[] = [];
+    const files: FsFileEntry[] = [];
+    const tellFiles = listFiles && namesFiles(real, scope);
     let hidden = 0;
     for (const d of dirents) {
       if (d.name.startsWith(".")) {
         hidden++;
         continue;
       }
-      if (!d.isDirectory() && !d.isSymbolicLink()) continue;
       const child = path.join(real, d.name);
+      if (!d.isDirectory() && !d.isSymbolicLink()) {
+        if (tellFiles && d.isFile()) files.push({ name: d.name });
+        continue;
+      }
       const childReal = realOrUndefined(child);
-      if (!childReal || !isDir(childReal)) continue;
+      if (!childReal) continue;
+      if (!isDir(childReal)) {
+        // A link to a file is named only when the file itself could be named
+        // where it really is: in a folder whose files may be told, not a
+        // credential or hidden path, not a dot name. Otherwise it counts as
+        // left out.
+        if (tellFiles && isFile(childReal)) {
+          const targetOk =
+            namesFiles(path.dirname(childReal), scope) && guard.refusal(childReal) === null && !path.basename(childReal).startsWith(".");
+          if (targetOk) files.push({ name: d.name });
+          else hidden++;
+        }
+        continue;
+      }
       if (!walkable(childReal, scope)) {
         hidden++;
         continue;
@@ -361,7 +406,8 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
       gitTop: lexists(path.join(real, ".git")),
       entries: entries.slice(0, DIRS_MAX_ENTRIES),
       hidden,
-      truncated: entries.length > DIRS_MAX_ENTRIES,
+      truncated: entries.length > DIRS_MAX_ENTRIES || files.length > DIRS_MAX_ENTRIES,
+      ...(listFiles ? { files: files.sort((a, b) => a.name.localeCompare(b.name)).slice(0, DIRS_MAX_ENTRIES) } : {}),
     };
     res.json(body);
   });

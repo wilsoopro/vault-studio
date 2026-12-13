@@ -615,7 +615,8 @@ describe("M4: shutdown + orphan process groups", () => {
     await done;
   });
 
-  it("the boot reaper SIGKILLs the orphaned build's process group", async () => {
+  // win32: no process groups and no /proc start time; killOrphanGroup returns false there by design.
+  it.skipIf(process.platform === "win32")("the boot reaper SIGKILLs the orphaned build's process group", async () => {
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
     child.unref();
     const pgid = child.pid!;
@@ -631,7 +632,8 @@ describe("M4: shutdown + orphan process groups", () => {
     }
   });
 
-  it("the reaper leaves a group alone when its leader's start time does not match (pid reuse)", async () => {
+  // win32: the pid-reuse rule is about POSIX process groups; the cleanup's kill(-pgid) cannot run there.
+  it.skipIf(process.platform === "win32")("the reaper leaves a group alone when its leader's start time does not match (pid reuse)", async () => {
     const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
     child.unref();
     const pgid = child.pid!;

@@ -27,7 +27,9 @@ describe("SkillsListView", () => {
     expect(html).not.toMatch(/data-testid="skills-enabled-off-one"[^>]*checked/);
     // An unreviewed skill cannot be switched on from here.
     expect(html).toMatch(/data-testid="skills-enabled-planted" disabled/);
-    expect(html).toContain("not reviewed (not used)");
+    expect(html).toContain("not approved yet (not used)");
+    // Each row's delete says what it deletes.
+    expect(html).toMatch(/data-testid="skills-delete-tidy-notes"[^>]*>Delete this skill</);
   });
 
   it("says when there are none", () => {
@@ -53,19 +55,21 @@ describe("SkillImportPreviewView", () => {
     expect(html).toContain("Found 2 skills (some folders were skipped, see why below)");
     expect(html).toContain("SKILL.md, references/r.md");
     expect(html).toContain("scripts are not run by Studio");
-    expect(html).toContain("name taken");
+    expect(html).toContain("yes: tick Replace to add it");
     expect(html).toContain("1 folder without SKILL.md (not listed)");
+    // The preview says nothing has been added yet, and names the button that adds.
+    expect(html).toContain("Nothing is added until you press Add these skills.");
     // The conflicting row is not counted until Replace is ticked.
-    expect(html).toContain("Import 1 skill<");
-    expect(render(true)).toContain("Import 2 skills");
-    expect(render(true)).toContain("will replace");
+    expect(html).toContain("Add these skills (1)<");
+    expect(render(true)).toContain("Add these skills (2)<");
+    expect(render(true)).toContain("yes: it will be replaced");
   });
 
   it("shows each SKILL.md's first lines in a collapsed, escaped <details>", () => {
     const html = render(false);
     expect(html).toMatch(/<details[^>]*data-testid="skills-preview-text-a"[^>]*>/);
     expect(html).not.toMatch(/<details[^>]*open[^>]*data-testid="skills-preview-text-a"/);
-    expect(html).toContain("View SKILL.md (first 40 lines)");
+    expect(html).toContain("Read the skill (first 40 lines of its SKILL.md file)");
     expect(html).toContain("# Alpha &lt;b&gt;steps&lt;/b&gt;");
     expect(html).not.toContain("<b>steps</b>");
   });
@@ -84,7 +88,9 @@ describe("SkillImportResultView", () => {
       skipped: [{ dir: "/home/u/.kiro/skills/tidy-notes", reason: 'a skill named "tidy-notes" already exists (import again with replace)' }],
     };
     const html = renderToStaticMarkup(<SkillImportResultView result={result} />);
-    expect(html).toContain("Imported 0 skills. Some were skipped; see why below.");
+    expect(html).toContain("Added 0 skills. Some were skipped; see why below.");
+    // Nothing went in: no tick.
+    expect(html).not.toContain("✓");
     expect(html).toContain('data-testid="skills-import-skipped"');
     expect(html).toContain("Skipped, and why (1)");
     // The folder's base name is shown (the full path is only the hover title), with the reason.
@@ -95,7 +101,7 @@ describe("SkillImportResultView", () => {
 
   it("a clean import has no skipped list", () => {
     const html = renderToStaticMarkup(<SkillImportResultView result={{ imported: ["a"], found: [], skipped: [] }} />);
-    expect(html).toContain("Imported 1 skill. They are used from the next chat message.");
+    expect(html).toContain("✓ Added 1 skill. Your AI reads it from the next chat message.");
     expect(html).not.toContain("<details");
   });
 });

@@ -71,6 +71,7 @@ import {
   type RuleForm,
   type SetupGuide,
 } from "../lib/calendar-hub";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 const DAYS = 14;
 
@@ -219,7 +220,7 @@ function McpSetup({ onAdded, onCancel }: { onAdded: (s: HubSourceStatus) => void
           <span className="vs-field-label">Layer</span>
           <LayerSelect value={layer} onChange={setLayer} testId="hub-mcp-layer" />
         </label>
-        <p className="vs-home-dim">Leave server and tool blank to use the calendar set in Settings → Home → Calendar.</p>
+        <p className="vs-home-dim">Leave server and tool blank to use the calendar set in {SP.calendar}.</p>
         <div className="vs-hub-form-row">
           <label className="vs-field">
             <span className="vs-field-label">MCP server id</span>
@@ -1067,7 +1068,7 @@ function DraftPanel(props: { id: string; ev: HubEventView | undefined; send: { e
           )}
         </div>
       )}
-      {timed && <p className="vs-home-dim">The prep brief sends this meeting's details to your model provider (Settings → Providers). The model gets no tools.</p>}
+      {timed && <p className="vs-home-dim">The prep brief sends this meeting's details to your model provider ({SP.ai}). The model gets no tools.</p>}
     </section>
   );
 }

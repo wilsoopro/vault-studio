@@ -7,6 +7,7 @@
  * call these, and model-picker.test.ts drives them directly.
  */
 import type { Model, ModelListResponse, ModelListStatus } from "@shared/types";
+import { DEMO_AI_NAME, demoModelName } from "./demo-ai";
 
 /** localStorage key for favourites, recent and last-used picks (this browser only). */
 export const PICKER_PREFS_KEY = "vault-studio.model-picker";
@@ -20,7 +21,7 @@ export const GROUP_PREVIEW = 3;
 export const MIN_FAMILY = 3;
 /** A list older than this is read again when the picker opens or the window regains focus. */
 export const MODEL_LIST_MAX_AGE_MS = 60_000;
-/** While the picker is open, a list that is not live is read again this often (Kiro Crew's interval). */
+/** While the picker is open, a list that is not live is read again this often. */
 export const MODEL_LIST_RETRY_MS = 8_000;
 
 /* ------------------------------------------------------------------ *
@@ -249,7 +250,7 @@ export function formatMultiplier(value: number): string {
   return `${rounded.toFixed(oneDecimal ? 1 : 2)}x`;
 }
 
-/** The badge's tint: cheaper than Auto, about the same (up to 1.5x), or dearer (the bands Kiro Crew uses). */
+/** The badge's tint: cheaper than Auto, about the same (up to 1.5x), or dearer. */
 export function costTier(value: number): "budget" | "standard" | "premium" {
   if (value < CREDIT_BASELINE) return "budget";
   return value > 1.5 ? "premium" : "standard";
@@ -275,7 +276,8 @@ export function formatAge(ms: number): string {
 
 /** The row's text: its label, else its id. */
 export function modelText(m: Model | undefined, id?: string): string {
-  return m?.label ?? m?.id ?? id ?? "";
+  // The demo AI's ids ("mock-small") never show raw, even before its list loads.
+  return m?.label ?? demoModelName(m?.id ?? id) ?? m?.id ?? id ?? "";
 }
 
 /* ------------------------------------------------------------------ *
@@ -384,7 +386,7 @@ export function buildPickerSections(input: {
  * ------------------------------------------------------------------ */
 
 const CLI_NAMES: Readonly<Record<string, string>> = { kiro: "Kiro CLI", claude: "Claude Code", codex: "Codex CLI", antigravity: "Antigravity CLI" };
-const TYPE_NAMES: Readonly<Record<string, string>> = { bedrock: "Bedrock", anthropic: "Anthropic", mock: "Mock", "openai-compatible": "OpenAI-compatible" };
+const TYPE_NAMES: Readonly<Record<string, string>> = { bedrock: "Bedrock", anthropic: "Anthropic", mock: DEMO_AI_NAME, "openai-compatible": "OpenAI-compatible" };
 
 /**
  * A provider's short name on the chip and in the rail: a CLI entry named after

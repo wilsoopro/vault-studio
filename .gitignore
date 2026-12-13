@@ -18,3 +18,5 @@ playwright-report/
 .env.*
 
 .desktop-data/
+# Your own update address (copy updates.example.json); machine-local, never committed.
+updates.json

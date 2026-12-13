@@ -138,7 +138,7 @@ describe("M2-bis: a deleted, truncated or rewritten ledger never lowers the spen
     await stop(a);
     const cp = path.join(home, "usage-checkpoint.json");
     expect(fs.existsSync(cp)).toBe(true);
-    expect((fs.statSync(cp).mode & 0o777).toString(8)).toBe("600");
+    if (process.platform !== "win32") expect((fs.statSync(cp).mode & 0o777).toString(8)).toBe("600"); // NTFS has no POSIX mode bits
     fs.rmSync(path.join(home, "usage-ledger.jsonl"));
     const b = await start(home);
     expect(await chat(b)).toBe(402);

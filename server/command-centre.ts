@@ -63,6 +63,7 @@ import type { PluginDomains } from "./plugins/api.js";
 import { readDailyNote, todayInZone } from "./notes.js";
 import { isWithin } from "./fs-guard.js";
 import { guardedGitStatus, RepoRefused, realpathSafe, type GitStatusSummary } from "./sync-guard.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 export { parseGitStatus, type GitStatusSummary } from "./sync-guard.js";
 
@@ -226,13 +227,13 @@ function jarvisCard(summary: JarvisCardSummary | undefined, failure?: string): C
     : [];
   return {
     id: "jarvis",
-    label: "J.A.R.V.I.S",
+    label: "Voice commands",
     tone: failure ? "error" : tone,
-    status: failure ? "The JARVIS summary failed" : text(summary?.status ?? summary?.summary, 200) || "No status",
+    status: failure ? "The Voice commands summary failed" : text(summary?.status ?? summary?.summary, 200) || "No status",
     detail: failure ? failure.slice(0, 300) : text(summary?.detail, 400),
-    source: "JARVIS",
+    source: "Voice commands",
     metrics: failure ? [] : metrics,
-    actions: [{ kind: "view", target: "jarvis", label: "Open JARVIS" }],
+    actions: [{ kind: "view", target: "jarvis", label: "Open Voice commands" }],
   };
 }
 
@@ -353,7 +354,7 @@ export function createCommandCentre(deps: CommandCentreDeps) {
       card.detail = problem;
     } else if (noteState === "unset" && !briefConfigured) {
       card.status = "Not set up";
-      card.detail = "Set a notes vault (Settings → Home) to see today's note here, and add the Morning brief automation for a mail catch-up.";
+      card.detail = `Set a notes vault (${SP.notes}) to see today's note here, and add the Morning brief automation for a mail catch-up.`;
     } else if (noteState === "missing" || (briefConfigured && !briefToday)) {
       card.tone = "warn";
       card.status = noteState === "missing" ? "No note for today yet" : "Brief missing";

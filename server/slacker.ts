@@ -6,7 +6,9 @@
  *
  *   GET  /api/slacker/status              ready? (configured, installed, enabled, env filled) + last run
  *   GET  /api/slacker/settings            Settings > Slacker form (env values never sent)
- *   PUT  /api/slacker/settings            save it (env values -> secrets.json)
+ *   PUT  /api/slacker/settings            save it (env values -> secrets.json); a body may hold
+ *                                         only the fields that changed (the setup saves row by row)
+ *   POST /api/slacker/check               "Check it works": run `<command> --version` once -> {ok, version?, cause?}
  *   GET  /api/slacker/recipes             every <home>/recipes/*.json, summarised
  *   GET  /api/slacker/recipes/:name       one recipe's JSON (redacted)
  *   POST /api/slacker/run                 NDJSON stream of SlackerRunEvent
@@ -24,8 +26,9 @@
  *    no leading "-", so a name can never read as a flag. (The CLI's argparse
  *    `--save-python-mcp NAME [NAME ...]` is not given a "--" separator: how
  *    argparse treats "--" inside an nargs list varies by Python version, so
- *    the name rule is the guard.) The model follows `-m` and must start with
- *    a letter or digit for the same reason.
+ *    the name rule is the guard.) A saved model follows `-m` and must start
+ *    with a letter or digit for the same reason. With no model saved, no
+ *    `-m` is passed and the program uses its own default.
  *  - `command` passes the agent-CLI binary check (no shells, sudo/env/xargs)
  *    AND a Slacker-only interpreter denylist (SLACKER_INTERPRETERS: sh, bash,
  *    zsh, dash, fish, node, nodejs, python, python3, python3.x, perl, ruby,
@@ -73,6 +76,8 @@ import { binaryPathProblem } from "./providers/cli/api.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 import { SECRET_MASK, SECRET_REF_PREFIX, readSecretRefs, setSecretRefs } from "./secrets.js";
 import { RECIPE_NAME_RE, StageTracker, analyseRun, buildSlackerPrompt, checkSite, deriveRecipeName, findRecipe, listRecipes } from "./slacker-analysis.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
+import { SETUP_QUESTIONS, programChanges, type SetupCause, type SlackerCheckResult } from "../shared/slacker-setup.js";
 
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const STOP_GRACE_MS = 3000;
@@ -82,6 +87,31 @@ const LOG_CAP_BYTES = 512 * 1024;
 const LINE_HOLD_BYTES = 8 * 1024;
 const MAX_RUNS_KEPT = 100;
 const RUNS_LISTED = 50;
+/** "Check it works": the version line must come back within this, and only this much output is read. */
+const CHECK_TIMEOUT_MS = 10_000;
+const CHECK_OUTPUT_CAP = 16 * 1024;
+/**
+ * The program's own lower-case name: what it is called on PATH and the first
+ * word of its `--version` line. Kept here only; never shown on screen.
+ */
+const PROGRAM_NAME = "slacker";
+/** `--version` prints one line: `<name> 1.2.3 (build 6a247218)`. */
+const VERSION_LINE_RE = new RegExp(`^${PROGRAM_NAME} ([0-9]+(?:\\.[0-9]+){1,3}) \\(build [0-9A-Za-z._-]{1,40}\\)$`);
+
+/** The version a `--version` answer names, or undefined when its first line is not this program's. */
+export function versionOf(stdout: string): string | undefined {
+  const first = stdout.split("\n", 1)[0]?.replace(/\r$/, "") ?? "";
+  return VERSION_LINE_RE.exec(first)?.[1];
+}
+
+/** Whether the first line a program printed starts with this program's own name, as its version line does. */
+export function startsWithProgramName(stdout: string): boolean {
+  const first = stdout.split("\n", 1)[0] ?? "";
+  return first === PROGRAM_NAME || first.startsWith(`${PROGRAM_NAME} `) || first.startsWith(`${PROGRAM_NAME}:`);
+}
+
+/** Words a program prints when it stops for want of a sign-in. */
+const SIGN_IN_RE = /\b(sign[- ]?in|log[- ]?in|credential|unauthori[sz]ed|expired|token)\b/i;
 const RUN_ID_RE = /^[0-9]{13}-[0-9a-f]{8}$/;
 const EXPORT_FILE_RE = /^[A-Za-z0-9_-]{1,80}\.py$/;
 
@@ -105,12 +135,12 @@ function interpreterOf(p: string): string | undefined {
   return SLACKER_INTERPRETERS.has(prog) || PYTHON_RE.test(prog) ? prog : undefined;
 }
 
-/** Why a Slacker command is refused (checked on save and on run), or undefined. */
+/** Why a Site Decoder command is refused (checked on save and on run), or undefined. */
 export function slackerCommandProblem(p: string): string | undefined {
   const bad = binaryPathProblem(p);
-  if (bad) return bad.replace(/binaryPath/g, "command").replace("an agent CLI binary", "the Slacker command");
+  if (bad) return bad.replace(/binaryPath/g, "command").replace("an agent CLI binary", "the Site Decoder command");
   const prog = interpreterOf(p);
-  return prog ? `"${prog}" is a shell or script interpreter, not the Slacker program` : undefined;
+  return prog ? `"${prog}" is a shell or script interpreter, not the Site Decoder program` : undefined;
 }
 
 export interface CreateSlackerDeps {
@@ -178,22 +208,22 @@ function onPath(name: string, env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
- * Where a Slacker install usually lives (the Kiro MCP install, a SlackerAI
- * checkout, a pipx/user install). The first that exists is offered as the
- * "Use detected install" preset, so a new user does not have to find the path.
+ * The Site Decoder program when it is on PATH, offered as the "Use detected
+ * install" preset. No install folder is guessed: the program is a separate
+ * download, so it is found on PATH or through the command saved in Settings.
  */
-export function detectSlackerInstall(home: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const win = process.platform === "win32";
-  const bin = win ? path.join(".venv", "Scripts", "slacker.exe") : path.join(".venv", "bin", "slacker");
-  const candidates = [
-    path.join(home, ".kiro", "mcp-servers", "slacker", bin),
-    path.join(home, "Documents", "SlackerAI", bin),
-    path.join(home, "SlackerAI", bin),
-    path.join(home, "tools", "slacker", bin),
-    win ? path.join(home, ".local", "bin", "slacker.exe") : path.join(home, ".local", "bin", "slacker"),
-  ];
-  for (const c of candidates) if (isExecutable(c)) return c;
-  return onPath("slacker", env);
+export function detectSlackerInstall(env: NodeJS.ProcessEnv = process.env): string | null {
+  return onPath(PROGRAM_NAME, env);
+}
+
+/** Something exists at `file` (never a throw). */
+function lexistsQuiet(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isExecutable(file: string): boolean {
@@ -246,7 +276,7 @@ export function outlineText(a: SlackerAnalysis, rec: SlackerRunSummary): string 
     lines.push(a.recipe.exportable ? "Exportable: yes (Site Decoder page > Recipe > Export to MCP server)." : "Exportable: no (agentic recipe; needs a model each run).");
   } else lines.push("No recipe was saved.");
   lines.push("", "## Impact", a.impact ?? "No impact summary was written.");
-  lines.push("", "Full log and results: open the Site Decoder page and pick this run under History.");
+  lines.push("", "Technical details and results: open the Site Decoder page and pick this run under History.");
   return lines.join("\n");
 }
 
@@ -260,6 +290,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
   let active: ActiveRun | null = null;
   /** An export holds the same one-at-a-time slot as a run. */
   let exporting = false;
+  /** One "Check it works" at a time. */
+  let checking = false;
 
   const cfg = (): SlackerConfig => deps.config.slacker ?? SlackerConfigSchema.parse({});
   const expand = (p: string): string => (p === "~" ? userHome : p.startsWith("~/") ? path.join(userHome, p.slice(2)) : p);
@@ -292,7 +324,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     if (bad) return { problem: bad };
     const bare = !p.includes("/") && !p.includes("\\");
     const exe = bare ? onPath(p, baseEnv) : isExecutable(p) ? p : null;
-    if (!exe) return { problem: `${shown(p)} was not found or is not executable` };
+    if (!exe) return { problem: `${shown(p)} was not found, or is not a program` };
     // A link named "slacker" that resolves to an interpreter is refused too.
     let real = exe;
     try {
@@ -301,33 +333,38 @@ export function createSlacker(deps: CreateSlackerDeps) {
       /* keep exe */
     }
     const prog = interpreterOf(real);
-    return prog ? { problem: `${shown(p)} resolves to "${prog}", a shell or script interpreter, not the Slacker program`, interpreter: true } : { exe };
+    return prog ? { problem: `${shown(p)} resolves to "${prog}", a shell or script interpreter, not the Site Decoder program`, interpreter: true } : { exe };
   }
 
   /** The program and argument prefix to spawn for `exe` (readiness() has already accepted it). */
   function launchOf(exe: string): { command: string; prefix: string[] } {
     const plan = planLaunch(exe, { env: baseEnv });
-    if (!plan.ok) throw new SlackerError(503, `The Slacker CLI cannot run: ${plan.error}.`, "Point the command at the Slacker .exe or its npm command shim in Settings > Site Decoder.");
+    if (!plan.ok) throw new SlackerError(503, `Site Decoder cannot start: ${plan.error}.`, `Choose the program's .exe file, or its npm command file, in ${SP.siteDecoder}.`);
     return plan;
   }
 
   /** Ready to spawn, or the first reason it is not (with the fix the UI shows). */
-  function readiness(): { exe: string; model: string } {
+  function readiness(): { exe: string; model: string | undefined } {
     const c = cfg();
-    if (!c.command) throw new SlackerError(503, "The Slacker CLI is not configured: no command is set.", "Set the Slacker command in Settings > Site Decoder.");
-    if (!c.model) throw new SlackerError(503, "The Slacker CLI is not configured: no model is set.", "Set the model in Settings > Site Decoder.");
+    // Each reason is shown to a reader who does not code, with a fix that names a setup row.
+    // No saved model is not a reason: the program then picks its own.
+    if (!c.command) throw new SlackerError(503, "Site Decoder is not set up: it does not know where its program is.", `Answer "${SETUP_QUESTIONS.program}" in ${SP.siteDecoder}.`);
+    const chooseAgain = `Choose the Site Decoder program file itself in ${SP.siteDecoder}.`;
     const deny = interpreterOf(expand(c.command));
-    if (deny) throw new SlackerError(503, `The Slacker CLI cannot run: "${deny}" is a shell or script interpreter, not the Slacker program.`, "Point the command at the Slacker program itself in Settings > Site Decoder.");
+    if (deny) throw new SlackerError(503, `Site Decoder cannot start: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, chooseAgain);
     const r = resolveCommand();
-    if (r && "interpreter" in r) throw new SlackerError(503, `The Slacker CLI cannot run: ${r.problem}.`, "Point the command at the Slacker program itself in Settings > Site Decoder.");
-    if (!r || "problem" in r) throw new SlackerError(503, `The Slacker CLI is not installed: ${r && "problem" in r ? r.problem : "no command"}.`, "Install the Slacker CLI, or correct the command path in Settings > Site Decoder.");
-    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", "Turn it on in Settings > Site Decoder.");
+    if (r && "interpreter" in r) throw new SlackerError(503, `Site Decoder cannot start: ${r.problem}.`, chooseAgain);
+    if (!r || "problem" in r) throw new SlackerError(503, `Site Decoder cannot find its program: ${r && "problem" in r ? r.problem : "no file is chosen"}.`, "Site Decoder needs a separate program. Choose its file in Settings.");
+    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", `Press Check it works in ${SP.siteDecoder}.`);
     const missing = Object.entries(envValues()).filter(([, v]) => !v).map(([k]) => k);
-    if (missing.length > 0) throw new SlackerError(503, `The Slacker CLI needs a value for ${missing.join(", ")}.`, "Fill it in under Settings > Site Decoder > Extra environment.");
+    if (missing.length > 0) throw new SlackerError(503, `Site Decoder needs a value for ${missing.join(", ")}.`, `Fill it in under ${SP.siteDecoder} > Advanced.`);
     // Windows: only a real .exe or a stock npm command shim can start (never a shell).
     launchOf(r.exe);
     return { exe: r.exe, model: c.model };
   }
+
+  /** The start of a run's argv: `-m <model>` for a saved model, nothing when the program is left to choose. */
+  const modelArgs = (model: string | undefined): string[] => (model ? ["-m", model] : []);
 
   /** The child's env: scrubbed, unbuffered Python output, plus the user's configured env. */
   const childEnv = (): NodeJS.ProcessEnv => ({ ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", ...envValues() });
@@ -345,10 +382,10 @@ export function createSlacker(deps: CreateSlackerDeps) {
     }
     const last = listRuns()[0];
     return {
-      configured: Boolean(c.command && c.model),
+      configured: Boolean(c.command),
       hasCommand: Boolean(c.command),
       hasModel: Boolean(c.model),
-      detected: detectSlackerInstall(userHome, baseEnv) !== null,
+      detected: detectSlackerInstall(baseEnv) !== null,
       installed: Boolean(r && "exe" in r),
       enabled: c.enabled,
       ready: reason === undefined,
@@ -445,21 +482,21 @@ export function createSlacker(deps: CreateSlackerDeps) {
     const browser = body["browser"] !== false;
     const incognito = body["incognito"] === true;
     const importCookies = body["importCookies"] === true;
-    if (importCookies && !browser) throw new SlackerError(400, "Importing browser cookies needs the browser.", "Turn Browser on, or turn cookie import off.");
+    if (importCookies && !browser) throw new SlackerError(400, "Using your Firefox sign-ins needs the browser.", "Tick Open pages in a browser, or untick Use my Firefox sign-ins.");
     const flags = ["--no-slack", ...(browser ? [] : ["--no-browser"]), ...(incognito ? ["--incognito"] : []), ...(importCookies ? ["--import-firefox-cookies", "all"] : [])];
     const goal = typeof body["goal"] === "string" ? body["goal"].trim() : "";
     if (body["site"] !== undefined && body["site"] !== "") {
       const s = checkSite(body["site"]);
       if ("error" in s) throw new SlackerError(400, s.error);
-      if (!goal) throw new SlackerError(400, "goal is required: say what you want from the site");
-      if (goal.length > 4000) throw new SlackerError(400, "goal is longer than 4000 characters");
+      if (!goal) throw new SlackerError(400, "Say what you want from the site.");
+      if (goal.length > 4000) throw new SlackerError(400, "What you want is too long: 4000 characters at most.");
       const named = typeof body["recipeName"] === "string" && body["recipeName"].trim() ? body["recipeName"].trim() : deriveRecipeName(s.site, goal);
-      if (!RECIPE_NAME_RE.test(named)) throw new SlackerError(400, "recipe name: letters, digits, _ and - only, not starting with - (at most 64)");
+      if (!RECIPE_NAME_RE.test(named)) throw new SlackerError(400, "The name may use letters, numbers, _ and - only, not start with -, and be 64 at most.");
       return { prompt: buildSlackerPrompt({ site: s.site, goal, recipeName: named }), site: s.site, goal, recipeName: named, flags };
     }
     const prompt = typeof body["prompt"] === "string" ? body["prompt"].trim() : "";
-    if (!prompt) throw new SlackerError(400, "give a site and a goal, or a free prompt");
-    if (prompt.length > 20_000) throw new SlackerError(400, "prompt is longer than 20000 characters");
+    if (!prompt) throw new SlackerError(400, "Type a web address and what you want from it.");
+    if (prompt.length > 20_000) throw new SlackerError(400, "That request is too long: 20000 characters at most.");
     return { prompt, goal: prompt.replace(/\s+/g, " ").slice(0, 200), flags };
   }
 
@@ -532,7 +569,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
         }
       }
     };
-    emit("o", `> slacker ${argv.join(" ")}\n`);
+    emit("o", `> site-decoder ${argv.join(" ")}\n`);
 
     // Line-buffered, so the redactor always sees whole lines (a secret is
     // never split across two chunks); a very long partial line is flushed.
@@ -566,8 +603,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
       clearTimeout(timer);
       for (const s of ["o", "e"] as const) if (held[s]) emit(s, `${held[s]}\n`);
       if (spawnError) {
-        emit("e", `[vault-studio] could not start the Slacker command: ${spawnError}\n`);
-        send({ stream: "error", text: redact(`Could not start the Slacker command: ${spawnError}`) });
+        emit("e", `[vault-studio] could not start the Site Decoder program: ${spawnError}\n`);
+        send({ stream: "error", text: redact(`Could not start the Site Decoder program: ${spawnError}`) });
       }
       rec.endedAt = new Date().toISOString();
       rec.exitCode = code;
@@ -630,7 +667,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
         untrack();
         resolve({ code, out: redact(out + extra) });
       };
-      child.on("error", (err) => end(null, `\n[vault-studio] could not start the Slacker command: ${err.message}`));
+      child.on("error", (err) => end(null, `\n[vault-studio] could not start the Site Decoder command: ${err.message}`));
       child.on("close", (code) => end(code));
     });
   }
@@ -647,10 +684,10 @@ export function createSlacker(deps: CreateSlackerDeps) {
     if (missing.length > 0) throw new SlackerError(400, `no such recipe: ${missing.join(", ")}`);
     const agentic = names.filter((n) => !known.get(n)!.exportable);
     if (agentic.length > 0) {
-      throw new SlackerError(400, `only programmatic recipes export to a standalone MCP server; these are agentic: ${agentic.join(", ")}`, "An agentic recipe needs a model each time it runs, so it cannot be frozen into a standalone server. Ask Slacker to rebuild it as programmatic.");
+      throw new SlackerError(400, `only programmatic recipes export to a standalone MCP server; these are agentic: ${agentic.join(", ")}`, "An agentic recipe needs a model each time it runs, so it cannot be frozen into a standalone server. Ask Site Decoder to rebuild it as programmatic.");
     }
     const argv = ["--no-slack", "--no-browser", "--save-python-mcp", ...names];
-    deps.audit({ ts: Date.now(), tool: "slacker-export", args: { argv: [exe, ...argv].map(redact) }, mode: "human", reason: "human: Export clicked in Slacker" });
+    deps.audit({ ts: Date.now(), tool: "slacker-export", args: { argv: [exe, ...argv].map(redact) }, mode: "human", reason: "human: Export clicked in Site Decoder" });
     const dir = exportsDir();
     fs.mkdirSync(dir, { recursive: true });
     const before = new Set(exportFiles().map((f) => f.name));
@@ -664,7 +701,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     // Trust the folder over the exit code: the CLI writes progress to stderr.
     const created = exportFiles().filter((f) => !before.has(f.name));
     const tail = r.out.trim().slice(-2000);
-    if (created.length === 0) return { status: 502, body: { error: "Slacker produced no new .py file.", fix: "Check the log: the recipe may have failed validation.", log: tail, dir: shown(dir) } };
+    if (created.length === 0) return { status: 502, body: { error: "Site Decoder did not make the app.", fix: "The saved steps may not have passed the program's own check.", log: tail, dir: shown(dir) } };
     const python = pythonFor(exe);
     const mcpServers = Object.fromEntries(created.map((f) => [`slacker-${f.name.slice(0, -3)}`, { command: shown(python), args: [shown(path.join(dir, f.name))] }]));
     return { status: 200, body: { ok: true, created, dir: shown(dir), log: tail, mcpServers } };
@@ -680,13 +717,121 @@ export function createSlacker(deps: CreateSlackerDeps) {
     const { exe } = readiness();
     const stem = file.slice(0, -3);
     const id = `slacker-${stem.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.replace(/-+/g, "-").slice(0, 40).replace(/-+$/, "");
-    deps.audit({ ts: Date.now(), tool: "slacker-add-mcp", args: { id, file }, mode: "human", reason: "human: Add to MCP clicked in Slacker" });
-    return deps.mcpCreate({ id, name: `Slacker: ${stem}`.slice(0, 120), transport: "stdio", command: pythonFor(exe), args: [full] });
+    deps.audit({ ts: Date.now(), tool: "slacker-add-mcp", args: { id, file }, mode: "human", reason: "human: Add to MCP clicked in Site Decoder" });
+    return deps.mcpCreate({ id, name: `Site Decoder: ${stem}`.slice(0, 120), transport: "stdio", command: pythonFor(exe), args: [full] });
+  }
+
+  /* ---------------------------------- check ---------------------------------- */
+
+  /**
+   * "Check it works": start the saved program once with `--version` and
+   * nothing else, then say whether a run could start. It passes only when the
+   * first line printed is this program's own version line, so another program
+   * that merely runs is "wrong-file". No shell, no user text in argv, no
+   * stdin, the scrubbed env WITHOUT the user's extra settings (a version line
+   * needs no secret), a short time cap, and only the first CHECK_OUTPUT_CAP
+   * bytes are read. The answer is a cause from the shared table, or the
+   * version number (digits and dots only): nothing else the program printed
+   * leaves the server.
+   *
+   * It runs whether Site Decoder is switched on or off, on purpose: the setup
+   * checks first and switches on only after a pass. It never changes the switch.
+   */
+  async function check(): Promise<SlackerCheckResult> {
+    const c = cfg();
+    const failed = (cause: SetupCause): SlackerCheckResult => {
+      log(`[slacker] check: ${cause}`);
+      return { ok: false, cause };
+    };
+    if (!c.command) return failed("not-found");
+    const p = expand(c.command);
+    const r = resolveCommand();
+    if (!r || "problem" in r) {
+      const bare = !p.includes("/") && !p.includes("\\");
+      const wrong = slackerCommandProblem(p) !== undefined || (r !== null && "interpreter" in r) || (!bare && lexistsQuiet(p));
+      return failed(wrong ? "wrong-file" : "not-found");
+    }
+    let launch: { command: string; prefix: string[] };
+    try {
+      launch = launchOf(r.exe);
+    } catch {
+      return failed("wrong-file");
+    }
+    if (checking) throw new SlackerError(429, "a check is already running", "Wait a moment, then press Check it works again.");
+    // Fail-closed audit of the human's click, as for a run: no audit line, no spawn.
+    try {
+      deps.audit({ ts: Date.now(), tool: "slacker-check", args: { argv: [r.exe, "--version"].map(redact) }, mode: "human", reason: "human: Check it works clicked in Site Decoder setup" });
+    } catch (err) {
+      throw new SlackerError(500, `the audit log could not be written, so nothing was run (${(err as Error).message})`);
+    }
+    checking = true;
+    let ran: { code: number | null; out: string; stdout: string; spawnError?: string; timedOut: boolean };
+    try {
+      ran = await runVersion(launch);
+    } finally {
+      checking = false;
+    }
+    if (ran.spawnError !== undefined) return failed(ran.spawnError === "ENOENT" ? "not-found" : "will-not-start");
+    if (ran.timedOut) return failed("will-not-start");
+    // Sign-in words count only from this program: any other file that fails is the wrong file, whatever it prints.
+    if (ran.code !== 0) return failed(startsWithProgramName(ran.stdout) && SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
+    // A file that runs but does not answer with this program's version line is not the program.
+    const version = versionOf(ran.stdout);
+    if (version === undefined) return failed("wrong-file");
+    if (Object.values(envValues()).some((v) => !v)) return failed("no-sign-in");
+    log(`[slacker] check: ok (version ${version})`);
+    return { ok: true, version };
+  }
+
+  /** Spawn `<program> --version` and wait for it (bounded in time and in bytes read). `out` is everything printed, `stdout` only that stream. */
+  function runVersion(launch: { command: string; prefix: string[] }): Promise<{ code: number | null; out: string; stdout: string; spawnError?: string; timedOut: boolean }> {
+    return new Promise((resolve) => {
+      const child = spawn(launch.command, [...launch.prefix, "--version"], {
+        cwd: deps.dataHome,
+        env: { ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+        shell: false,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+      const untrack = trackChild(child.pid);
+      let out = "";
+      let stdout = "";
+      const add = (b: Buffer) => {
+        if (out.length < CHECK_OUTPUT_CAP) out = (out + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
+      };
+      child.stdout?.on("data", (b: Buffer) => {
+        if (stdout.length < CHECK_OUTPUT_CAP) stdout = (stdout + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
+        add(b);
+      });
+      child.stderr?.on("data", add);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stop(child);
+      }, Math.min(CHECK_TIMEOUT_MS, timeoutMs));
+      timer.unref();
+      let done = false;
+      const end = (code: number | null, spawnError?: string) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        untrack();
+        resolve({ code, out, stdout, timedOut, ...(spawnError !== undefined ? { spawnError } : {}) });
+      };
+      child.on("error", (err) => end(null, (err as NodeJS.ErrnoException).code ?? "error"));
+      child.on("close", (code) => end(code));
+    });
   }
 
   /* -------------------------------- settings -------------------------------- */
 
-  /** Plugin presets, dropped when malformed (a preset only fills the form). */
+  /**
+   * Plugin presets, dropped when malformed. The server only lists them: the
+   * Settings page saves a pressed preset at once through PUT
+   * /slacker/settings, with only the keys that preset names, so each value
+   * passes the same checks as one typed in (saveSettings below).
+   */
   function presets(): SlackerPreset[] {
     let raw: SlackerPreset[] = [];
     try {
@@ -695,7 +840,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
       log(`[slacker] presets failed: ${redact((err as Error).message)}`);
     }
     const out = raw.filter((p) => p && typeof p.id === "string" && typeof p.label === "string").slice(0, 10);
-    const found = detectSlackerInstall(userHome, baseEnv);
+    const found = detectSlackerInstall(baseEnv);
     if (found && !slackerCommandProblem(found)) {
       out.unshift({ id: "detected", label: "Use detected install", description: `Found ${shown(found)}`, command: shown(found) });
     }
@@ -721,6 +866,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
    * removed (and its stored value deleted); a value equal to the mask keeps
    * the stored one; "" or null clears it (the key stays, and a run refuses
    * until it is filled in). Values go to secrets.json, names to config.json.
+   * A changed `command` while switched on is saved switched off (shared/slacker-setup.ts programChanges).
    */
   function saveSettings(body: Record<string, unknown>): SlackerSettingsView {
     const c = cfg();
@@ -738,6 +884,9 @@ export function createSlacker(deps: CreateSlackerDeps) {
     });
     if (!parsed.success) throw new SlackerError(400, parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
     const next = parsed.data;
+    // A different program has not passed "Check it works": while Site Decoder
+    // is on, such a save is stored switched off, whatever the body asked for.
+    if (programChanges({ enabled: c.enabled, command: c.command ?? "" }, { command: next.command ?? "" })) next.enabled = false;
     if (next.command) {
       // "~/..." is expanded first, so it is checked as the absolute path it names.
       const bad = slackerCommandProblem(expand(next.command));
@@ -802,6 +951,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     api.get("/slacker/status", h((_req, res) => void res.json(status())));
     api.get("/slacker/settings", h((_req, res) => void res.json(settingsView())));
     api.put("/slacker/settings", h((req, res) => void res.json(saveSettings(bodyOf(req)))));
+    api.post("/slacker/check", h(async (_req, res) => void res.json(await check())));
     api.get("/slacker/recipes", h((_req, res) => void res.json({ recipes: listRecipes(recipesDir()), dir: shown(recipesDir()) })));
     api.get(
       "/slacker/recipes/:name",
@@ -818,12 +968,12 @@ export function createSlacker(deps: CreateSlackerDeps) {
       "/slacker/run",
       h((req, res) => {
         const { exe, model } = readiness();
-        if (active || exporting) throw new SlackerError(429, "a Site Decoder run is already in progress", "Wait for it to finish, or abort it (runs are one at a time on purpose).");
+        if (active || exporting) throw new SlackerError(429, "Site Decoder is already working on a run.", "Wait for it to finish, or press Stop. It does one run at a time on purpose.");
         const input = parseRunBody(bodyOf(req));
-        const argv = ["-m", model, ...input.flags, ...cfg().extraArgs];
+        const argv = [...modelArgs(model), ...input.flags, ...cfg().extraArgs];
         // Fail-closed audit of the human's click: no audit line, no run.
         try {
-          deps.audit({ ts: Date.now(), tool: "slacker-run", args: { argv: [exe, ...argv].map(redact), ...(input.site ? { site: input.site } : {}), goal: redact(input.goal).slice(0, 500) }, mode: "human", reason: "human: Build clicked in Slacker" });
+          deps.audit({ ts: Date.now(), tool: "slacker-run", args: { argv: [exe, ...argv].map(redact), ...(input.site ? { site: input.site } : {}), goal: redact(input.goal).slice(0, 500) }, mode: "human", reason: "human: Build clicked in Site Decoder" });
         } catch (err) {
           throw new SlackerError(500, `the audit log could not be written, so nothing was run (${(err as Error).message})`);
         }
@@ -883,7 +1033,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
    */
   async function runForChat(body: { site: string; goal: string; recipeName?: string }, signal?: AbortSignal): Promise<{ ok: boolean; text: string }> {
     let exe: string;
-    let model: string;
+    let model: string | undefined;
     try {
       ({ exe, model } = readiness());
       if (active || exporting) throw new SlackerError(429, "a Site Decoder run is already in progress", "Wait for it to finish.");
@@ -897,7 +1047,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     } catch (err) {
       return { ok: false, text: `Site Decoder refused the request: ${(err as Error).message}` };
     }
-    const argv = ["-m", model, ...input.flags, ...cfg().extraArgs];
+    const argv = [...modelArgs(model), ...input.flags, ...cfg().extraArgs];
     try {
       deps.audit({ ts: Date.now(), tool: "slacker-run", args: { argv: [exe, ...argv].map(redact), site: input.site, goal: redact(input.goal).slice(0, 500) }, mode: "human", reason: "human: site_decoder approved in Chat" });
     } catch (err) {

@@ -25,7 +25,7 @@ if (bad.length) fail(`Unknown option: ${bad.join(' ')}\nSupported: ${known.join(
 
 const { register } = await import('tsx/esm/api');
 register();
-const { findBrowser, browserArgv } = await import(pathToFileURL(path.join(root, 'server/desktop-browser.ts')).href);
+const { findBrowser, browserArgv, defaultOpenerArgv } = await import(pathToFileURL(path.join(root, 'server/desktop-browser.ts')).href);
 
 const child = spawn(process.execPath, ['--import', 'tsx', 'server/desktop.ts', '--child', ...args.filter((a) => a === '--no-cli-path')], {
   cwd: root, env: process.env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], shell: false,
@@ -47,9 +47,20 @@ child.on('message', (m) => {
   ready = true;
   const url = `http://127.0.0.1:${m.port}/__desktop/open?n=${encodeURIComponent(m.nonce)}`;
   console.log(`\nVault Studio desktop\nData (persistent, local): ${m.dataHome}\nWorkspace: ${m.workspace}\nLoopback only on port ${m.port}. First launch defaults to the kill switch ON and no providers.\nLater launches retain your saved choices. Check Settings before running tools.\nAutomations you enabled run on their schedule while this window is open; a missed Daily brief catches up. MCP servers you already switched on are reconnected.\nThis is NOT a sandbox. Press Ctrl+C (or close this window) to stop.\n`);
-  const browser = args.includes('--no-open') ? undefined : findBrowser(process.env, fs.existsSync);
+  const printLink = () => console.log(`Open this single-use link (valid 2 minutes) in a browser:\n${url}\n`);
+  if (args.includes('--no-open')) { printLink(); return; }
+  const browser = findBrowser(process.env, fs.existsSync);
   if (!browser) {
-    console.log(`Open this single-use link (valid 2 minutes) in a browser:\n${url}\n`);
+    // No Edge/Chrome app window (macOS, Linux): ask the OS for the default
+    // browser. The link is printed as well, for when nothing opens.
+    const opener = defaultOpenerArgv(url);
+    if (opener) {
+      const w = spawn(opener[0], opener.slice(1), { shell: false, detached: true, stdio: 'ignore' });
+      w.on('error', () => { /* no opener on this machine: the printed link is the way in */ });
+      w.unref();
+      console.log('Opening your browser. If nothing opens:');
+    }
+    printLink();
     return;
   }
   try {

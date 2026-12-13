@@ -4,8 +4,8 @@
  * chips filter and the Pipeline stage strip. No DOM.
  */
 import { describe, it, expect } from "vitest";
-import { formatArgv, presetsForAgent, stageStrip, summaryTiles } from "./wave4";
-import type { DeckPreset, PipelineSnapshot } from "@shared/types";
+import { formatArgv, presetsForAgent, shownPicture, stageStrip, summaryTiles } from "./wave4";
+import type { CommandCentreDomainCard, CommandCentreTone, DeckPreset, PipelineSnapshot } from "@shared/types";
 
 describe("command centre summary tiles", () => {
   it("are Needs action / Attention / Healthy / Domains in that order, with the matching tone", () => {
@@ -16,6 +16,31 @@ describe("command centre summary tiles", () => {
       ["Healthy", 0, "ok"],
       ["Domains", 8, "idle"],
     ]);
+  });
+});
+
+describe("command centre cards shown in this browser", () => {
+  const card = (id: string, tone: CommandCentreTone): CommandCentreDomainCard => ({ id, label: id, tone, status: "", detail: "", source: id, metrics: [], actions: [] });
+  const snap = {
+    summary: { errors: 0, attention: 1, healthy: 1, idle: 1, domains: 3 },
+    domains: [card("today", "ok"), card("jarvis", "warn"), card("sync", "idle")],
+  };
+
+  it("shownPicture_voiceCommandsOff_dropsTheVoiceCardAndRecountsTheTiles", () => {
+    const shown = shownPicture(snap, false);
+
+    expect(shown.domains.map((d) => d.id)).toEqual(["today", "sync"]);
+    expect(shown.summary).toEqual({ errors: 0, attention: 0, healthy: 1, idle: 1, domains: 2 });
+  });
+
+  it("shownPicture_voiceCommandsOn_keepsTheServerPicture", () => {
+    expect(shownPicture(snap, true)).toBe(snap);
+  });
+
+  it("shownPicture_noVoiceCard_keepsTheServerPicture", () => {
+    const plain = { summary: { errors: 0, attention: 0, healthy: 1, idle: 0, domains: 1 }, domains: [card("today", "ok")] };
+
+    expect(shownPicture(plain, false)).toBe(plain);
   });
 });
 

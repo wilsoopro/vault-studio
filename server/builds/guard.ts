@@ -42,6 +42,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fingerprintPath } from "./fingerprint.js";
 import { serverChain, serverWrite, serverWriteSeq } from "./server-writes.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /**
  * Files under the data home whose change alters the server's own behaviour.
@@ -673,7 +674,7 @@ function restore(p: string, before: TamperSnapshot): void {
   // bytes are saved. It was moved to quarantine and cannot be put back here,
   // so say so (reported as not restored) instead of claiming a restore.
   if (bytes === undefined && entryWas(before, p).startsWith("dir(")) {
-    throw new Error("an imported skill folder is not restored by the guard; import it again from Settings > Skills");
+    throw new Error(`an imported skill folder is not restored by the guard; import it again from ${SP.skills}`);
   }
   if (bytes === undefined || bytes === null) return; // absent before (or unknown): leave it removed
   fs.mkdirSync(path.dirname(p), { recursive: true });

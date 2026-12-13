@@ -123,7 +123,7 @@ describe("SETUP_GUIDES", () => {
     expect(text).toContain("list-calendar-events");
     expect(text).toContain("startDateTime");
     expect(text).toContain("endDateTime");
-    expect(text).toContain("Settings → Home → Calendar");
+    expect(text).toContain("Settings > Workspace > Home and notes > Work hours and calendar");
     expect(text).toContain("google-workspace");
   });
   it("the roster card gives the header, a synthetic example, the consent rule and day-and-month only", () => {

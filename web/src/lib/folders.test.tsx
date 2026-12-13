@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FsDirsResponse } from "@shared/types";
 import { FolderPickerView } from "../components/FolderPicker";
-import { addBrainLine, addRoot, childPath, crumbs, pickProblem, removeRoot } from "./folders";
+import { addBrainLine, addRoot, brainLines, childPath, crumbs, pickProblem, removeBrainLine, removeRoot } from "./folders";
 
 const listing = (over: Partial<FsDirsResponse> = {}): FsDirsResponse => ({
   path: "/srv/work",
@@ -61,6 +61,17 @@ describe("folders helpers", () => {
     expect(addBrainLine("/v/P", "/v/P")).toBe("/v/P");
     expect(addBrainLine("", "/v/P")).toBe("/v/P");
   });
+
+  it("brainLines_textWithBlankLines_listsEachFolderOnce", () => {
+    expect(brainLines(" /v/P \n\n/v/Q\n")).toEqual(["/v/P", "/v/Q"]);
+    expect(brainLines("")).toEqual([]);
+  });
+
+  it("removeBrainLine_oneRowRemoved_keepsTheOthersInTheStoredForm", () => {
+    expect(removeBrainLine("/v/P\n/v/Q\n/v/R", "/v/Q")).toBe("/v/P\n/v/R");
+    expect(removeBrainLine("/v/P", "/v/P")).toBe("");
+    expect(removeBrainLine("/v/P", "/v/missing")).toBe("/v/P");
+  });
 });
 
 describe("FolderPickerView", () => {
@@ -70,7 +81,7 @@ describe("FolderPickerView", () => {
     );
     expect(html).toContain('data-testid="folder-picker-dir-notes"');
     expect(html).toContain('data-testid="folder-picker-dir-repo"');
-    expect(html).toMatch(/folder-picker-dir-repo[\s\S]*?>git</);
+    expect(html).toMatch(/folder-picker-dir-repo[\s\S]*?>code project</);
     expect(html).toContain('data-testid="folder-picker-up"');
     expect(html).toContain("2 hidden or protected folders not shown.");
     expect(html).toMatch(/aria-modal="true"/);

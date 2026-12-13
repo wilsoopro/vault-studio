@@ -174,7 +174,7 @@ test.describe("setup wizard: five steps", () => {
 
     // 4. Connect apps: the import line always says something; one Connect tests the app, then switches it on.
     await expect(title(page)).toHaveText("Step 4 of 5: Connect apps");
-    await expect(page.getByTestId("mcp-import-line-text")).toHaveText(/^(Found \d+ tools? already set up in .+\. Use them\?|None found in Kiro or Claude Code\.|No new tools found\. .+)$/);
+    await expect(page.getByTestId("mcp-import-line-text")).toHaveText(/^(Found \d+ apps? already set up in .+\. Add (it|them) here\?|No apps found in Kiro or Claude Code\.|No new apps found\. .+)$/);
     const main = page.getByTestId("setup-apps");
     for (const id of ["gmail", "google-drive", "calendar"]) await expect(main.getByTestId(`mcp-app-${id}`)).toBeVisible();
     await expect(main.locator("> li")).toHaveCount(3);
@@ -201,8 +201,11 @@ test.describe("setup wizard: five steps", () => {
 
     // End: one summary line. The picked tool is not installed, so "Your AI" changed nothing
     // and counts as skipped like Sign in: three of five; the demo AI stays the chat AI.
-    await expect(title(page)).toHaveText("You are set up");
-    await expect(page.getByTestId("setup-summary")).toHaveText("3 of 5 steps done. The demo AI is your chat AI.");
+    // The heading follows the count: some steps done, so "Setup saved" and what is left.
+    await expect(title(page)).toHaveText("Setup saved");
+    await expect(page.getByTestId("setup-summary")).toHaveText("3 of 5 steps done. Demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-left")).toHaveText("Left to do: Your AI, Sign in.");
+    await expect(page.getByTestId("setup-start-chat")).toHaveText("Start a chat");
     await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "skipped");
     await expect(page.getByTestId("setup-steps-sign-in")).toHaveAttribute("data-mark", "skipped");
     for (const id of ["folders", "apps", "safety"]) await expect(page.getByTestId(`setup-steps-${id}`)).toHaveAttribute("data-mark", "saved");
@@ -245,8 +248,18 @@ test.describe("setup wizard: five steps", () => {
       await expect(title(page)).toContainText(`Step ${n} of 5:`);
       await page.getByTestId("setup-skip").click();
     }
-    await expect(page.getByTestId("setup-summary")).toHaveText("0 of 5 steps done. The demo AI is your chat AI.");
+    // Nothing was done, and the end screen says so: no "You are set up" over "0 of 5".
+    await expect(title(page)).toHaveText("Nothing is set up yet");
+    await expect(page.getByTestId("setup-summary")).toHaveText("0 of 5 steps done. Demo AI is your chat AI.");
+    await expect(page.getByTestId("setup-left")).toHaveCount(0);
+    await expect(page.getByTestId("setup-back")).toHaveText("Go back");
+    await expect(page.getByTestId("setup-start-chat")).toHaveText("Try the Demo AI");
     for (const id of ["ai", "sign-in", "folders", "apps", "safety"]) await expect(page.getByTestId(`setup-steps-${id}`)).toHaveAttribute("data-mark", "skipped");
+    // Go back returns to the last step; skipping it again lands on the same end screen.
+    await page.getByTestId("setup-back").click();
+    await expect(title(page)).toContainText("Step 5 of 5:");
+    await page.getByTestId("setup-skip").click();
+    await expect(title(page)).toHaveText("Nothing is set up yet");
     await page.getByTestId("setup-start-chat").click();
     await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
     await page.getByTestId("composer-input").fill("hi");
@@ -323,7 +336,7 @@ test.describe("setup wizard: five steps", () => {
     await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "todo");
     // No test has passed: Next is one red line with the fix, and chat still is not switched.
     await page.getByTestId("setup-next").click();
-    await expect(page.getByTestId("setup-error")).toHaveText("Not signed in yet. Press Test connection, or press Skip for now.");
+    await expect(page.getByTestId("setup-error")).toHaveText("Not signed in yet. Press Check it works, or press Skip for now.");
     expect(chatDefault()).toBe("mock");
 
     // The card's test passes (answered here: this machine has no AWS sign-in).
@@ -521,7 +534,7 @@ test.describe("setup wizard: five steps", () => {
       await expect(page.getByTestId("setup-safety-trust")).toHaveAttribute("data-selected", "true");
       await expect(page.getByTestId("setup-safety-list").locator('[data-selected="true"]')).toHaveCount(1);
       await page.getByTestId("setup-next").click();
-      await expect(title(page)).toHaveText("You are set up");
+      await expect(title(page)).toHaveText("Setup saved");
       expect(approval()).toBe("trust");
       await page.getByTestId("setup-close").click();
     } finally {
@@ -577,7 +590,7 @@ test.describe("setup wizard: five steps", () => {
         await page.getByTestId("setup-next").click();
       } else await page.getByTestId("setup-skip").click();
     }
-    await expect(title(page)).toHaveText("You are set up");
+    await expect(title(page)).toHaveText(/^(Setup saved|Nothing is set up yet)$/);
     await expectNoScroll(page, "end screen at 1280x800");
     await page.getByTestId("setup-close").click();
   });

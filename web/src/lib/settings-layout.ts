@@ -59,10 +59,13 @@ export interface SettingsPlace {
 export function focusPlace(focus: SettingsFocus): SettingsPlace {
   switch (focus) {
     case "providers": return { tab: "tools", section: "ai", advanced: false };
-    case "mcp-import": return { tab: "tools", section: "apps", advanced: false };
+    case "mcp-import":
+    case "apps": return { tab: "tools", section: "apps", advanced: false };
+    case "skills":
     case "slacker": return { tab: "tools", advanced: true };
     case "agents": return { tab: "assistant", section: "agents", advanced: false };
     case "brain": return { tab: "workspace", section: "notes", advanced: false };
+    case "voice": return { tab: "assistant", advanced: true };
   }
 }
 

@@ -253,7 +253,7 @@ export function ApprovalCard({
         ) : (
           <button type="button" className="vs-btn" data-testid="approve" onClick={() => onDecision("approve")}>Approve</button>
         )}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="approve-session" onClick={() => onDecision("approve-session")}>Approve for session</button>
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="approve-session" onClick={() => onDecision("approve-session")}>Approve for this chat</button>
         <button type="button" className="vs-btn-danger vs-btn" data-testid="deny" onClick={() => onDecision("deny")}>Deny</button>
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="edit-args" onClick={() => setEditing((v) => !v)}>{editing ? "Cancel edit" : "Edit args"}</button>
       </div>

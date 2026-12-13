@@ -44,6 +44,7 @@ import path from "node:path";
 import { scrubEnv } from "../../builds/env.js";
 import { trackChild } from "../../builds/children.js";
 import { bwrapArgv, type SandboxInfo } from "../../builds/sandbox.js";
+import { shellArgv, shellSpawnOptions } from "../../platform-shell.js";
 import { sensitivePaths } from "../../providers/cli/kiro-agent.js";
 import type { Tool, ToolContext } from "../registry.js";
 
@@ -156,7 +157,11 @@ export function shellPlan(command: string, cwd: string, ctx: Pick<ToolContext, "
     });
     return { file: argv[0]!, args: argv.slice(1), env, scratch, mode: "bwrap", dispose };
   }
-  return { file: "/bin/sh", args: ["-c", command], env, scratch, mode: "none", dispose };
+  // No OS sandbox: the platform's own shell (see platform-shell.ts). The tool
+  // itself still refuses to run on native Windows (shellTool.run below), where
+  // there is no sandbox and no process-group kill for the timeout.
+  const [file, ...args] = shellArgv(command);
+  return { file, args, env, scratch, mode: "none", dispose };
 }
 
 export const shellTool: Tool = {
@@ -196,7 +201,8 @@ export const shellTool: Tool = {
       let truncated = false;
       const plan = shellPlan(command, cwd, ctx);
       // detached: its own process group, so cancel/timeout kill the whole tree.
-      const child = spawn(plan.file, plan.args, { cwd, env: plan.env, detached: true });
+      // shellArgv's contract: its argv is spawned with shellSpawnOptions() (a no-op off Windows).
+      const child = spawn(plan.file, plan.args, { cwd, env: plan.env, detached: true, ...(plan.mode === "none" ? shellSpawnOptions() : {}) });
       // Shutdown can stop it (children.ts); untracked once it settles.
       const untrack = trackChild(child.pid);
       let settled = false;

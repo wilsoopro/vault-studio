@@ -31,6 +31,7 @@
  */
 import type { Model, SseEvent } from "../../shared/types.js";
 import type { Provider, StreamRequest } from "./base.js";
+import { DEMO_AI_HELP } from "../../shared/demo-ai.js";
 
 const CALL_RE = /(?:^|\n)CALL:([A-Za-z0-9_]+):(\{[^\n]*\})$/;
 
@@ -41,13 +42,16 @@ function chunk(text: string, size = 8): string[] {
   return out.length > 0 ? out : [""];
 }
 
+
 export class MockProvider implements Provider {
   readonly name = "mock";
 
   async listModels(): Promise<Model[]> {
     return [
-      { id: "mock-small", label: "Mock Small", provider: "mock" },
-      { id: "mock-large", label: "Mock Large", provider: "mock" },
+      // Ids stay "mock-*" (config, sessions, tests); the labels are what a user reads.
+      // The one help line for the demo AI, shared with the pages (shared/demo-ai.ts).
+      { id: "mock-small", label: "Demo model", provider: "mock", description: DEMO_AI_HELP },
+      { id: "mock-large", label: "Demo model (large)", provider: "mock", description: DEMO_AI_HELP },
     ];
   }
 

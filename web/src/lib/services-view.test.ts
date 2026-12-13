@@ -6,7 +6,6 @@
 import { describe, it, expect } from "vitest";
 import type { SavedCommandView, ServiceView } from "../../../shared/types";
 import { dockVisible, groupServices, onlyLabel, onlyNote, osLabel, quickLaunchCommands, serviceGroup } from "./services-view";
-import { jarvisLauncherShown, type PrefsStorage } from "./jarvis";
 
 const svc = (over: Partial<ServiceView>): ServiceView => ({
   id: "x",
@@ -41,8 +40,8 @@ describe("the Windows-only badge", () => {
   });
 
   it("keeps the old dashboard's sentence for Windows", () => {
-    expect(onlyNote(["win32"])).toBe("Windows only — open the Vault on your Windows laptop.");
-    expect(onlyNote(undefined)).toBe("Windows only — open the Vault on your Windows laptop.");
+    expect(onlyNote(["win32"])).toBe("Windows only — open the Vault on your Windows computer.");
+    expect(onlyNote(undefined)).toBe("Windows only — open the Vault on your Windows computer.");
     expect(onlyNote(["darwin"])).toBe("macOS only — open the Vault on a macOS computer.");
   });
 });
@@ -74,17 +73,8 @@ describe("the quick-launch dock", () => {
     expect(quickLaunchCommands(list).map((c) => c.id)).toEqual(["a", "d"]);
   });
 
-  it("Start JARVIS follows the per-browser JARVIS launcher switch (Settings > JARVIS, the orb toggle), not a config key", () => {
-    const store = (raw: string | null): PrefsStorage => ({ getItem: () => raw, setItem: () => undefined });
-    expect(jarvisLauncherShown(store(null))).toBe(true);
-    expect(jarvisLauncherShown(store(JSON.stringify({ orb: true })))).toBe(true);
-    expect(jarvisLauncherShown(store(JSON.stringify({ orb: false })))).toBe(false);
-    expect(jarvisLauncherShown(store("not json"))).toBe(true);
-  });
-
-  it("is hidden only when it has no commands and JARVIS is off", () => {
-    expect(dockVisible([], false)).toBe(false);
-    expect(dockVisible([], true)).toBe(true);
-    expect(dockVisible([cmd({ quickLaunch: true })], false)).toBe(true);
+  it("is hidden when it has no commands (Voice commands does not put a button on it)", () => {
+    expect(dockVisible([])).toBe(false);
+    expect(dockVisible([cmd({ quickLaunch: true })])).toBe(true);
   });
 });

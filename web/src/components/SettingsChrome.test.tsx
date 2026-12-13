@@ -76,32 +76,38 @@ describe("SettingsSectionPanel", () => {
 });
 
 describe("SettingsSaveBarView", () => {
-  it("is disabled with no note when nothing changed", () => {
+  // The button keeps one name in every state; the note beside it carries the state.
+  const DISABLED = /data-testid="settings-save" disabled=""[^>]*>Save changes</;
+  const LIVE = /data-testid="settings-save" aria-busy="false">Save changes</;
+
+  it("is disabled and says Nothing to save when nothing changed", () => {
     const html = renderToStaticMarkup(<SettingsSaveBarView state="clean" onSave={noop} />);
-    expect(html).toMatch(/data-testid="settings-save" disabled="">Save</);
-    expect(html).toMatch(/data-testid="settings-save-result"[^>]*><\/span>/);
+    expect(html).toMatch(DISABLED);
+    expect(html).toMatch(/data-testid="settings-save-result"[^>]*>Nothing to save<\/span>/);
   });
 
   it("is live and says so when there are unsaved changes", () => {
     const html = renderToStaticMarkup(<SettingsSaveBarView state="dirty" onSave={noop} />);
-    expect(html).toMatch(/data-testid="settings-save">Save</);
-    expect(html).toContain("You have unsaved changes.");
+    expect(html).toMatch(LIVE);
+    expect(html).toContain("You have unsaved changes. Press Save changes.");
   });
 
-  it("waits while saving", () => {
-    expect(renderToStaticMarkup(<SettingsSaveBarView state="saving" onSave={noop} />)).toMatch(/data-testid="settings-save" disabled="">Saving</);
+  it("waits and says Saving while saving", () => {
+    const html = renderToStaticMarkup(<SettingsSaveBarView state="saving" onSave={noop} />);
+    expect(html).toMatch(/data-testid="settings-save" disabled="" aria-busy="true">Save changes</);
+    expect(html).toMatch(/data-testid="settings-save-result"[^>]*>Saving…<\/span>/);
   });
 
-  it("says Saved, and nothing more, after a save", () => {
+  it("says Saved with a tick, and nothing more, after a save", () => {
     const html = renderToStaticMarkup(<SettingsSaveBarView state="saved" onSave={noop} />);
-    expect(html).toMatch(/data-testid="settings-save-result"[^>]*>Saved<\/span>/);
-    expect(html).toMatch(/data-testid="settings-save" disabled=""/);
+    expect(html).toMatch(/data-testid="settings-save-result"[^>]*>✓ Saved<\/span>/);
+    expect(html).toMatch(DISABLED);
   });
 
   it("shows the reason in the danger tone and stays live after a failed save", () => {
     const html = renderToStaticMarkup(<SettingsSaveBarView state="error" error="the server said no" onSave={noop} />);
     expect(html).toMatch(/data-tone="danger">Not saved: the server said no</);
-    expect(html).toMatch(/data-testid="settings-save">Save</);
+    expect(html).toMatch(LIVE);
   });
 });
 
@@ -118,6 +124,17 @@ describe("SetupProgressBarView", () => {
     expect(html).toContain("Setup 3 of 5");
     expect(html).toContain("Next: add your folders");
     expect(html.match(/class="vs-setup-bar-step"[^>]*data-done="true"/g)).toHaveLength(3);
+  });
+
+  // The lit segments are the done steps, each at its own place in step order,
+  // and the number in "Setup X of 5" is the number lit.
+  it("lights exactly the done steps, in step order, and counts them", () => {
+    const html = renderToStaticMarkup(<SetupProgressBarView progress={setupProgress({ ...NOTHING, foldersAdded: true })} onOpen={noop} />);
+    const segments = [...html.matchAll(/data-testid="home-setup-step-([a-z-]+)" data-done="(true|false)"/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(segments).toEqual(["ai:false", "sign-in:false", "folders:true", "apps:false", "safety:false"]);
+    expect(html).toContain("Setup 1 of 5");
+    expect(html).toMatch(/aria-valuenow="1"/);
+    expect(html).toContain("Next: choose your AI");
   });
 
   it("is gone at 5 of 5", () => {

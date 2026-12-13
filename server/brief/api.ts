@@ -72,6 +72,7 @@ import { BriefStore } from "./store.js";
 import { extrasSignIn, renderDailyExtras, type DailyExtras, type DailySources } from "./daily.js";
 import { parseAction, Tracker, TrackerError } from "./tracker.js";
 import { digestText, HoldStore, PROBE_EVERY_MS, reminderDue, reminderText, signInFix, withSignInHint } from "./notify.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /** An unanswered send card is denied after this long. */
 export const SEND_TTL_MS = 15 * 60 * 1000;
@@ -246,7 +247,7 @@ export function createBrief(deps: CreateBriefDeps) {
   /** The registry name of a server's tool, after checking the server is enabled + connected. */
   function liveTool(server: string, tool: string): { name: string } | { error: string } {
     const st = deps.serverState(server);
-    if (st.managed && !st.enabled) return { error: `the MCP server "${server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { error: `the MCP server "${server}" is not enabled (${SP.apps})` };
     const name = `mcp__${server}__${tool}`;
     if (!st.connected || !deps.registry.has(name)) return { error: `the MCP server "${server}" is not connected or has no tool "${tool}"` };
     return { name };
@@ -259,8 +260,8 @@ export function createBrief(deps: CreateBriefDeps) {
   /** Whether the self-DM summary can be posted, or why not. */
   function digestTarget(): { ok: true; name: string; channel: string; channelArg: string; textArg: string } | { ok: false; problem: string } {
     const b = deps.config.brief;
-    if (!b?.digest) return { ok: false, problem: "no self-DM is set (Settings → Home → Daily brief)" };
-    if (!b.slack) return { ok: false, problem: "no Slack send tool is set (Settings → Home → Daily brief → Slack server and send tool)" };
+    if (!b?.digest) return { ok: false, problem: `no self-DM is set (${SP.dailyBrief})` };
+    if (!b.slack) return { ok: false, problem: `no Slack send tool is set (${SP.dailyBrief} > Slack server and send tool)` };
     const live = liveTool(b.slack.server, b.slack.tool);
     if ("error" in live) return { ok: false, problem: live.error };
     return { ok: true, name: live.name, channel: b.digest.channel, channelArg: b.slack.channelArg, textArg: b.slack.textArg };
@@ -335,7 +336,7 @@ export function createBrief(deps: CreateBriefDeps) {
   /** One Morning brief run (the automation job kind "morning-brief"). Never throws. */
   async function run(ctx: BriefRunContext): Promise<BriefRunResult> {
     const cfg = deps.config.brief?.mail;
-    if (!cfg) return { status: "error", error: "brief.mail is not set: choose the mail MCP server and its list tool in Settings → Home → Morning brief" };
+    if (!cfg) return { status: "error", error: `brief.mail is not set: choose the mail MCP server and its list tool in ${SP.dailyBrief}` };
     const live = liveTool(cfg.server, cfg.tool);
     if ("error" in live) return { status: "error", error: live.error };
     const tool = deps.registry.get(live.name);
@@ -712,7 +713,7 @@ export function createBrief(deps: CreateBriefDeps) {
       }
       const slack = deps.config.brief?.slack;
       if (!slack) {
-        res.status(400).json({ error: "no Slack target is set (Settings → Home → Morning brief)" });
+        res.status(400).json({ error: `no Slack target is set (${SP.dailyBrief})` });
         return;
       }
       const item = store.get(date)?.items.find((i) => i.id === itemId);

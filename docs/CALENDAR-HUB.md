@@ -1,5 +1,7 @@
 # Calendar Hub
 
+This page is under **Show all tools**: open **Inbox**, then **Calendar Hub**.
+
 The Calendar Hub is one agenda built from read-only sources: your work
 calendar, a personal calendar feed, your team's birthdays and work
 anniversaries, the Daily brief's tasks and your site's repeating rhythm
@@ -25,7 +27,7 @@ page is also described in [CONFIG.md](CONFIG.md#calendar-hub).
 - **Sources:** one row per source with its type, layer, last sync, the
   `+added ~changed −removed` counts, any error or warning, and Remove. **Add a
   source** opens a chooser; each choice opens a setup card with the numbered
-  steps below and the form.
+  steps below and the form. The steps are copied from the cards.
 - **Rules**, **Notifications**, **Agenda** (grouped by day, with an importance
   badge, a kind tag, the reminder leads and a Draft link), **Reminders** (fired
   and next) and **Drafts** (the list and any send waiting for approval).
@@ -64,8 +66,8 @@ almost nothing.
 
 ### Work calendar through an MCP server
 
-1. In Settings → MCP, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.
-2. In Settings → Home → Calendar, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.
+1. In Settings > Tools & connections > Apps, add your calendar's MCP server and enable it. For Microsoft 365, use the ms365-outlook preset (it starts read-only) and sign in as its setup note says.
+2. In Settings > Workspace > Home and notes > Work hours and calendar, pick that server and its list tool. For ms365-outlook: tool list-calendar-events, start argument startDateTime, end argument endDateTime.
 3. Add an MCP source here and choose its layer (usually Work). Studio reads 7 days per call, from up to 14 days back to up to 28 days ahead, with that read-only tool.
 4. Google: the google-workspace preset has no calendar, and the google preset's calendar tool answers in plain text, which this view cannot read. To bring in a Google calendar, use its secret iCal address (the ICS card).
 5. Only a read tool is accepted (one the server marks read-only, or a list_/get_ style name with no write verb); a create, update or delete tool is refused when you save and again on every read.
@@ -78,7 +80,7 @@ Notes:
 
 - The MCP setup card can also take its own server, list tool and start/end
   argument names, so a second calendar server can feed a different layer.
-  Leave them blank to use the calendar from Settings → Home → Calendar.
+  Leave them blank to use the calendar from Settings → Workspace → Home and notes → Work hours and calendar.
 - **Google through an MCP server.** The shipped `google-workspace` and
   `google` presets run the open-source Google Workspace MCP server
   ([taylorwilsdon/google_workspace_mcp](https://github.com/taylorwilsdon/google_workspace_mcp)).
@@ -92,7 +94,7 @@ Notes:
 ### Team birthdays and anniversaries (roster file)
 
 1. Ask each person first. Only people who agree to have their birthday or work anniversary on your calendar go in the file.
-2. Make a CSV file inside your vault (the folder set in Settings → Home), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).
+2. Make a CSV file inside your vault (the folder set in Settings > Workspace > Home and notes), for example People/roster.csv. Its first line is the header name,birthday,anniversary,consent (a team column is allowed and ignored).
 3. Add one row per person, for example: Sam Example,--03-14,15 Jun,yes. Write dates as --MM-DD or as a day and an English month name (14 Mar, 14 March, Mar 14). A numeric date such as 14/03 is refused because it could be read two ways.
 4. Day and month only: leave the year out. If a cell has a year, Studio drops it, never stores it, and shows a warning so you can remove it from the file.
 5. The consent column must say yes, y, true or 1. Any other value counts as no: that row gives no event and its name is not stored anywhere.
@@ -125,10 +127,10 @@ stores only the day and month of each date, never a year.
 
 ### Site rhythm (shifts, stand-ups, reviews)
 
-1. List the repeating parts of your site's week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.
+1. List the repeating parts of your week: shifts, stand-ups, reviews and peak days. Up to 20 patterns per source.
 2. Weekly: pick the days and how often it repeats (every 1 to 8 weeks). For every 2 weeks or more, give a date in a week it runs.
 3. On/off cycle: for rosters such as 4 on, 4 off, give the days on, the days off and the first day on.
-4. Times are in your Studio time zone (Settings → Home). An end time at or before the start time runs overnight into the next day.
+4. Times are in your Studio time zone (Settings > Workspace > Home and notes). An end time at or before the start time runs overnight into the next day.
 5. Public holidays: add your public-holiday ICS feed with the Calendar feed (ICS link) card and choose the Site layer.
 6. Add a Site rhythm source here and choose the Site layer.
 
@@ -217,7 +219,7 @@ Choose the channels on the **Notifications** card:
   even with two tabs.
 - **Slack** (off by default): a message to your own Slack DM, the same post
   the Daily brief uses for its digest. Set up the Daily brief's Slack server,
-  send tool and self-DM first (Settings → Home → Daily brief); the card tells
+  send tool and self-DM first (Settings → Workspace → Home and notes → Daily brief); the card tells
   you what is missing. It only ever posts to that DM.
 
 **Send a test notification** sends one through every channel that is on and
@@ -226,7 +228,7 @@ tells you what happened.
 ### Quiet hours
 
 Quiet hours are every time outside your work hours (`schedule.start` to
-`schedule.end`, Settings → Home), on every day of the week. Days off are
+`schedule.end`, Settings → Workspace → Home and notes), on every day of the week. Days off are
 ignored on purpose, because birthdays and personal events fall on them. A
 reminder that comes due in quiet hours waits and fires at the next start of
 your work hours, if the event has not ended by then. With the default 09:00 to
@@ -282,7 +284,7 @@ Sending is optional. It uses the Daily brief's Slack send setting
 draft: Studio creates an approval card under **Drafts** that shows the tool
 and every argument it will receive. The message is sent once, only when you
 select **Approve and send**. Deny sends nothing; an unanswered card expires.
-An automatic approval (any approval mode, including yolo) never sends a
+An automatic approval (any safety level, including the timed "No limits" one) never sends a
 draft. A draft that was sent cannot be sent again.
 
 ## Privacy

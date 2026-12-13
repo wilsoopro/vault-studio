@@ -16,6 +16,7 @@ import { api, type ServerInfo } from "../api/client";
 import { useStore } from "../store";
 import { parseDays } from "../lib/retention";
 import { ConfirmDialog } from "./ops";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 export function RetentionSection() {
   const config = useStore((s) => s.config);
@@ -30,8 +31,8 @@ export function RetentionSection() {
     setMsg(null);
     const s = parseDays(sessionsDays, 0, 3650);
     const c = parseDays(captureDays, 1, 365);
-    if (s === null) return setMsg({ ok: false, text: "Sessions: a whole number of days from 0 (keep forever) to 3650." });
-    if (c === null) return setMsg({ ok: false, text: "Capture events: a whole number of days from 1 to 365." });
+    if (s === null) return setMsg({ ok: false, text: "Chats: type a whole number of days from 0 (keep forever) to 3650." });
+    if (c === null) return setMsg({ ok: false, text: "Recordings: type a whole number of days from 1 to 365." });
     if (!confirmed && s > 0 && (config?.retention?.sessionsDays ?? 0) === 0) return setConfirmDays(s);
     setConfirmDays(null);
     try {
@@ -41,7 +42,7 @@ export function RetentionSection() {
       await api.saveHomeSettings({ retention: { sessionsDays: s } });
       const { config: next } = await api.saveCapture({ retentionDays: c });
       useStore.setState({ config: next });
-      setMsg({ ok: true, text: "Saved. The next daily sweep applies it (and every start)." });
+      setMsg({ ok: true, text: "✓ Saved. It applies at the next daily clean-up, and each time Studio starts." });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -49,32 +50,33 @@ export function RetentionSection() {
 
   return (
     <section data-testid="retention-section" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Retention</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>Retention</h3>
+      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>How long Studio keeps old chats and recordings before it deletes them.</p>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <label htmlFor={ids.sessions} className="vs-field-label">Delete chat sessions idle for more than (days; 0 = keep forever)</label>
+          <label htmlFor={ids.sessions} className="vs-field-label">Delete chats not used for this many days (0 = keep forever)</label>
           <input id={ids.sessions} className="vs-input mono" inputMode="numeric" style={{ width: 120 }} data-testid="retention-sessions-days" value={sessionsDays} onChange={(e) => setSessionsDays(e.target.value)} />
         </div>
         <div>
-          <label htmlFor={ids.capture} className="vs-field-label">Keep CI Engine capture events for (days)</label>
+          <label htmlFor={ids.capture} className="vs-field-label">Keep CI Engine recordings (capture events) for this many days</label>
           <input id={ids.capture} className="vs-input mono" inputMode="numeric" style={{ width: 120 }} data-testid="retention-capture-days" value={captureDays} onChange={(e) => setCaptureDays(e.target.value)} />
         </div>
       </div>
       <p style={{ margin: "6px 0", fontSize: 12, color: "var(--text-dim)" }} data-testid="retention-help">
-        Pinned sessions are never deleted. Deleting a session is permanent (there is no undo), and the Usage view's history shrinks with it, because it is counted from the kept sessions; the budget ledger is not affected. Long-term memory and lessons do not expire; delete them in Memory or Lessons.
+        Pinned chats are never deleted. Deleting a chat is permanent (there is no undo), and the Usage page's history shrinks with it, because it is counted from the chats that are kept; the budget totals are not affected. Long-term memory and lessons do not expire; delete them on the Memory or Lessons page.
       </p>
-      <button type="button" className="vs-btn" data-testid="retention-save" onClick={() => void save()}>Save retention</button>
+      <button type="button" className="vs-btn" data-testid="retention-save" onClick={() => void save()}>Save these time limits</button>
       {msg && <span data-testid="retention-msg" style={{ marginLeft: 8, fontSize: 13, color: msg.ok ? "var(--text-dim)" : "var(--danger)" }}>{msg.text}</span>}
       <ConfirmDialog
         open={confirmDays !== null}
         testId="retention-confirm"
-        title="Start deleting old chat sessions?"
+        title="Start deleting old chats?"
         confirmLabel={`Delete after ${confirmDays ?? 0} days`}
         tone="danger"
         onConfirm={() => void save(true)}
         onCancel={() => setConfirmDays(null)}
       >
-        Every unpinned session idle for more than {confirmDays ?? 0} days is deleted for good at the next daily sweep (and at every start). The Usage view will no longer count them; the budget ledger keeps its totals.
+        Every chat that is not pinned and has not been used for more than {confirmDays ?? 0} days is deleted for good at the next daily clean-up (and each time Studio starts). The Usage page will no longer count them; the budget keeps its totals.
       </ConfirmDialog>
     </section>
   );
@@ -84,9 +86,9 @@ export function RetentionSection() {
 function DataRow({ label, where, go, testId }: { label: string; where: string; go?: () => void; testId: string }) {
   return (
     <li data-testid={testId} style={{ marginBottom: 4 }}>
-      <strong>{label}</strong> — {where}
+      <strong>{label}</strong>: {where}
       {go && (
-        <button type="button" className="vs-btn-ghost vs-btn" style={{ marginLeft: 6, padding: "0 6px" }} onClick={go}>Open</button>
+        <button type="button" className="vs-btn-ghost vs-btn" style={{ marginLeft: 6, padding: "0 6px" }} onClick={go}>Open {label}</button>
       )}
     </li>
   );
@@ -111,17 +113,18 @@ export function DataPrivacySection() {
     <section data-testid="data-privacy-section" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 8 }}>Data &amp; privacy</h3>
       <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        Everything lives on this server, in{" "}
+        Everything is kept on the computer that runs Studio, in the folder{" "}
         <span className="mono" data-testid="data-home-path">{info?.dataHome ?? (err ? "(unavailable)" : "…")}</span>
-        {" "}(<span className="mono">config.json</span>, <span className="mono">secrets.json</span>, sessions, memory, usage, plugins). Nothing is sent anywhere except the model providers and CLIs you turn on.
+        {" "}(settings in <span className="mono">config.json</span>, keys in <span className="mono">secrets.json</span>, plus chats, memory, usage and add-ons). Nothing is sent anywhere except to the AI services and apps you turn on.
       </p>
+      <p style={{ margin: "0 0 6px", fontSize: 13 }}>Where to save a copy of your data to a file, or load one back:</p>
       {err && <div style={{ color: "var(--danger)", fontSize: 12 }}>{err}</div>}
       <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
-        <DataRow testId="data-row-files" label="Files" where="browse, upload and import knowledge into Brain or Memory" go={open("files")} />
-        <DataRow testId="data-row-userscripts" label="Userscripts" where="Export pack / Import pack" go={open("userscripts")} />
-        <DataRow testId="data-row-lessons" label="Lessons" where="Export / Import" go={() => { setSettings(false); setLessons(true); }} />
-        <DataRow testId="data-row-capture" label="CI Engine capture" where="Export / Import events" go={open("ci-engine")} />
-        <DataRow testId="data-row-prices" label="Model prices" where="Settings → Providers → Import prices (JSON), above" />
+        <DataRow testId="data-row-files" label="Files" where="browse and upload files, and add what they say to Brain or Memory" go={open("files")} />
+        <DataRow testId="data-row-userscripts" label="Userscripts" where="its Export pack and Import pack buttons" go={open("userscripts")} />
+        <DataRow testId="data-row-lessons" label="Lessons" where="its Export and Import buttons" go={() => { setSettings(false); setLessons(true); }} />
+        <DataRow testId="data-row-capture" label="CI Engine" where="its Export and Import buttons for recordings (capture events)" go={open("ci-engine")} />
+        <DataRow testId="data-row-prices" label="Model prices" where={`${SP.providersAndPrices} > Import prices from a file (JSON)`} />
       </ul>
     </section>
   );

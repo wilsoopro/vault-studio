@@ -13,7 +13,7 @@ import { THEMES, type ThemeId } from "../lib/theme";
 export function ThemePicker({ value, onChange }: { value: ThemeId; onChange: (id: ThemeId) => void }) {
   return (
     <fieldset className="vs-theme-picker" data-testid="theme-picker">
-      <legend>Theme</legend>
+      <legend>Colour theme</legend>
       <div className="vs-theme-grid">
         {THEMES.map((t) => (
           <label key={t.id} className="vs-theme-option" data-testid={`theme-option-${t.id}`}>

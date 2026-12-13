@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { RunRecord, SessionArtifact } from "@shared/types";
 import { api, ApiError } from "../api/client";
 import { useStore } from "../store";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 const errMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -52,7 +53,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
   }
 
   return (
-    <aside className="vs-deck-panel" data-testid="deck-panel" aria-label="Session artifacts, runs and export">
+    <aside className="vs-deck-panel" data-testid="deck-panel" aria-label="Chat artifacts, runs and saving to your vault">
       <div className="vs-deck-head">
         <strong>Deck</strong>
         <button type="button" className="vs-btn-ghost vs-btn" onClick={load}>Refresh</button>
@@ -67,7 +68,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
             <div className="vs-cc-muted">Written as markdown under <span className="mono">Sessions/</span> in your notes vault.</div>
           </>
         ) : (
-          <div className="vs-cc-muted" data-testid="deck-export-novault">Set a notes vault in Settings → Home to save transcripts there.</div>
+          <div className="vs-cc-muted" data-testid="deck-export-novault">Set a notes vault in {SP.notes} to save transcripts there.</div>
         )}
         {msg && (
           <div role="status" data-testid="deck-msg" className={msg.ok ? "vs-cc-result" : "vs-cc-result vs-cc-result-bad"}>
@@ -82,7 +83,7 @@ export function DeckPanel({ sessionId, onClose }: { sessionId: string; onClose: 
       <section aria-labelledby={`deck-art-${sessionId}`}>
         <h4 id={`deck-art-${sessionId}`}>Artifacts ({artifacts.length})</h4>
         {artifacts.length === 0 ? (
-          <div className="vs-cc-muted">Files this session's tools write appear here.</div>
+          <div className="vs-cc-muted">Files this chat's tools write appear here.</div>
         ) : (
           <ul className="vs-deck-list" data-testid="deck-artifacts">
             {artifacts.map((a) => (

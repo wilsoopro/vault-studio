@@ -130,7 +130,7 @@ export function connectFix(preset: Pick<McpPreset, "transport" | "command" | "se
     const program = programOf(preset.command) ?? preset.command ?? "the program";
     return `Install ${INSTALL_NAME[program] ?? program}, ${again}`;
   }
-  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,12}(token|key)/i.test(error)) return "Under Your apps, open Details, press Edit, then retype the key.";
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,12}(token|key)/i.test(error)) return "Under Your apps, open Details, press Edit this app, retype the key.";
   if (/timed out|ETIMEDOUT|ENOTFOUND|ECONNREFUSED|network/i.test(error)) return `Check your internet connection, ${again}`;
   if (preset.setupNote) return `Open Details and do the one-time sign-in, ${again}`;
   return `Open Details to check the setup, ${again}`;
@@ -154,28 +154,28 @@ export interface ImportFound {
 /** The line after Yes: how many were added, and what stopped the rest when a tool's import failed. */
 export function importDoneText(added: number, failure?: string): string {
   const base = added > 0 ? `Added ${added}, switched off. Switch on the ones you want below.` : "Nothing was added.";
-  return failure ? `${base} Could not add the rest: ${shortError(failure)}. Press Scan again.` : base;
+  return failure ? `${base} Could not add the rest: ${shortError(failure)}. Press Look again.` : base;
 }
 export type ImportScan = { kind: "loading" } | { kind: "error"; message: string } | { kind: "done"; found: readonly ImportFound[] };
 
 const joinNames = (names: string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
-const tools = (n: number): string => `${n} tool${n === 1 ? "" : "s"}`;
+const apps = (n: number): string => `${n} app${n === 1 ? "" : "s"}`;
 
 /** The one line the scan shows. It always says something: loading, found N, none, or why it failed. */
 export function importLineText(scan: ImportScan): string {
-  if (scan.kind === "loading") return "Looking for tools you already set up…";
-  if (scan.kind === "error") return `Could not look for your tools: ${scan.message}`;
+  if (scan.kind === "loading") return "Looking for apps you already set up…";
+  if (scan.kind === "error") return `Could not look for your apps: ${scan.message}`;
   const fresh = scan.found.filter((f) => f.fresh > 0);
   const n = fresh.reduce((sum, f) => sum + f.fresh, 0);
-  if (n > 0) return `Found ${tools(n)} already set up in ${joinNames(fresh.map((f) => SOURCE_LABEL[f.source]))}. Use them?`;
+  if (n > 0) return `Found ${apps(n)} already set up in ${joinNames(fresh.map((f) => SOURCE_LABEL[f.source]))}. Add ${n === 1 ? "it" : "them"} here?`;
   const added = scan.found.reduce((sum, f) => sum + f.total, 0);
-  return added > 0 ? `No new tools found. ${tools(added)} already added.` : "None found in Kiro or Claude Code.";
+  return added > 0 ? `No new apps found. ${apps(added)} already added.` : "No apps found in Kiro or Claude Code.";
 }
 
 /**
- * "Found 6 tools already set up in Claude Code. Use them?" with Yes (add all
- * of them, switched off) and Pick (open the checklist). With nothing new it
- * says so and offers Scan again; it is never blank.
+ * "Found 6 apps already set up in Claude Code. Add them here?" with "Add all
+ * of them" (switched off) and "Choose which" (open the checklist). With nothing
+ * new it says so and offers Look again; it is never blank.
  */
 export function ImportLineView({
   scan,
@@ -202,14 +202,14 @@ export function ImportLineView({
           {importLineText(scan)}
         </span>
         {hasNew && (
-          <button type="button" className="vs-btn" data-testid="mcp-import-yes" disabled={busy} onClick={onYes}>{busy ? "Adding…" : "Yes"}</button>
+          <button type="button" className="vs-btn" data-testid="mcp-import-yes" disabled={busy} onClick={onYes}>{busy ? "Adding…" : "Add all of them"}</button>
         )}
         {hasAny && (
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-import-open" disabled={busy} onClick={onPick}>Pick</button>
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-import-open" disabled={busy} onClick={onPick}>Choose which</button>
         )}
         {scan.kind !== "loading" && !hasNew && (
           <button type="button" data-testid="mcp-import-rescan" onClick={onRescan} style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", cursor: "pointer", textDecoration: "underline", font: "inherit" }}>
-            Scan again
+            Look again
           </button>
         )}
       </div>
@@ -260,7 +260,7 @@ export function AppCardView({
         {/* A server that only launches the same program: point to it, offer no Connect. */}
         {state.kind === "already" && <span role="status" data-testid={`${testId}-already`} style={dim}>Already added, see Your apps</span>}
         {state.kind === "soon" && <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-connect`} disabled>Coming soon</button>}
-        {state.kind === "testing" && <button type="button" className="vs-btn" data-testid={`${testId}-connect`} disabled aria-busy="true">Testing…</button>}
+        {state.kind === "testing" && <button type="button" className="vs-btn" data-testid={`${testId}-connect`} disabled aria-busy="true">Connecting…</button>}
         {(state.kind === "idle" || state.kind === "failed") && (
           <button type="button" className="vs-btn" data-testid={`${testId}-connect`} aria-label={`Connect ${name}`} onClick={onConnect}>Connect</button>
         )}

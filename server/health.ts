@@ -11,7 +11,7 @@
  *
  * Security decisions:
  *  - READ-ONLY. Every probe reads state Vault Studio already has: the
- *    provider's model list (the same call as Settings → Test connection),
+ *    provider's model list (the same call as Settings → Check it works),
  *    the MCP manager's connection state (no connect is attempted), a CLI's
  *    install / login detection (its version check), the vault folder
  *    (stat + one bounded readdir), and statfs of a folder. Nothing is
@@ -56,6 +56,7 @@ import type { Provider } from "./providers/base.js";
 import { isWithin, realpathOrUndefined } from "./fs-guard.js";
 import { isIsoDate, todayInZone, vaultRootProblem } from "./notes.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /** Per-probe deadline. */
 export const DEFAULT_PROBE_TIMEOUT_MS = 5000;
@@ -200,7 +201,7 @@ export function createHealth(deps: CreateHealthDeps) {
         const enabled = deps.mcp.list().filter((s) => s.enabled);
         if (enabled.length === 0) {
           const id = uniq(probe.id ?? "mcp");
-          out.push({ id, label: label ?? "MCP servers", empty: { id, kind: "mcp", label: label ?? "MCP servers", status: "ok", detail: "No MCP server is enabled (Settings → MCP).", durationMs: 0 } });
+          out.push({ id, label: label ?? "MCP servers", empty: { id, kind: "mcp", label: label ?? "MCP servers", status: "ok", detail: `No MCP server is enabled (${SP.apps}).`, durationMs: 0 } });
         }
         for (const s of enabled) out.push({ id: uniq(probe.id ? `${probe.id}-${s.id}` : `mcp-${s.id}`), label: label ? `${label}: ${s.name}` : `MCP: ${s.name}`, probe, target: s.id });
         continue;
@@ -224,7 +225,7 @@ export function createHealth(deps: CreateHealthDeps) {
   async function providerProbe(name: string | undefined): Promise<Omit<HealthProbeResult, "id" | "label" | "durationMs">> {
     const found = deps.providerConfig(name);
     if (!found) {
-      return { kind: "provider", status: "error", detail: name ? `No provider named "${line(name)}" is configured.` : "No provider is configured.", fix: { explanation: "Add or pick a provider in Settings → Providers." } };
+      return { kind: "provider", status: "error", detail: name ? `No provider named "${line(name)}" is configured.` : "No provider is configured.", fix: { explanation: `Add or pick a provider in ${SP.ai}.` } };
     }
     const fix = providerFix(found.pc);
     try {
@@ -244,21 +245,21 @@ export function createHealth(deps: CreateHealthDeps) {
       }
       case "anthropic":
       case "openai-compatible":
-        return { explanation: "Check the API key and the base URL in Settings → Providers, then press Test connection." };
+        return { explanation: `Check the API key and the base URL in ${SP.ai}, then press Check it works.` };
       case "cli":
         return { explanation: "Sign the agent CLI in with its own login command (see the CLI row), then press Re-run." };
       default:
-        return { explanation: "Check this provider in Settings → Providers." };
+        return { explanation: `Check this provider in ${SP.ai}.` };
     }
   }
 
   function mcpProbe(serverId: string): Omit<HealthProbeResult, "id" | "label" | "durationMs"> {
     const s = deps.mcp.list().find((x) => x.id === serverId);
-    if (!s) return { kind: "mcp", status: "error", detail: `No MCP server named "${line(serverId)}".`, fix: { explanation: "Add it in Settings → MCP, or fix the probe's server id." } };
-    if (!s.enabled) return { kind: "mcp", status: "warning", detail: `${line(s.name)} is turned off.`, fix: { explanation: "Turn it on in Settings → MCP." } };
-    if (s.missing.length > 0) return { kind: "mcp", status: "error", detail: `${line(s.name)} is missing ${line(s.missing.join(", "))}.`, fix: { explanation: "Fill in the missing fields in Settings → MCP." } };
+    if (!s) return { kind: "mcp", status: "error", detail: `No MCP server named "${line(serverId)}".`, fix: { explanation: `Add it in ${SP.apps}, or fix the probe's server id.` } };
+    if (!s.enabled) return { kind: "mcp", status: "warning", detail: `${line(s.name)} is turned off.`, fix: { explanation: `Turn it on in ${SP.apps}.` } };
+    if (s.missing.length > 0) return { kind: "mcp", status: "error", detail: `${line(s.name)} is missing ${line(s.missing.join(", "))}.`, fix: { explanation: `Fill in the missing fields in ${SP.apps}.` } };
     if (!s.status.connected) {
-      return { kind: "mcp", status: "error", detail: line(`${s.name} is not connected${s.status.error ? `: ${s.status.error}` : "."}`), fix: { explanation: "Open Settings → MCP and press Test on this server to see why." } };
+      return { kind: "mcp", status: "error", detail: line(`${s.name} is not connected${s.status.error ? `: ${s.status.error}` : "."}`), fix: { explanation: `Open ${SP.apps} and press Test on this server to see why.` } };
     }
     return { kind: "mcp", status: "ok", detail: `${line(s.name)} is connected (${s.status.tools.length} tool${s.status.tools.length === 1 ? "" : "s"}).` };
   }
@@ -279,9 +280,9 @@ export function createHealth(deps: CreateHealthDeps) {
 
   async function vaultProbe(): Promise<Omit<HealthProbeResult, "id" | "label" | "durationMs">> {
     const v = deps.config.vault;
-    if (!v) return { kind: "vault", status: "warning", detail: "No vault folder is set.", fix: { explanation: "Set the vault folder in Settings → Home (it must be inside a workspace root)." } };
+    if (!v) return { kind: "vault", status: "warning", detail: "No vault folder is set.", fix: { explanation: `Set the vault folder in ${SP.notes} (it must be inside a workspace root).` } };
     const problem = vaultRootProblem(v, deps.config.workspaceRoots);
-    if (problem) return { kind: "vault", status: "error", detail: line(problem), fix: { explanation: "Pick a vault folder inside a workspace root in Settings → Home." } };
+    if (problem) return { kind: "vault", status: "error", detail: line(problem), fix: { explanation: `Pick a vault folder inside a workspace root in ${SP.notes}.` } };
     const root = realpathOrUndefined(path.resolve(v.root));
     if (!root) return { kind: "vault", status: "error", detail: line(`The vault folder ${v.root} does not exist.`) };
     const dailyDir = path.join(root, v.dailyDir ?? "");

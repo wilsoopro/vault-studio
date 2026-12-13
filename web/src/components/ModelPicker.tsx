@@ -91,10 +91,10 @@ export function ModelPicker({
   const agentSpec = useStore((s) => s.agents.find((a) => a.name === pane.agent));
   const provider = pane.provider;
   const pc = provider ? config?.providers[provider] : undefined;
-  const label = provider ? providerDisplayName(provider, pc) : "No provider";
+  const label = provider ? providerDisplayName(provider, pc) : "No AI";
   const model = list?.models.find((m) => m.id === pane.model);
   const missing = pickIsMissing(list, pane.model);
-  // The agent's own model, when that is what this chat runs on (Kiro Crew decision 2026-11-30).
+  // The agent's own model, when that is what this chat runs on.
   const byAgent = Boolean(agentSpec?.model && agentSpec.model === pane.model && (!agentSpec.provider || agentSpec.provider === provider));
   const state: ChipState =
     !list || (list.status === undefined && list.loading) ? "loading"
@@ -270,8 +270,8 @@ function ModelPickerPanel({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 && rows[active] ? rowId(active) : undefined}
-          aria-label="Search every provider's models"
-          placeholder="Search every provider's models"
+          aria-label="Search every AI's models"
+          placeholder="Search every AI's models"
           value={query}
           spellCheck={false}
           autoComplete="off"
@@ -291,7 +291,7 @@ function ModelPickerPanel({
             <span className="vs-model-rail-name">Recent</span>
             <span className="vs-model-rail-count">{prefs.recent.length}</span>
           </button>
-          <div className="vs-model-rail-label">Providers</div>
+          <div className="vs-model-rail-label">AI</div>
           {providerLists.map((l) => {
             const st = lists[l.provider];
             return (
@@ -320,7 +320,7 @@ function ModelPickerPanel({
               openSettingsAt("providers");
             }}
           >
-            Manage providers...
+            Manage AI...
           </button>
         </nav>
         <div className="vs-model-list" ref={listRef}>
@@ -452,7 +452,7 @@ function EmptyState({ searching, view, hasRows, loading, listGood, hasNotice }: 
   else if (view.kind === "favourites") text = "Star a model to keep it here.";
   else if (view.kind === "recent") text = "Models you pick show here.";
   else if (loading) text = "Loading models...";
-  else if (listGood) text = "No models are available for this provider.";
+  else if (listGood) text = "No models are available for this AI.";
   else if (!hasNotice) text = "Not loaded yet.";
   if (!text) return null;
   return <div className="vs-model-empty" data-testid={loading && !searching ? "model-list-loading" : "model-list-empty"}>{text}</div>;
@@ -488,7 +488,7 @@ function ModelRowView({
     ? `Use "${row.model}" on ${row.providerLabel}`
     : m?.isDefault ? `${row.providerLabel} default` : modelText(m, row.model);
   const sub = row.typed
-    ? "A model id this provider's list does not carry; sent as typed."
+    ? "A model id this AI's list does not carry; sent as typed."
     : m?.isDefault ? `${row.providerLabel} picks its own model` : showProvider ? row.providerLabel : m?.description;
   const gone = !row.typed && !m && listGood;
   return (

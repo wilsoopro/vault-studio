@@ -6,19 +6,77 @@
 import { describe, it, expect } from "vitest";
 import {
   agendaFromSections,
+  chatTimeLabel,
   countTasks,
   dailyCounts,
   friendlyDate,
   greetingFor,
   greetingLine,
+  homeNextStep,
+  homeParts,
   hourIn,
   nextAutomation,
+  recentChats,
   sameDayCount,
   todayIn,
 } from "./home";
 
 // 08:00 in Asia/Singapore (UTC+8, no DST) is 00:00 UTC.
 const AT_8AM_UTC8 = new Date("2026-10-09T00:00:00Z");
+
+describe("homeNextStep", () => {
+  it("sends the user to setup until it is finished", () => {
+    expect(homeNextStep(false)).toEqual({ line: "Finish setup, then start your first chat.", action: "setup", label: "Continue setup" });
+  });
+
+  it("offers a chat once setup is finished", () => {
+    expect(homeNextStep(true)).toEqual({ line: "Start a chat, or open a project.", action: "chat", label: "Start a chat" });
+  });
+});
+
+describe("homeParts", () => {
+  it("Simple view is the hero, the Setup bar and the recent chats, nothing else", () => {
+    expect(homeParts(false)).toEqual(["hero", "setupBar", "pickUp"]);
+  });
+
+  it("Show all tools keeps the full workbench and has no recent-chats list", () => {
+    expect(homeParts(true)).toEqual(["strip", "hero", "setupBar", "getStarted", "flow", "stats", "intro", "setupLinks", "apps", "today", "dock"]);
+  });
+});
+
+describe("recentChats", () => {
+  const chat = (id: string, updatedAt: number, locked?: boolean) => ({ id, updatedAt, ...(locked ? { locked } : {}) });
+
+  it("lists the newest first and stops at five", () => {
+    const sessions = [chat("a", 1), chat("b", 6), chat("c", 3), chat("d", 5), chat("e", 2), chat("f", 4)];
+    expect(recentChats(sessions).map((s) => s.id)).toEqual(["b", "d", "f", "c", "e"]);
+  });
+
+  it("leaves out locked records and does not reorder its input", () => {
+    const sessions = [chat("a", 1), chat("brief", 9, true), chat("b", 2)];
+    expect(recentChats(sessions).map((s) => s.id)).toEqual(["b", "a"]);
+    expect(sessions.map((s) => s.id)).toEqual(["a", "brief", "b"]);
+  });
+
+  it("is empty when there are no chats", () => {
+    expect(recentChats([])).toEqual([]);
+  });
+});
+
+describe("chatTimeLabel", () => {
+  it("shows the clock time for a chat used today in the zone", () => {
+    // 23:30 UTC on 8 Oct is 07:30 on 9 Oct in Singapore: the same day as 08:00 there.
+    expect(chatTimeLabel(Date.parse("2026-10-08T23:30:00Z"), AT_8AM_UTC8, "Asia/Singapore")).toBe("07:30");
+  });
+
+  it("shows the day and month for an older chat", () => {
+    expect(chatTimeLabel(Date.parse("2026-10-07T03:00:00Z"), AT_8AM_UTC8, "Asia/Singapore")).toBe("7 Oct");
+  });
+
+  it("falls back to the runtime zone for an unknown zone", () => {
+    expect(chatTimeLabel(Date.parse("2026-08-15T12:00:00Z"), AT_8AM_UTC8, "Not/AZone")).toBe("15 Aug");
+  });
+});
 
 describe("greeting", () => {
   it("greetingFor splits the day at 12 and 17", () => {

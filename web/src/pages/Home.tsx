@@ -9,8 +9,10 @@
  * and the plugin panels (F1). Wave 2 adds today's inbox (#4: note bullets +
  * the Morning brief, with filter chips and dismiss/undo) and a Morning brief
  * card (#3). Wave 9 adds an Apps row above the columns: one small card per
- * plugin listed as an App, with its summary's state word and headline. Every
- * number reads live data; nothing personal
+ * plugin listed as an App, with its summary's state word and headline. All of
+ * that is the "Show all tools" Home. Simple view draws only the hero, the Setup
+ * bar and the recent chats (lib/home.ts homeParts), and does not ask for the
+ * builds, automations, lessons or daily note. Every number reads live data; nothing personal
  * is built in, and an unset displayName/vault simply leaves those parts out.
  */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -19,14 +21,18 @@ import { api, type DailyNote, type PluginInfo } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
 import { QuickLaunchDock } from "../components/QuickLaunchDock";
-import { agendaFromSections, clockIn, countTasks, dailyCounts, friendlyDate, greetingLine, nextAutomation, sameDayCount, safeZone, todayIn } from "../lib/home";
+import { HomePickUp } from "../components/HomePickUp";
+import { agendaFromSections, clockIn, countTasks, dailyCounts, friendlyDate, greetingLine, homeNextStep, homeParts, nextAutomation, sameDayCount, safeZone, todayIn, type HomePart } from "../lib/home";
 import { renderMarkdown } from "../lib/markdown";
 import { BriefCard, InboxCard, useBriefView } from "../components/HomeInbox";
 import { QuickNote } from "../components/QuickNote";
 import { ArrowRight, PlugsConnected } from "@phosphor-icons/react";
 import { HomeAppCard, useApps } from "../components/Apps";
 import { GetStarted } from "../components/GetStarted";
-import { SetupProgressBar } from "../components/SetupProgressBar";
+import { SetupProgressBarView } from "../components/SettingsChrome";
+import { useSetupFacts } from "../components/useSetupFacts";
+import { setupProgress } from "../lib/settings-layout";
+import { useShowAllTools } from "../lib/rail-mode";
 
 const SPARK_DAYS = 14;
 /** Builds that are finished one way or another (not "open"). */
@@ -116,6 +122,7 @@ function NoteCard({ note, onSettings }: { note: DailyNote | undefined; onSetting
 
 export function Home() {
   const config = useStore((s) => s.config);
+  const showAll = useShowAllTools();
   const sessions = useStore((s) => s.sessions);
   const setView = useStore((s) => s.setView);
   const openPanel = useStore((s) => s.openPanel);
@@ -124,6 +131,8 @@ export function Home() {
   const setAutomations = useStore((s) => s.setAutomations);
   const setLessons = useStore((s) => s.setLessons);
   const setSettings = useStore((s) => s.setSettings);
+  const openSetup = useStore((s) => s.openSetup);
+  const setupFacts = useSetupFacts();
   const now = useNow();
   const tz = safeZone(config?.timezone);
   const today = todayIn(now, tz);
@@ -142,6 +151,8 @@ export function Home() {
   const [noteRev, setNoteRev] = useState(0);
 
   useEffect(() => {
+    // Simple view shows none of these, so it does not ask for them.
+    if (!showAll) return;
     let live = true;
     const state = (key: string, value: "loaded" | "error") => { if (live) setSourceState((s) => ({ ...s, [key]: value })); };
     api.listBuilds().then((v) => { if (live) setBuilds(v); state("builds", "loaded"); }).catch(() => state("builds", "error"));
@@ -149,9 +160,10 @@ export function Home() {
     api.listLessons().then((v) => { if (live) setLessonsList(v); state("lessons", "loaded"); }).catch(() => state("lessons", "error"));
     api.getPlugins().then((r) => { if (live) setPlugins(r.plugins.filter((p) => p.hasPanel)); }).catch(() => { if (live) setPluginsError(true); });
     return () => { live = false; };
-  }, []);
+  }, [showAll]);
 
   useEffect(() => {
+    if (!showAll) return;
     let live = true;
     setNoteErr(undefined);
     api
@@ -163,7 +175,7 @@ export function Home() {
     };
     // Re-read when the configured vault changes, the day rolls over, or a
     // quick note was just captured (wave 7).
-  }, [today, config?.vault?.root, config?.vault?.dailyDir, noteRev]);
+  }, [showAll, today, config?.vault?.root, config?.vault?.dailyDir, noteRev]);
 
   const sessionTimes = sessions.map((s) => s.updatedAt);
   const sessionsToday = sameDayCount(sessionTimes, now, tz);
@@ -205,55 +217,81 @@ export function Home() {
   const recorded = (key: string, value: ReactNode) => sourceState[key] === "loaded" ? value : sourceState[key] === "error" ? "Unavailable" : "Loading…";
   const provider = config?.providers[config.defaultProvider];
   const needsConnection = !provider || provider.type === "mock";
+  const progress = setupProgress(setupFacts.facts);
+  // Until the setup state is read, "no real AI yet" stands in for "setup not finished", so the button does not flip.
+  const nextStep = homeNextStep(setupFacts.loaded ? progress.finished : !needsConnection);
+  // The provider card is for "Show all tools" with a real AI; everyone else gets one plain line.
+  const providerCard = showAll && !needsConnection;
+  const parts: ReadonlySet<HomePart> = new Set(homeParts(showAll));
   return (
     <section aria-label="Home" data-testid="home-view" className="vs-scroll vs-home">
-      <div className="vs-home-strip mono" data-testid="home-strip">
-        WORKBENCH <span aria-hidden="true">·</span> {friendlyDate(now, tz).toUpperCase()} <span aria-hidden="true">·</span> {clockIn(now, tz)}
-        <span className="vs-topbar-spacer" />
-        <span>{config?.vault ? "VAULT CONFIGURED" : "NO VAULT"}</span>
-      </div>
+      {parts.has("strip") && (
+        <div className="vs-home-strip mono" data-testid="home-strip">
+          WORKBENCH <span aria-hidden="true">·</span> {friendlyDate(now, tz).toUpperCase()} <span aria-hidden="true">·</span> {clockIn(now, tz)}
+          <span className="vs-topbar-spacer" />
+          <span>{config?.vault ? "VAULT CONFIGURED" : "NO VAULT"}</span>
+        </div>
+      )}
 
       {/* vs-anim: data-drift pauses the hero's slow gradient drift while the tab is hidden. */}
-      <section className="vs-hero vs-workbench-hero" aria-labelledby="home-greeting">
+      <section className={providerCard ? "vs-hero vs-workbench-hero" : "vs-hero vs-workbench-hero vs-workbench-hero-plain"} aria-labelledby="home-greeting">
         <div className="vs-hero-body">
-          <p className="vs-eyebrow">YOUR WORKSPACE, IN FOCUS</p>
+          {showAll && <p className="vs-eyebrow">YOUR WORKSPACE, IN FOCUS</p>}
           <h1 id="home-greeting" data-testid="home-greeting">
             {greetingLine(now, tz, config?.displayName)}
           </h1>
-          <p className="vs-hero-sub">
-            It is <strong>{friendlyDate(now, tz)}</strong>.{" "}
-            {upNext ? (
-              <>
-                Next up at <span className="mono">{upNext.time}</span>: {upNext.title}.
-              </>
-            ) : config?.vault ? (
-              <>{note ? "No upcoming agenda items in the loaded note." : "Your daily note has not loaded yet."}</>
-            ) : (
-              <>Connect your tools, choose a task and review what changes.</>
-            )}
-          </p>
+          {showAll ? (
+            <p className="vs-hero-sub">
+              It is <strong>{friendlyDate(now, tz)}</strong>.{" "}
+              {upNext ? (
+                <>
+                  Next up at <span className="mono">{upNext.time}</span>: {upNext.title}.
+                </>
+              ) : config?.vault ? (
+                <>{note ? "No upcoming agenda items in the loaded note." : "Your daily note has not loaded yet."}</>
+              ) : (
+                <>{nextStep.line}</>
+              )}
+            </p>
+          ) : (
+            // Simple view: one line that says what to do next.
+            <p className="vs-hero-sub" data-testid="home-next-line">{nextStep.line}</p>
+          )}
           <div className="vs-home-actions">
-            <button type="button" className="vs-btn" onClick={() => setView(needsConnection ? "connections" : "chat")}>{needsConnection ? "Connect an agent" : "Open Chat"}<ArrowRight size={18} aria-hidden="true" /></button>
-            <button type="button" className="vs-btn vs-btn-ghost" onClick={() => setView("builds")}>Review builds</button>
+            <button type="button" className="vs-btn" data-testid="home-primary" onClick={() => (nextStep.action === "setup" ? openSetup() : setView("chat"))}>{nextStep.label}<ArrowRight size={18} aria-hidden="true" /></button>
+            <button type="button" className="vs-btn vs-btn-ghost" data-testid="home-open-projects" onClick={() => setView("builds")}>Open Projects</button>
           </div>
+          {needsConnection && (
+            <p className="vs-home-ai-line" data-testid="home-ai-line">
+              Chat has no real AI yet.{" "}
+              <button type="button" className="vs-link" data-testid="home-setup-ai" onClick={openSetup}>Set up your AI</button>
+            </p>
+          )}
         </div>
-        <aside className="vs-home-connection">
-          <PlugsConnected size={22} aria-hidden="true" /><strong>{needsConnection ? "Start with a real connection" : "Your default provider"}</strong>
-          <p>{needsConnection ? "Claude Code, Kiro CLI, Antigravity CLI, Codex CLI or your own AWS account. Sign in with the provider, then enable it here." : `${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
-          <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
-        </aside>
+        {providerCard && (
+          <aside className="vs-home-connection">
+            <PlugsConnected size={22} aria-hidden="true" /><strong>Your default AI service</strong>
+            <p>{`${config?.defaultProvider}: configured, not a live access check. Verify login and permissions before sending sensitive context.`}</p>
+            <button type="button" className="vs-link" onClick={() => setView("connections")}>Manage connections <ArrowRight size={15} aria-hidden="true" /></button>
+          </aside>
+        )}
       </section>
-      {/* Setup X of 5, until the five setup steps are done; opens the setup wizard. */}
-      <SetupProgressBar />
-      {sourceState["builds"] === "loaded" && <GetStarted buildsCount={builds.length} />}
-      <nav className="vs-home-flow" aria-label="Workspace workflow">
-        {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}
-      </nav>
-      {pluginsError && <p role="alert">Panels could not be loaded. Open Panels to retry; this is not an empty result.</p>}
+      {/* Setup X of 5, until the five setup steps are done; opens the setup wizard. Nothing shows before the first read ends. */}
+      {parts.has("setupBar") && setupFacts.loaded && <SetupProgressBarView progress={progress} onOpen={openSetup} />}
+      {/* Simple view ends with the recent chats: every link on it opens a page in the six-entry menu. */}
+      {parts.has("pickUp") && <HomePickUp now={now} tz={tz} />}
+      {/* Simple view shows one checklist (the Setup bar); Get started and the workflow strip are for "Show all tools". */}
+      {parts.has("getStarted") && sourceState["builds"] === "loaded" && <GetStarted buildsCount={builds.length} />}
+      {parts.has("flow") && (
+        <nav className="vs-home-flow" aria-label="Workspace workflow">
+          {([{ id: "connections", n: "01", label: "Connect", detail: "Accounts & context" }, { id: "chat", n: "02", label: "Work", detail: "Choose an agent" }, { id: "builds", n: "03", label: "Review", detail: "Changes & evidence" }, { id: "memory", n: "04", label: "Remember", detail: "Keep what matters" }] as const).map((step) => <button type="button" key={step.id} onClick={() => setView(step.id)}><span>{step.n}</span><strong>{step.label}</strong><small>{step.detail}</small><ArrowRight size={16} aria-hidden="true" /></button>)}
+        </nav>
+      )}
+      {parts.has("today") && pluginsError && <p role="alert">Panels could not be loaded. Open Panels to retry; this is not an empty result.</p>}
 
       {/* Package F (§7 fix 1): the at-a-glance stats sit under the hero band,
           not boxed inside it. */}
-      <div className="vs-hero-stats" role="group" aria-label="At a glance">
+      {parts.has("stats") && <div className="vs-hero-stats" role="group" aria-label="At a glance">
         <RingStat
           testId="home-stat-sessions"
           label="Sessions today"
@@ -291,11 +329,11 @@ export function Home() {
           onOpen={() => setLessons(true)}
           openLabel="Open Lessons"
         />
-      </div>
+      </div>}
 
-      <SectionIntro view="home" />
+      {parts.has("intro") && <SectionIntro view="home" />}
 
-      {setup.length > 0 && (
+      {parts.has("setupLinks") && setup.length > 0 && (
         <p className="vs-home-setup" data-testid="home-setup">
           <span className="vs-eyebrow">Set up</span>
           {setup.map((s, i) => (
@@ -311,7 +349,7 @@ export function Home() {
 
       {/* Wave 9: one small card per App (a plugin with nav.section "Apps"):
           its state word and headline from summary(); a click opens it. */}
-      {apps && apps.length > 0 && (
+      {parts.has("apps") && apps && apps.length > 0 && (
         <section aria-label="Apps" data-testid="home-apps">
           <SectionHead n={sectionNo("apps")} title="Apps" aside={`${apps.length}`} />
           <div className="vs-app-cards">
@@ -322,7 +360,7 @@ export function Home() {
         </section>
       )}
 
-      <div className={rightColumn ? "vs-home-grid" : "vs-home-grid vs-home-grid-single"}>
+      {parts.has("today") && <div className={rightColumn ? "vs-home-grid" : "vs-home-grid vs-home-grid-single"}>
         <div className="vs-home-col">
           {showNote && (
             <section aria-label="Today's note">
@@ -377,9 +415,9 @@ export function Home() {
             )}
           </div>
         )}
-      </div>
+      </div>}
       {/* Edition 3 (package C): the quick-launch dock, sticky at the foot of Home. */}
-      <QuickLaunchDock />
+      {parts.has("dock") && <QuickLaunchDock />}
     </section>
   );
 }

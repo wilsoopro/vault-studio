@@ -51,6 +51,7 @@ import {
   signInStepPlan,
   signInTarget,
   stepMark,
+  endScreen,
   summaryLine,
   wizardReducer,
   type AiChoiceId,
@@ -76,6 +77,8 @@ export interface SetupWizardViewProps {
   onSkip: () => void;
   onBack: () => void;
   onClose: () => void;
+  /** The chat AI's name, for the end screen's main button ("Try the Demo AI" when nothing was set up). */
+  aiLabel?: string | undefined;
   children: ReactNode;
 }
 
@@ -87,6 +90,8 @@ export function SetupWizardView(p: SetupWizardViewProps) {
   const total = SETUP_STEPS.length;
   const pct = progressPct(index);
   const panelKey = step?.id ?? "end";
+  // The end screen's heading and buttons follow the count of steps really done.
+  const end = endScreen(p.state.saved, p.aiLabel);
   // vs-anim: which way the step panel slides in (Back slides from the left).
   // Recorded only when the step changes (idempotent in render), so a
   // re-render mid-step (a status read) keeps the direction and the animation.
@@ -150,7 +155,7 @@ export function SetupWizardView(p: SetupWizardViewProps) {
         <div key={panelKey} className="vs-setup-panel" data-dir={dir} data-testid="setup-step-panel">
           {/* Each step's question takes focus when the step opens, so a screen reader announces it. */}
           <h3 ref={headingRef} tabIndex={-1} autoFocus data-testid="setup-step-title" className="vs-setup-step-title">
-            {step ? `Step ${index + 1} of ${total}: ${step.question}` : "You are set up"}
+            {step ? `Step ${index + 1} of ${total}: ${step.question}` : end.heading}
           </h3>
           <div data-testid={`setup-step-${panelKey}`}>{p.children}</div>
         </div>
@@ -161,7 +166,7 @@ export function SetupWizardView(p: SetupWizardViewProps) {
         )}
         <div className="vs-setup-foot">
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="setup-back" disabled={index === 0 || p.busy} onClick={p.onBack}>
-            Back
+            {isEnd ? end.backLabel : "Back"}
           </button>
           <span style={{ flex: 1 }} />
           {!isEnd && (
@@ -170,7 +175,7 @@ export function SetupWizardView(p: SetupWizardViewProps) {
             </button>
           )}
           <button type="button" className="vs-btn" data-testid={isEnd ? "setup-start-chat" : "setup-next"} disabled={p.busy} onClick={p.onNext}>
-            {isEnd ? "Start a chat" : p.busy ? "Saving…" : "Next"}
+            {isEnd ? end.primaryLabel : p.busy ? "Saving…" : "Next"}
           </button>
         </div>
       </div>
@@ -505,7 +510,7 @@ function SetupWizardInner() {
       />
     );
   } else {
-    body = <EndStepView line={status ? summaryLine(w.saved, chatAiLabel(config)) : undefined} />;
+    body = <EndStepView line={status ? summaryLine(w.saved, chatAiLabel(config)) : undefined} leftLine={endScreen(w.saved, chatAiLabel(config)).leftLine} />;
   }
 
   return (
@@ -523,6 +528,7 @@ function SetupWizardInner() {
       }}
       onNext={() => void run(async () => (w.index >= SETUP_END ? finish() : dispatch({ type: await saveStep() })))}
       onClose={() => useStore.getState().closeSetup(true)}
+      aiLabel={chatAiLabel(config)}
     >
       {body}
     </SetupWizardView>

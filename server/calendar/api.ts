@@ -57,6 +57,7 @@ import { serverWrite } from "../builds/server-writes.js";
 import { budgetBody, type GateResult } from "../usage/budget.js";
 import { addDays, clockMinutes, dayStart, localDate, weekdayOf, zoneOf } from "../zone.js";
 import { parseCalendarReply } from "./events.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /** Marker in the system prompt; the mock provider keys its fixture on it. */
 export const MEETING_BRIEF_MARKER = "MEETING_BRIEF_V1";
@@ -242,7 +243,7 @@ export function createCalendar(deps: CreateCalendarDeps) {
     const problem = readToolProblem(cfg.tool, deps.registry.get(toolName)?.annotations?.readOnlyHint);
     if (problem) return { ok: false, status: 400, error: problem };
     const st = deps.serverState(cfg.server);
-    if (st.managed && !st.enabled) return { ok: false, status: 503, error: `the MCP server "${cfg.server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { ok: false, status: 503, error: `the MCP server "${cfg.server}" is not enabled (${SP.apps})` };
     const tool = deps.registry.get(toolName);
     if (!st.connected || !tool) return { ok: false, status: 503, error: `the MCP server "${cfg.server}" is not connected or has no tool "${cfg.tool}"` };
 
@@ -274,7 +275,7 @@ export function createCalendar(deps: CreateCalendarDeps) {
 
   async function readWeek(startDate: string): Promise<WeekResult> {
     const cfg = deps.config.calendar;
-    if (!cfg) return { ok: false, status: 404, reason: "not-configured", error: "no calendar is set: choose the calendar MCP server and its list tool in Settings → Home → Calendar" };
+    if (!cfg) return { ok: false, status: 404, reason: "not-configured", error: `no calendar is set: choose the calendar MCP server and its list tool in ${SP.calendar}` };
     const tz = zoneOf(deps.config.timezone);
     // Snap to the Monday of the week holding startDate.
     const monday = addDays(startDate, -(weekdayOf(startDate) - 1));
@@ -307,13 +308,13 @@ export function createCalendar(deps: CreateCalendarDeps) {
     const providerName = resolveProviderName(deps.config);
     const model = deps.config.defaultModel ?? "";
     const pc = providerConfigOf(deps.config, providerName);
-    if (!pc) return { ok: false, status: 400, body: { error: "no provider is configured (Settings → Providers)" } };
+    if (!pc) return { ok: false, status: 400, body: { error: `no provider is configured (${SP.ai})` } };
     // Security decision (an allowlist): an agent CLI runs its own tools, so
     // `tools: []` would not disarm it; it is never given a meeting.
     if (!TRIAGE_PROVIDER_TYPES.has(pc.type)) {
       return { ok: false, status: 400, body: { error: `the meeting brief needs a plain API provider (${[...TRIAGE_PROVIDER_TYPES].join(", ")}), not "${pc.type}": an agent CLI runs its own tools` } };
     }
-    if (!model) return { ok: false, status: 400, body: { error: "no default model is set (Settings → Providers)" } };
+    if (!model) return { ok: false, status: 400, body: { error: `no default model is set (${SP.ai})` } };
     const budget = deps.budgetGate(model);
     if (budget.blocked) return { ok: false, status: 402, body: budgetBody(budget.message) };
 

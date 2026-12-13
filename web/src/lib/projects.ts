@@ -249,3 +249,27 @@ export function projectTasks(p: StudioProject): ProjectTasks | undefined {
   if (!b || (!b.backlogTop && !b.features.present)) return undefined;
   return { next: b.backlogTop, done: b.features.count, latestDone: b.features.latest };
 }
+
+/** The one line shown when there are projects but no builds yet: how to start a task. */
+export const NO_BUILDS_LINE = "To start a task, open a project and press Start a build.";
+
+/** What the Projects page shows around the project list. */
+export interface ProjectsPageLayout {
+  /** The card head carries Refresh and New project. With no project the empty state has the one New project button. */
+  headActions: boolean;
+  /** "hidden": nothing; "hint": one line on how to start a task; "filter": the builds filter, list and detail. */
+  builds: "hidden" | "hint" | "filter";
+}
+
+/**
+ * No project and no build: only the empty state. Projects but no build: one
+ * line, no filter. Any build (also one whose project was removed): the filter.
+ * A count that is undefined is still being read.
+ */
+export function projectsPageLayout(projectCount: number | undefined, buildCount: number | undefined): ProjectsPageLayout {
+  const headActions = projectCount !== 0;
+  // Builds not read yet: say nothing rather than flash "no builds".
+  if (buildCount === undefined) return { headActions, builds: "hidden" };
+  if (buildCount > 0) return { headActions, builds: "filter" };
+  return { headActions, builds: projectCount !== undefined && projectCount > 0 ? "hint" : "hidden" };
+}

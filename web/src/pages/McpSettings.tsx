@@ -26,8 +26,8 @@
  * state word.
  *
  * Setup brief item 2 ("Connect an app"): the first view is one import line
- * (scanned on open: "Found N tools already set up in ... Use them?" Yes /
- * Pick, or "None found" with Scan again), six app cards with one Connect
+ * (scanned on open: "Found N apps already set up in ... Add them here?" Add all
+ * of them / Choose which, or "No apps found" with Look again), six app cards with one Connect
  * button each, the added servers with an On/Off switch, and the full preset
  * list ("More apps") under a search box. Connect creates the server from its
  * preset, the server tests it and switches it on only if the test passes
@@ -39,6 +39,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import type { McpImportCandidate, McpImportResult, McpImportSource, McpPreset, McpPresetField, McpServerPublic, McpTestResult } from "@shared/types";
 import { DEFAULT_AGENT_NAME } from "@shared/types";
 import { programOf } from "@shared/mcp-known";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 import { api, type McpServerInput } from "../api/client";
 import { useStore } from "../store";
 import { ConfirmDialog, Field } from "../components/ops";
@@ -80,11 +81,11 @@ interface ValueRow {
 /** Key/value rows for env vars or headers. Values are write-only password fields. */
 function ValueRows({ kind, rows, onChange, testId }: { kind: "env" | "header"; rows: ValueRow[]; onChange: (r: ValueRow[]) => void; testId: string }) {
   const base = useId();
-  const label = kind === "env" ? "Environment variables (settings the server reads)" : "Headers (sent with every request)";
+  const label = kind === "env" ? "Environment variables (named settings the program reads)" : "Headers (named values sent with every request)";
   const set = (i: number, patch: Partial<ValueRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <fieldset style={{ border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px", margin: "0 0 8px" }}>
-      <legend style={{ fontSize: 12, color: "var(--text-dim)" }}>{label} (values are stored as secrets and never shown again)</legend>
+      <legend style={{ fontSize: 12, color: "var(--text-dim)" }}>{label}. Values are kept in a private file and never shown again.</legend>
       {rows.map((r, i) => (
         <div key={i} style={{ display: "flex", gap: 6, alignItems: "flex-end", opacity: r.remove ? 0.5 : 1 }}>
           <div style={{ flex: 1 }}>
@@ -122,12 +123,12 @@ function ValueRows({ kind, rows, onChange, testId }: { kind: "env" | "header"; r
             aria-label={r.stored || r.needed ? `${r.remove ? "Keep" : "Remove"} ${r.key}` : `Delete row ${i + 1}`}
             onClick={() => (r.stored || r.needed ? set(i, { remove: !r.remove, value: "" }) : onChange(rows.filter((_, j) => j !== i)))}
           >
-            {r.stored || r.needed ? (r.remove ? "Keep" : "Remove") : "Delete"}
+            {r.stored || r.needed ? (r.remove ? "Keep this value" : "Remove this value") : "Delete this row"}
           </button>
         </div>
       ))}
       <button type="button" className="vs-btn-ghost vs-btn" data-testid={`${testId}-add`} onClick={() => onChange([...rows, { key: "", value: "", stored: false, remove: false }])}>
-        + Add {kind === "env" ? "variable" : "header"}
+        Add a {kind === "env" ? "variable" : "header"}
       </button>
     </fieldset>
   );
@@ -194,7 +195,7 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} aria-label={editing ? `Edit ${editing.name}` : "Add MCP server"} data-testid="mcp-form" className="vs-card" style={{ padding: 10, marginBottom: 10 }}>
+    <form onSubmit={(e) => void save(e)} aria-label={editing ? `Edit ${editing.name}` : "Add an app by hand"} data-testid="mcp-form" className="vs-card" style={{ padding: 10, marginBottom: 10 }}>
       <div role="radiogroup" aria-label="How it connects" style={{ display: "flex", gap: 12, marginBottom: 8, fontSize: 13 }}>
         <span style={{ color: "var(--text-dim)" }}>How it connects:</span>
         {(["stdio", "http"] as const).map((t) => (
@@ -214,17 +215,17 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
       </div>
       {transport === "stdio" ? (
         <>
-          <Field label="Command that starts the server (a program name or full path)" htmlFor={ids.command}>
+          <Field label="Command that starts the app (a program name, or where the program is)" htmlFor={ids.command}>
             <input id={ids.command} className="vs-input mono" data-testid="mcp-form-command" placeholder="e.g. npx" value={command} onChange={(e) => setCommand(e.target.value)} />
           </Field>
-          <Field label="Arguments (one per line)" htmlFor={ids.args}>
+          <Field label="Arguments (the extra words after the command; one per line)" htmlFor={ids.args}>
             <textarea id={ids.args} className="vs-textarea mono" rows={3} data-testid="mcp-form-args" placeholder={"e.g.\n-y\n@modelcontextprotocol/server-filesystem"} value={args} onChange={(e) => setArgs(e.target.value)} />
           </Field>
           <ValueRows kind="env" rows={env} onChange={setEnv} testId="mcp-form-env" />
         </>
       ) : (
         <>
-          <Field label="Server address (an https:// link, or http:// on this machine)" htmlFor={ids.url}>
+          <Field label="Web address of the app (an https:// link, or http:// on this computer)" htmlFor={ids.url}>
             <input id={ids.url} className="vs-input mono" data-testid="mcp-form-url" placeholder="e.g. https://example.com/mcp" value={url} onChange={(e) => setUrl(e.target.value)} />
           </Field>
           <ValueRows kind="header" rows={headers} onChange={setHeaders} testId="mcp-form-header" />
@@ -236,10 +237,10 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
       </label>
       {err && <div role="alert" data-testid="mcp-form-error" style={errText}>{err}</div>}
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="submit" className="vs-btn" data-testid="mcp-form-save">{editing ? "Save changes" : "Add server"}</button>
+        <button type="submit" className="vs-btn" data-testid="mcp-form-save">{editing ? "Save this app" : "Add this app"}</button>
         <button type="button" className="vs-btn-ghost vs-btn" onClick={onCancel}>Cancel</button>
       </div>
-      {!editing && <p style={{ ...muted, fontSize: 12, marginBottom: 0 }}>New servers start switched off. Test it, then switch it on.</p>}
+      {!editing && <p style={{ ...muted, fontSize: 12, marginBottom: 0 }}>A new app starts switched off. Test it, then switch it on.</p>}
     </form>
   );
 }
@@ -252,6 +253,14 @@ function ServerForm({ editing, onDone, onCancel }: { editing?: McpServerPublic; 
  * Optional fields keep their safe defaults (Google starts read-only) and can
  * be changed later with Edit.
  */
+/**
+ * How the form shows a preset field: masked unless the preset marks it plain
+ * (a region, a profile name). An unmarked field is treated as a secret.
+ */
+export function presetFieldInputType(field: Pick<McpPresetField, "plain">): "text" | "password" {
+  return field.plain === true ? "text" : "password";
+}
+
 export function fieldsToAsk(preset: McpPreset, server: McpServerPublic | undefined): McpPresetField[] {
   const all = [...preset.env, ...(preset.headers ?? [])];
   return server ? all.filter((f) => server.missing.includes(f.key)) : all.filter((f) => f.required);
@@ -289,8 +298,8 @@ function ConnectForm({ preset, fields, testId, onSubmit, onCancel }: { preset: M
         <Field key={f.key} label={f.label} htmlFor={`${base}-${f.key}`}>
           <input
             id={`${base}-${f.key}`}
-            type="password"
-            autoComplete="new-password"
+            type={presetFieldInputType(f)}
+            autoComplete={f.plain === true ? "off" : "new-password"}
             className="vs-input mono"
             data-testid={`mcp-preset-field-${f.key}`}
             aria-required="true"
@@ -490,7 +499,7 @@ export function usageText(s: McpServerPublic): { text: string; warn: boolean } |
   if (!s.usedBy) return undefined;
   if (s.usedBy.length > 0) return { text: `Used by: ${s.usedBy.join(", ")}`, warn: false };
   return s.enabled
-    ? { text: "Switched on but no agent uses it: its tools reach no chat until an agent lists it.", warn: true }
+    ? { text: "On, but no agent may use it yet, so no chat can reach it.", warn: true }
     : { text: "Used by: no agent yet", warn: false };
 }
 
@@ -585,12 +594,12 @@ export function ServerRow({ s, onChanged, onEdit, initialOnFail }: { s: McpServe
           {on ? "On" : "Off"}
         </label>
       </div>
-      {s.missing.length > 0 && <div style={{ ...errText, fontSize: 12, marginTop: 4 }}>Open Details, press Edit and fill in {s.missing.join(", ")} before switching it on.</div>}
+      {s.missing.length > 0 && <div style={{ ...errText, fontSize: 12, marginTop: 4 }}>Open Details, press Edit this app and fill in {s.missing.join(", ")} before switching it on.</div>}
       {usage?.warn && (
         <div data-testid={`mcp-used-by-${s.id}`} role="alert" style={{ ...errText, fontSize: 12, marginTop: 4, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span>{usage.text}</span>
           <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-add-default-${s.id}`} onClick={() => void addToDefault()}>
-            Make available to the default agent
+            Let the default agent use it
           </button>
         </div>
       )}
@@ -611,14 +620,14 @@ export function ServerRow({ s, onChanged, onEdit, initialOnFail }: { s: McpServe
           {offerDefault && (
             <label htmlFor={defaultAgentId} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
               <input id={defaultAgentId} type="checkbox" data-testid={`mcp-default-agent-${s.id}`} checked={toDefault} onChange={(e) => setToDefault(e.target.checked)} />
-              Make available to the default agent
+              Let the default agent use it
             </label>
           )}
           <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-test-${s.id}`} aria-label={`Test ${s.name}`} disabled={test === "testing"} onClick={() => void runTest()}>
-            {test === "testing" ? "Testing…" : "Test"}
+            {test === "testing" ? "Testing…" : "Test this app"}
           </button>
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-edit-${s.id}`} aria-label={`Edit ${s.name}`} onClick={onEdit}>Edit</button>
-          <button type="button" className="vs-btn-danger vs-btn" data-testid={`mcp-remove-${s.id}`} aria-label={`Remove ${s.name}`} onClick={() => setConfirmRemove(true)}>Remove</button>
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid={`mcp-edit-${s.id}`} aria-label={`Edit ${s.name}`} onClick={onEdit}>Edit this app</button>
+          <button type="button" className="vs-btn-danger vs-btn" data-testid={`mcp-remove-${s.id}`} aria-label={`Remove ${s.name}`} onClick={() => setConfirmRemove(true)}>Remove this app</button>
         </div>
         <div className="mono" style={{ fontSize: 12, marginTop: 4, wordBreak: "break-all" }}>
           {s.transport === "stdio" ? [s.command, ...s.args].join(" ") : s.url}
@@ -632,7 +641,7 @@ export function ServerRow({ s, onChanged, onEdit, initialOnFail }: { s: McpServe
         {s.builds && <div style={{ fontSize: 12 }}>Offered to CI builds (Claude Code).</div>}
         {test && test !== "testing" && (
           <div role="status" data-testid={`mcp-test-result-${s.id}`} style={{ ...(test.ok ? muted : errText), marginTop: 4 }}>
-            {test.ok ? `OK in ${(test.durationMs / 1000).toFixed(1)} s — tools: ${test.tools?.map((t) => t.name).join(", ") || "none"}` : `Failed: ${test.error}`}
+            {test.ok ? `✓ Working, in ${(test.durationMs / 1000).toFixed(1)} s. Its tools: ${test.tools?.map((t) => t.name).join(", ") || "none"}` : `Not working: ${test.error}`}
           </div>
         )}
       </details>
@@ -640,12 +649,12 @@ export function ServerRow({ s, onChanged, onEdit, initialOnFail }: { s: McpServe
         open={confirmRemove}
         testId={`mcp-remove-confirm-${s.id}`}
         title={`Remove ${s.name}?`}
-        confirmLabel="Remove"
+        confirmLabel="Remove this app"
         tone="danger"
         onConfirm={() => void remove()}
         onCancel={() => setConfirmRemove(false)}
       >
-        The server is stopped, its tools disappear from every agent, and its stored values are deleted.
+        The app is stopped, its tools disappear from every agent, and its saved sign-in details are deleted.
       </ConfirmDialog>
     </li>
   );
@@ -719,7 +728,7 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
       const ids = scan.filter((c) => selected.has(c.name) && canImport(c)).map((c) => c.id);
       const r = await api.importMcp(source, { dryRun: false, ids });
       const n = r.created?.length ?? 0;
-      setDone(n > 0 ? `Added ${n} (switched off). Test each one, then switch it on.` : "Nothing was added.");
+      setDone(n > 0 ? `✓ Added ${n}, switched off. Test each one under Your apps before you switch it on.` : "Nothing was added.");
       setSelected(new Set());
       onAdded();
       rescan();
@@ -734,7 +743,7 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
   return (
     <div className="vs-card" data-testid="mcp-import-panel" role="region" aria-label={`Import from ${label}`} style={{ padding: 10, marginBottom: 10 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <strong>Import from</strong>
+        <strong>Show apps from</strong>
         {(["kiro", "claude"] as const).map((s) => (
           <button key={s} type="button" className={s === source ? "vs-btn" : "vs-btn-ghost vs-btn"} data-testid={`mcp-import-${s}`} aria-pressed={s === source} disabled={busy} onClick={() => pick(s)}>
             {SOURCE_LABEL[s]}
@@ -742,24 +751,24 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
         ))}
       </div>
       <p style={{ ...muted, fontSize: 12, margin: "4px 0 8px" }}>
-        These are the MCP servers already set up for {label} on this machine. Tick the ones you want. They are added switched off;
-        their values (keys, tokens) are copied into this machine&apos;s secrets store and never shown again. Nothing is started.
+        These apps are already set up for {label} on this computer. Tick the ones you want. They are added switched off.
+        Their sign-in details are copied to a private file on this computer and never shown again. Nothing is started.
       </p>
       {err && <div role="alert" style={errText}>Could not read {label}&apos;s settings: {err}</div>}
-      {!scan && !err && <div style={muted}>Looking for {label}&apos;s settings…</div>}
-      {scan && scan.length === 0 && <div style={muted} data-testid="mcp-import-empty">No MCP servers found in {label}&apos;s settings. Connect an app below instead.</div>}
+      {!scan && !err && <div role="status" style={muted}>Looking for {label}&apos;s settings…</div>}
+      {scan && scan.length === 0 && <div style={muted} data-testid="mcp-import-empty">No apps found in {label}&apos;s settings. Connect an app below instead.</div>}
       {scan && scan.length > 0 && (
         <>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 6 }}>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <Field label="Find" htmlFor={filterId}>
+              <Field label="Search this list" htmlFor={filterId}>
                 <input id={filterId} className="vs-input" data-testid="mcp-import-filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
               </Field>
             </div>
             <button type="button" className="vs-btn-ghost vs-btn" style={{ marginBottom: 8 }} data-testid="mcp-import-select-all" onClick={() => setSelected(new Set(shown.filter(canImport).map((c) => c.name)))}>
               Tick all shown
             </button>
-            <button type="button" className="vs-btn-ghost vs-btn" style={{ marginBottom: 8 }} onClick={() => setSelected(new Set())}>Clear</button>
+            <button type="button" className="vs-btn-ghost vs-btn" style={{ marginBottom: 8 }} onClick={() => setSelected(new Set())}>Untick all</button>
           </div>
           <ImportList servers={shown} selected={selected} onToggle={toggle} showUsage={source === "kiro"} />
           <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>
@@ -770,9 +779,9 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
       {done && <div role="status" data-testid="mcp-import-results" style={{ fontSize: 13, marginTop: 6 }}>{done}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <button type="button" className="vs-btn" data-testid="mcp-import-add" disabled={busy || selected.size === 0} onClick={() => void add()}>
-          {busy ? "Adding…" : `Add selected (switched off)${selected.size > 0 ? ` · ${selected.size}` : ""}`}
+          {busy ? "Adding…" : `Add the ticked apps (switched off)${selected.size > 0 ? ` · ${selected.size}` : ""}`}
         </button>
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-import-close" onClick={onClose}>Close</button>
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-import-close" onClick={onClose}>Close this list</button>
       </div>
     </div>
   );
@@ -788,29 +797,32 @@ export function ImportPanel({ onAdded, onClose, initialSource = "kiro" }: { onAd
 function AdvancedFold({ adding, onAdd, onDone, onCancel }: { adding: boolean; onAdd: () => void; onDone: () => void; onCancel: () => void }) {
   return (
     <details data-testid="mcp-advanced" style={{ marginTop: 10 }}>
-      <summary style={{ fontSize: 14, cursor: "pointer" }}>Advanced</summary>
+      <summary style={{ fontSize: 14, cursor: "pointer" }}>Add an app by hand</summary>
+      <p style={{ ...muted, fontSize: 12, margin: "8px 0 0" }}>
+        For an app that is not in the lists above. An app here is an MCP server: a small program or web address that gives your AI extra tools.
+      </p>
       <div className="vs-card" data-testid="mcp-guide" style={{ padding: 10, margin: "8px 0 10px" }}>
         <ol style={{ margin: 0, paddingLeft: 20, fontSize: 14, lineHeight: 1.6 }}>
-          <li><strong>Pick a server</strong> (import from Kiro or Claude Code, connect an app, or add your own).</li>
-          <li><strong>Test it.</strong> Open Details on its row and press Test to check it starts and see its tools. Connect does this for you.</li>
+          <li><strong>Pick an app</strong> (one found in Kiro or Claude Code, one of the cards above, or your own below).</li>
+          <li><strong>Test it.</strong> Open Details on its row and press Test this app to check it starts and see its tools. Connect does this for you.</li>
           <li>
-            <strong>Switch it on.</strong> Turn its switch <em>On</em>. Under Details, leave <em>Make available to the default agent</em> ticked so the
-            default agent ({DEFAULT_AGENT_NAME}) can use it, or add it to another agent&apos;s <em>MCP servers</em> list (agent editor).
+            <strong>Switch it on.</strong> Turn its switch <em>On</em>. Under Details, leave <em>Let the default agent use it</em> ticked so the
+            default agent ({DEFAULT_AGENT_NAME}) can use it, or tick it for another agent under <em>Which connected apps may it use?</em> ({SP.agents}).
           </li>
         </ol>
       </div>
       {adding ? (
         <ServerForm onCancel={onCancel} onDone={onDone} />
       ) : (
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-add-open" onClick={onAdd}>Add your own server</button>
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="mcp-add-open" onClick={onAdd}>Add my own app</button>
       )}
       <p style={{ ...muted, fontSize: 12 }}>
-        Values you enter or import (keys, tokens, ids) are stored as secrets on this machine and are never shown again.
+        Sign-in details you enter or import (keys, tokens, IDs) are kept in a private file on this computer and are never shown again.
       </p>
       <p style={{ ...muted, fontSize: 12 }} data-testid="mcp-cli-note">
-        Agent CLIs: Claude Code is given the enabled servers through a temporary config file (in chat only the agent's allowed
-        servers; in builds only servers offered to CI builds). Antigravity CLI, Codex CLI and Kiro CLI use their own MCP configuration
-        for now.
+        Agent CLIs (AI programs such as Claude Code): Claude Code is given the apps that are switched on through a temporary settings file (in chat
+        only the apps its agent may use; in builds only apps offered to CI builds). Antigravity CLI, Codex CLI and Kiro CLI use their own app
+        settings for now.
       </p>
     </details>
   );
@@ -945,8 +957,9 @@ export function McpSection({ active = true, onChanged }: { active?: boolean; /**
   const clearOverlayFocus = useStore((s) => s.clearOverlayFocus);
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (settingsFocus !== "mcp-import") return;
-    setImporting(true);
+    if (settingsFocus !== "mcp-import" && settingsFocus !== "apps") return;
+    // "apps" only lands here; the import panel opens for "mcp-import" alone.
+    if (settingsFocus === "mcp-import") setImporting(true);
     sectionRef.current?.scrollIntoView?.({ block: "start" });
     clearOverlayFocus();
   }, [settingsFocus, clearOverlayFocus]);

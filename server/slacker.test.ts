@@ -21,8 +21,9 @@ import { npmShim } from "./providers/cli/testing.js";
 import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
 import { readAudit } from "./approval/audit.js";
 import { studioPaths } from "./config.js";
-import { slackerEnvRef } from "./slacker.js";
+import { detectSlackerInstall, slackerEnvRef, startsWithProgramName, versionOf } from "./slacker.js";
 import { checkSlacker } from "../scripts/doctor.mjs";
+import type { SlackerCheckResult } from "../shared/slacker-setup.js";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-slacker.mjs");
@@ -83,20 +84,53 @@ async function run(body: Record<string, unknown>): Promise<{ status: number; eve
 
 const textOf = (events: SlackerRunEvent[], stream: "stdout" | "stderr") => events.map((e) => (e.stream === stream ? e.text : "")).join("");
 
+describe("detectSlackerInstall", () => {
+  let root: string | undefined;
+  afterEach(() => {
+    if (root) fs.rmSync(root, { recursive: true, force: true });
+    root = undefined;
+  });
+
+  it("finds the program on PATH", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "vs-slacker-detect-"));
+    const exe = installFake(root);
+
+    expect(detectSlackerInstall({ PATH: path.dirname(exe) })).toBe(exe);
+  });
+
+  it("does not guess an install folder under the home folder", () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "vs-slacker-detect-"));
+    const guessed = path.join(root, ".local");
+    installFake(guessed);
+
+    expect(detectSlackerInstall({ PATH: "", HOME: root, USERPROFILE: root })).toBeNull();
+  });
+});
+
 describe("Slacker status and settings", () => {
   it("answers 503 with a plain reason and fix until it is configured, installed, on and its env is filled", async () => {
     await boot();
     let st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
     expect(st).toMatchObject({ configured: false, installed: false, ready: false, running: false });
-    expect(st.reason).toContain("no command");
+    expect(st.reason).toBe("Site Decoder is not set up: it does not know where its program is.");
     const r = await run({ site: "https://example.test/", goal: "read it" });
     expect(r.status).toBe(503);
-    expect(r.json).toMatchObject({ fix: "Set the Slacker command in Settings > Site Decoder." });
+    expect(r.json).toMatchObject({ fix: 'Answer "Where is the program?" in Settings > Tools & connections > Advanced > Site Decoder.' });
 
-    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
+    // No AI saved is not a reason: the next thing wrong is the missing program.
+    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope") });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
-    expect(st).toMatchObject({ configured: true, installed: false });
-    expect(st.reason).toContain("not installed");
+    expect(st).toMatchObject({ configured: true, hasCommand: true, hasModel: false, installed: false });
+    expect(st.reason).toContain("cannot find its program");
+
+    await h!.api("PUT", "/slacker/settings", { model: "m" });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ configured: true, hasModel: true, installed: false });
+    expect(st.reason).toContain("cannot find its program");
+    expect(st.reason).toContain("was not found, or is not a program");
+    expect(st.fix).toBe("Site Decoder needs a separate program. Choose its file in Settings.");
+    // The reader's words only: none of the developer's.
+    expect(`${st.reason} ${st.fix}`).not.toMatch(/\bCLI\b|command|executable|configured/);
 
     await configure({}, { enabled: false });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
@@ -251,6 +285,19 @@ describe("Slacker runs", () => {
     expect(a.impact).toContain("writes nothing");
   });
 
+  it("with no AI saved the run passes no -m, so the program uses its own", async () => {
+    await boot();
+    await configure({}, { model: "" });
+    expect((await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body.model).toBe("");
+
+    const r = await run({ site: "example.test/reports", goal: "read the capacity table", browser: false });
+
+    expect(r.status).toBe(200);
+    const args = /fake-slacker args: (.*)/.exec(textOf(r.events, "stderr"))?.[1];
+    expect(JSON.parse(args!)).toEqual(["--no-slack", "--no-browser"]);
+    expect(r.events.at(-1)).toMatchObject({ stream: "end", code: 0 });
+  });
+
   it("refuses a bad body (400), a second run (429), and aborts the running one", async () => {
     await boot();
     await configure({ FAKE_SLACKER_DELAY_MS: "800" });
@@ -284,7 +331,7 @@ describe("Slacker runs", () => {
     for (const recipeName of ["--help", "-x", "--no-browser"]) {
       const r = await run({ site: "https://x.test/", goal: "g", recipeName });
       expect(r.status, recipeName).toBe(400);
-      expect(String(r.json?.["error"])).toContain("not starting with -");
+      expect(String(r.json?.["error"])).toContain("not start with -");
     }
   });
 
@@ -364,6 +411,209 @@ describe("Slacker recipes and export", () => {
   });
 });
 
+/** A stand-in program (posix): a node script at <root>/<dir>/slacker with the given body. */
+function installScript(root: string, dir: string, body: string): string {
+  const folder = path.join(root, dir);
+  fs.mkdirSync(folder, { recursive: true });
+  const exe = path.join(folder, "slacker");
+  fs.writeFileSync(exe, `#!/usr/bin/env node\n${body}\n`);
+  fs.chmodSync(exe, 0o755);
+  return exe;
+}
+
+const check = () => h!.api<SlackerCheckResult & { error?: string }>("POST", "/slacker/check", {});
+/** What the real program prints for `--version`. */
+const VERSION_LINE = "slacker 1.2.3 (build 6a247218)";
+
+describe("versionOf", () => {
+  it.each([
+    ["slacker 1.2.3 (build 6a247218)", "1.2.3"],
+    ["slacker 10.0 (build abc1)\nmore text", "10.0"],
+    ["slacker 1.2.3 (build 6a247218)\r\n", "1.2.3"],
+  ])("reads the version from %j", (out, version) => {
+    expect(versionOf(out)).toBe(version);
+  });
+
+  it.each([
+    [""],
+    ["usage: slacker [-h]"],
+    ["Slacker 1.2.3 (build 6a247218)"],
+    ["other 1.2.3 (build 6a247218)"],
+    ["slacker 1.2.3"],
+    ["slacker one (build 6a247218)"],
+    [" slacker 1.2.3 (build 6a247218)"],
+    ["note\nslacker 1.2.3 (build 6a247218)"],
+  ])("refuses %j", (out) => {
+    expect(versionOf(out)).toBeUndefined();
+  });
+});
+
+describe("startsWithProgramName", () => {
+  it.each([["slacker 1.2.3 (build 6a247218)"], ["slacker: no sign-in\nmore"], ["slacker"]])("accepts %j", (out) => {
+    expect(startsWithProgramName(out)).toBe(true);
+  });
+
+  it.each([[""], ["slackerx 1.0"], ["Slacker 1.2.3"], ["other-tool: token expired"], ["note\nslacker 1.2.3 (build 6a247218)"]])("refuses %j", (out) => {
+    expect(startsWithProgramName(out)).toBe(false);
+  });
+});
+
+describe("a changed program switches Site Decoder off (PUT /api/slacker/settings)", () => {
+  const settings = async () => (await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body;
+
+  it.skipIf(IS_WIN)("a save that changes the program while on is stored off, even when it asks for on", async () => {
+    await boot();
+    await configure({});
+    const other = installScript(h!.fx.root, "other", `console.log("${VERSION_LINE}");`);
+
+    const saved = await h!.api<SlackerSettingsView>("PUT", "/slacker/settings", { command: other, enabled: true });
+
+    expect(saved.body).toMatchObject({ command: other, enabled: false });
+    expect(await settings()).toMatchObject({ command: other, enabled: false });
+    expect((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.ready).toBe(false);
+  });
+
+  it("a save that leaves the program as it was keeps Site Decoder on", async () => {
+    await boot();
+    await configure({});
+
+    await h!.api("PUT", "/slacker/settings", { model: "other-model" });
+    await h!.api("PUT", "/slacker/settings", { command: slackerBin(h!.fx.root) });
+
+    expect((await settings()).enabled).toBe(true);
+  });
+
+  it("clearing the program while on switches it off too", async () => {
+    await boot();
+    await configure({});
+
+    await h!.api("PUT", "/slacker/settings", { command: "" });
+
+    expect(await settings()).toMatchObject({ command: "", enabled: false });
+  });
+});
+
+describe("Check it works (POST /api/slacker/check)", () => {
+  it("refuses without the token", async () => {
+    await boot();
+    const res = await fetch(`${h!.base}/api/slacker/check`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(res.status).toBe(401);
+  });
+
+  it("passes with the program, an AI and every value set, and writes an audit row", async () => {
+    await boot();
+    await configure({});
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
+    const row = readAudit(studioPaths(h!.home).auditLog).find((r) => r.tool === "slacker-check");
+    expect(row?.args).toMatchObject({ argv: [slackerBin(h!.fx.root), "--version"] });
+    // A check is not a run: nothing is kept and no recipe is written.
+    expect((await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs).toEqual([]);
+    expect(fs.existsSync(path.join(h!.fx.root, "state", "recipes"))).toBe(false);
+  });
+
+  it("runs while Site Decoder is switched off, and leaves it off", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { enabled: false, command: slackerBin(h!.fx.root) });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: true, version: "1.2.3" });
+    expect((await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body.enabled).toBe(false);
+    expect(readAudit(studioPaths(h!.home).auditLog).filter((r) => r.tool === "slacker-check")).toHaveLength(1);
+  });
+
+  it("names the cause: nothing saved, a missing file, a file that is not a program", async () => {
+    await boot();
+    expect((await check()).body).toEqual({ ok: false, cause: "not-found" });
+    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
+    expect((await check()).body).toEqual({ ok: false, cause: "not-found" });
+    const notes = path.join(h!.fx.root, "notes.txt");
+    fs.writeFileSync(notes, "not a program\n");
+    await h!.api("PUT", "/slacker/settings", { command: notes });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    // No spawn was tried for any of these.
+    expect(readAudit(studioPaths(h!.home).auditLog).filter((r) => r.tool === "slacker-check")).toEqual([]);
+  });
+
+  it("passes with no AI chosen, and names the cause for a setting with no value", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { enabled: true, command: slackerBin(h!.fx.root) });
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
+    await configure({ SLACKER_ROLE: "" });
+    expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
+  });
+
+  it.skipIf(IS_WIN)("a program that ends with an error is the wrong file, whatever words it prints", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "bad", "process.exit(3);"), model: "m" });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    // Sign-in words from a file that never named itself as the program do not count.
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "signin", 'console.error("Your credentials have expired"); process.exit(1);') });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "signin-out", 'console.log("other-tool: your token expired"); process.exit(1);') });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+  });
+
+  it.skipIf(IS_WIN)("the program itself ending with a sign-in error is no sign-in", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "own", `console.log("${VERSION_LINE}"); console.error("Your credentials have expired"); process.exit(1);`) });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: false, cause: "no-sign-in" });
+  });
+
+  it.skipIf(IS_WIN).each([
+    ["prints a help page", 'console.log("usage: tool [-h]");'],
+    ["is another program with a version", 'console.log("other-tool 1.2.3 (build 6a247218)");'],
+    ["prints the line second", `console.log("hello\\n${VERSION_LINE}");`],
+    ["prints the line on the error stream", `console.error("${VERSION_LINE}");`],
+    ["prints nothing", ""],
+  ])("a file that runs but %s is not the program", async (_what, body) => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "other", body), model: "m", enabled: true });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: false, cause: "wrong-file" });
+  });
+
+  it.skipIf(IS_WIN)("stops a program that does not answer in time, and a second check waits its turn", async () => {
+    await boot({ slackerTimeoutMs: 300 });
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "slow", "setTimeout(() => {}, 60000);"), model: "m" });
+    const started = Date.now();
+    const first = check();
+    await waitFor(async () => (readAudit(studioPaths(h!.home).auditLog).some((r) => r.tool === "slacker-check") ? true : undefined), 4000);
+    expect((await check()).status).toBe(429);
+    expect((await first).body).toEqual({ ok: false, cause: "will-not-start" });
+    expect(Date.now() - started).toBeLessThan(8000);
+  });
+
+  it.skipIf(IS_WIN)("never uses a shell: a location full of shell words is one program, not a command line", async () => {
+    await boot();
+    const marker = path.join(h!.fx.root, "pwned");
+    const exe = installScript(h!.fx.root, `a b; touch ${path.basename(marker)}; $(touch ${path.basename(marker)})`, `console.log("${VERSION_LINE}");`);
+    expect((await h!.api("PUT", "/slacker/settings", { command: exe, model: "m", enabled: true })).status).toBe(200);
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
+    expect(fs.existsSync(marker)).toBe(false);
+    // The check runs in the data home, so a shell would have made the file there.
+    expect(fs.existsSync(path.join(h!.home, path.basename(marker)))).toBe(false);
+  });
+
+  it.skipIf(IS_WIN)("reads a capped amount and sends none of what the program printed", async () => {
+    await boot();
+    await configure({ FAKE_SLACKER_ECHO: "s3cr3t-value-123" });
+    // Prints about 3 MB, then fails only if it was handed the user's extra setting.
+    const exe = installScript(h!.fx.root, "loud", `process.stdout.write("${VERSION_LINE}\\n" + "PRINTED-MARKER\\n".repeat(200000), () => process.exit(process.env.FAKE_SLACKER_ECHO ? 7 : 0));`);
+    await h!.api("PUT", "/slacker/settings", { command: exe });
+    const res = await check();
+    // ok: the version run got none of the user's extra settings.
+    expect(res.body).toEqual({ ok: true, version: "1.2.3" });
+    expect(JSON.stringify(res.body)).not.toContain("PRINTED-MARKER");
+    expect(h!.logs.join("\n")).not.toContain("PRINTED-MARKER");
+  });
+});
+
 describe("plugin presets", () => {
   it("lists a data-home plugin's slackerPresets (prefixed with its id) and drops malformed ones", async () => {
     const plugin = [
@@ -384,13 +634,15 @@ describe("plugin presets", () => {
 describe("doctor line", () => {
   it("reports Slacker as optional when unset, else installed / configured / recipe count", () => {
     expect(checkSlacker(undefined)).toMatchObject({ level: "PASS", detail: expect.stringContaining("not set up") });
-    expect(checkSlacker({ command: "/nonexistent/slacker", enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, not configured (command + model), on, 0 recipe(s)" });
+    expect(checkSlacker({ enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, not configured (no program chosen), on, 0 recipe(s)" });
+    // A model is optional, so a saved program alone counts as configured.
+    expect(checkSlacker({ command: "/nonexistent/slacker", enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, configured, on, 0 recipe(s)" });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-doctor-slacker-"));
     try {
       fs.mkdirSync(path.join(dir, "recipes"));
       fs.writeFileSync(path.join(dir, "recipes", "a.json"), "{}");
       const exe = installFake(dir);
-      expect(checkSlacker({ command: exe, model: "m", home: dir, enabled: true })).toEqual({ level: "PASS", label: "slacker", detail: "Site Decoder: installed, configured, on, 1 recipe(s)" });
+      expect(checkSlacker({ command: exe, model: "m", home: dir, enabled: true })).toEqual({ level: "PASS", label: "site-decoder", detail: "Site Decoder: installed, configured, on, 1 recipe(s)" });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

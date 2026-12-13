@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { api, type PairedDevice } from "../api/client";
+import { ConfirmDialog } from "./ops";
 
 function when(ms: number): string {
   return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -17,6 +18,9 @@ export function PairedDevices({ refreshKey = 0 }: { refreshKey?: number }) {
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Signing a phone out ends its sign-in at once: it asks once.
+  const [asking, setAsking] = useState<PairedDevice | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +47,7 @@ export function PairedDevices({ refreshKey = 0 }: { refreshKey?: number }) {
         return;
       }
       await load();
+      setNote(`✓ ${d.name} is signed out.`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -53,11 +58,24 @@ export function PairedDevices({ refreshKey = 0 }: { refreshKey?: number }) {
   return (
     <div data-testid="paired-devices" style={{ marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <h4 style={{ margin: 0, fontSize: 14, flex: 1 }}>Paired devices</h4>
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="paired-devices-refresh" onClick={() => void load()}>
-          Refresh
+        <h4 style={{ margin: 0, fontSize: 14, flex: 1 }}>Phones signed in</h4>
+        <button
+          type="button"
+          className="vs-btn-ghost vs-btn"
+          data-testid="paired-devices-refresh"
+          onClick={() => {
+            setNote(null);
+            void load().then(() => setNote("✓ List is up to date."));
+          }}
+        >
+          Refresh this list
         </button>
       </div>
+      {note && !error && (
+        <p role="status" data-testid="paired-devices-note" style={{ margin: "6px 0", fontSize: 12, color: "var(--text-dim)" }}>
+          {note}
+        </p>
+      )}
       {error && (
         <p role="alert" data-testid="paired-devices-error" style={{ margin: "6px 0", fontSize: 13, color: "var(--danger, #b42318)" }}>
           {error}
@@ -78,23 +96,38 @@ export function PairedDevices({ refreshKey = 0 }: { refreshKey?: number }) {
                   {d.id === current && <span style={{ color: "var(--text-dim)" }}> (this device)</span>}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--text-dim)" }} title={d.userAgent}>
-                  Paired {when(d.createdAt)} · last used {when(d.lastSeen)}
+                  Signed in {when(d.createdAt)} · last used {when(d.lastSeen)}
                 </div>
               </div>
               <button
                 type="button"
-                className="vs-btn"
+                className="vs-btn-ghost vs-btn"
                 data-testid="paired-device-revoke"
-                aria-label={`Revoke ${d.name}, paired ${when(d.createdAt)}`}
+                aria-label={`Sign out ${d.name}, signed in ${when(d.createdAt)}`}
                 disabled={busy === d.id}
-                onClick={() => void revoke(d)}
+                onClick={() => setAsking(d)}
               >
-                Revoke
+                {busy === d.id ? "Signing out…" : "Sign this phone out"}
               </button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={asking !== null}
+        testId="paired-device-confirm"
+        title={`Sign out ${asking?.name ?? "this phone"}?`}
+        confirmLabel="Sign this phone out"
+        tone="danger"
+        onConfirm={() => {
+          const d = asking;
+          setAsking(null);
+          if (d) void revoke(d);
+        }}
+        onCancel={() => setAsking(null)}
+      >
+        {asking?.id === current ? "This is the device you are using now: you will be signed out here." : "It stops working on that phone at once."} To use it again, show a new sign-in code.
+      </ConfirmDialog>
     </div>
   );
 }

@@ -253,7 +253,8 @@ async function checkPort(host, port) {
  */
 export function checkSlacker(slacker, env = process.env, userHome = os.homedir()) {
   const s = slacker ?? {};
-  const label = "slacker";
+  // The name people see for this tool; the config key stays `slacker`.
+  const label = "site-decoder";
   if (!s.command && !s.enabled) return { level: "PASS", label, detail: "Site Decoder: not set up (optional; Settings > Site Decoder)" };
   const expand = (p) => (p === "~" ? userHome : p.startsWith("~/") ? path.join(userHome, p.slice(2)) : p);
   const isExe = (f) => {
@@ -267,14 +268,15 @@ export function checkSlacker(slacker, env = process.env, userHome = os.homedir()
   };
   const cmd = s.command ? expand(s.command) : "";
   const installed = cmd ? (/[\\/]/.test(cmd) ? isExe(cmd) : which(cmd, env) !== null) : false;
-  const configured = Boolean(s.command && s.model);
+  // A model is optional: with none saved the program uses its own.
+  const configured = Boolean(s.command);
   let recipes = 0;
   try {
     recipes = fs.readdirSync(path.join(expand(s.home || "~/.slacker"), "recipes")).filter((f) => f.toLowerCase().endsWith(".json")).length;
   } catch {
     /* no recipes folder yet */
   }
-  const detail = `Site Decoder: ${installed ? "installed" : "not installed"}, ${configured ? "configured" : "not configured (command + model)"}, ${s.enabled ? "on" : "off"}, ${recipes} recipe(s)`;
+  const detail = `Site Decoder: ${installed ? "installed" : "not installed"}, ${configured ? "configured" : "not configured (no program chosen)"}, ${s.enabled ? "on" : "off"}, ${recipes} recipe(s)`;
   return { level: installed && configured ? "PASS" : "WARN", label, detail };
 }
 
@@ -337,7 +339,7 @@ async function checkProviders(config, home, env) {
     const hasKey = keyed.has(name) || (typeof p.apiKey === "string" && p.apiKey.trim() !== "");
     if (p.type === "bedrock") {
       if (!aws) {
-        out.push({ level: "WARN", label, detail: "aws CLI not found, so the AWS identity was not checked (use Test connection in Settings)" });
+        out.push({ level: "WARN", label, detail: "aws CLI not found, so the AWS identity was not checked (use Check it works in Settings)" });
         continue;
       }
       const args = ["sts", "get-caller-identity", "--output", "json"];

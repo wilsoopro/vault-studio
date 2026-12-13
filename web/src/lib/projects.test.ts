@@ -16,6 +16,7 @@ import {
   FOLDER_ACCESS_LINE,
   GIT_CHECK_FAILED_LINE,
   NEEDS_GIT_LINE,
+  NO_BUILDS_LINE,
   NOTES_ERROR_LINE,
   PATH_UNKNOWN_LINE,
   PROJECTS_ERROR_LINE,
@@ -26,6 +27,7 @@ import {
   chatGroupLabel,
   chatsForProject,
   preselectedProjectId,
+  projectsPageLayout,
   isNotGitError,
   newProjectProblem,
   persistActiveProject,
@@ -368,6 +370,25 @@ describe("project home", () => {
     expect(buildsForProject(builds, undefined)).toHaveLength(builds.length);
     expect(buildsForProject(builds, withBuilds).every((b) => b.projectId === "demo")).toBe(true);
     expect(buildsForProject(builds, notesOnly)).toEqual([]);
+  });
+
+  it.each([
+    // [projects, builds, expected]
+    [0, 0, { headActions: false, builds: "hidden" }],
+    [2, 0, { headActions: true, builds: "hint" }],
+    [2, 3, { headActions: true, builds: "filter" }],
+    // A build whose project was removed still has a record to show.
+    [0, 1, { headActions: false, builds: "filter" }],
+    // Still reading: nothing is guessed.
+    [undefined, 0, { headActions: true, builds: "hidden" }],
+    [2, undefined, { headActions: true, builds: "hidden" }],
+    [0, undefined, { headActions: false, builds: "hidden" }],
+  ] as const)("the page with %s project(s) and %s build(s)", (projectCount, buildCount, expected) => {
+    expect(projectsPageLayout(projectCount, buildCount)).toEqual(expected);
+  });
+
+  it("the no-builds line is one short line", () => {
+    expect(NO_BUILDS_LINE.split(/\s+/).length).toBeLessThanOrEqual(12);
   });
 
   it("tasks come from what the Brain reads in BACKLOG.md and FEATURES.md", () => {

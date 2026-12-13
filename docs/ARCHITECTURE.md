@@ -4,6 +4,13 @@ Vault Studio is a small Express 5 API plus a React 19 + Vite single-page app.
 `shared/types.ts` is the one source of truth for every shape that crosses the
 boundary (zod schemas with inferred TS types), imported by both sides.
 
+This page is for people who read or change the code, so it uses the code's
+names. On screen the `mock` provider is the Demo AI, the approval modes `ask`,
+`trust-reads`, `trust` and `yolo` are the safety levels Ask me, Ask before
+changes, Don't ask and No limits (timed), `jarvis` is Voice commands, `slacker`
+is Site Decoder and builds live on the Projects page. "(wave N)" marks only
+record the order the features were added.
+
 ## Layout
 
 ```

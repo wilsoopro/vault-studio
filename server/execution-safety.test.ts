@@ -223,6 +223,22 @@ describe("cancellation / deadline race promises that ignore the signal", () => {
   it("the same stuck provider hits the deadline", async () => {
     isStopped(await collectAll({ deadlineAt: Date.now() + 30 }, stuckProvider), /deadline/);
   });
+  it("a delegated child that inherits the parent's combined signal reports the deadline, not a cancel", async () => {
+    const ac = new AbortController();
+    const parentSignal = AbortSignal.any([ac.signal, AbortSignal.timeout(30)]);
+    isStopped(await collectAll({ signal: parentSignal, deadlineAt: Date.now() + 30, delegated: true }, stuckProvider), /^run deadline exceeded$/);
+  });
+  it("an already-expired deadline reports the deadline, for the run and for a child started after it", async () => {
+    isStopped(await collectAll({ deadlineAt: Date.now() - 1 }), /^run deadline exceeded$/);
+    const expired = AbortSignal.any([new AbortController().signal, AbortSignal.abort(new DOMException("late", "TimeoutError"))]);
+    isStopped(await collectAll({ signal: expired, deadlineAt: Date.now() - 1, delegated: true }), /^run deadline exceeded$/);
+    expect(ran).toEqual([]);
+  });
+  it("a caller cancel wins over a passed deadline when both fired", async () => {
+    const ac = new AbortController();
+    ac.abort();
+    isStopped(await collectAll({ signal: ac.signal, deadlineAt: Date.now() - 1 }), /^run cancelled$/);
+  });
   it("a human approval that never resolves is abandoned on cancel and the tool never runs", async () => {
     const ac = new AbortController();
     setTimeout(() => ac.abort(), 20);

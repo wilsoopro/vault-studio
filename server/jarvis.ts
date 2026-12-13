@@ -67,6 +67,7 @@ import { serverWrite } from "./builds/server-writes.js";
 import { isWithin, realpathOrUndefined } from "./fs-guard.js";
 import { firstJsonObject } from "./assist.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /* ------------------------------- schema -------------------------------- */
 
@@ -283,7 +284,7 @@ export const safeArgs = (args: string): string => args.replace(SAFE_ARGS_RE, "")
 /* ---------------------------- desktop agent ---------------------------- */
 
 export const DESKTOP_AGENT_PORT = 8765;
-export const DESKTOP_HINT = "Runs when the JARVIS desktop agent is online";
+export const DESKTOP_HINT = "Runs when the desktop agent is online";
 /** The whole online probe (handshake + intents), start to finish. */
 export const PROBE_DEADLINE_MS = 1500;
 /** The whole command call, start to finish (a launch can take a while on the laptop). */
@@ -398,7 +399,7 @@ export function createDesktopAgent(port: number | (() => number) = DESKTOP_AGENT
     },
     async send(body) {
       const r = await withDeadline(commandMs, (signal) => loopbackRequest(portNow(), "POST", "/command", JSON.stringify(body), commandMs, signal));
-      if ("error" in r) return { error: r.error === "timeout" ? `no reply within ${Math.max(1, Math.round(commandMs / 1000))} s (it may still be running on the laptop)` : "the desktop agent did not answer" };
+      if ("error" in r) return { error: r.error === "timeout" ? `no reply within ${Math.max(1, Math.round(commandMs / 1000))} s (it may still be running on your computer)` : "the desktop agent did not answer" };
       let j: Record<string, unknown>;
       try {
         j = JSON.parse(r.text) as Record<string, unknown>;
@@ -461,7 +462,7 @@ export function confineImportPath(raw: unknown, guard: ImportGuard): string {
     .roots()
     .map((r) => realpathOrUndefined(path.resolve(r)))
     .find((rr): rr is string => rr !== undefined && isWithin(real, rr) && real !== rr);
-  if (!realRoot) throw new JarvisError(403, "that file is outside your workspace roots; add its folder in Settings > Folders first");
+  if (!realRoot) throw new JarvisError(403, `that file is outside your workspace roots; add its folder in ${SP.folders} first`);
   if (hiddenBelow(real, realRoot)) throw new JarvisError(403, "hidden files and folders (names starting with a dot) are not imported");
   const st = fs.lstatSync(real);
   if (!st.isFile()) throw new JarvisError(400, "not a file");
@@ -718,8 +719,8 @@ export const LOG_FILE_MAX_BYTES = 128 * 1024;
 const LOG_FILE_KEEP = 200;
 const TEXT_MAX = 2000;
 
-/** The generic seed shipped in the repo (catalog/jarvis/actions.example.json). */
-export const EXAMPLE_ACTIONS_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "catalog", "jarvis", "actions.example.json");
+/** The generic seed shipped in the repo (catalog/voice-commands/actions.example.json). */
+export const EXAMPLE_ACTIONS_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "catalog", "voice-commands", "actions.example.json");
 
 /** The no-tools model question JARVIS may ask (server/assist.ts, narrowed so tests can fake it). */
 export interface JarvisAssist {
@@ -897,7 +898,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
         unsupported: "windows-desktop",
         hint: DESKTOP_HINT,
         via: "desktop",
-        message: `"${label}" runs on your Windows laptop. The JARVIS desktop agent is offline from here, so nothing ran.`,
+        message: `"${label}" runs on your Windows computer. The desktop agent is offline from here, so nothing ran.`,
       };
     }
     const r = await desktop.send({ text, source, ...(token ? { token } : {}) });
@@ -915,7 +916,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
     const lines = ["I know these commands:"];
     for (const it of intents) lines.push(`  ${it.phrases[0]}${runsInStudio(it) ? "" : "  (Windows desktop agent)"}`);
     lines.push("Chain steps: 'these are my actions: what time is it, then help'.");
-    lines.push("Prefix with 'jarvis' when using the wake word.");
+    lines.push("Prefix with 'studio' when using the wake word.");
     return { ok: true, message: lines.join("\n") };
   }
 
@@ -930,8 +931,8 @@ export function createJarvis(deps: CreateJarvisDeps) {
 
   async function status(intents: readonly JarvisIntent[], source: string): Promise<JarvisResult> {
     const online = (await desktopStatus()) === "online";
-    const agent = online ? "Desktop agent online (Windows)." : "Desktop agent offline: launch and PowerShell intents need your Windows laptop.";
-    return { ok: true, message: `JARVIS is running in Vault Studio with ${intents.length} commands (${source === "user" ? "your actions.json" : "the example set"}). ${agent}` };
+    const agent = online ? "Desktop agent online (Windows)." : "Desktop agent offline: launch and PowerShell intents need your Windows computer.";
+    return { ok: true, message: `Voice commands is running in Vault Studio with ${intents.length} commands (${source === "user" ? "your actions.json" : "the example set"}). ${agent}` };
   }
 
   async function builtin(intent: JarvisIntent, args: string, text: string, source: "text" | "voice", intents: readonly JarvisIntent[], depth: number): Promise<JarvisResult> {
@@ -959,7 +960,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
       case "time_saved":
         return { ok: true, navigate: "pipeline", message: "Vault Studio does not measure verified savings yet. Opening the Pipeline, which shows what was built and accepted." };
       case "ask_kiro":
-        return { ok: true, navigate: "chat", message: "The Kiro agent tier is not part of JARVIS in Vault Studio. Opening Chat: ask there." };
+        return { ok: true, navigate: "chat", message: "The Kiro agent tier is not part of Voice commands in Vault Studio. Opening Chat: ask there." };
       case "plan":
         return depth > 0 ? { ok: false, message: "a plan cannot contain a plan" } : plan(args, source, intents);
       default:
@@ -992,7 +993,7 @@ export function createJarvis(deps: CreateJarvisDeps) {
         // Review m9: a step the desktop agent wants signed cannot be signed from
         // inside a plan (its token is not handed back), so say it did not run.
         failures++;
-        report.push(`not run  ${s.intent.phrases[0]}: Needs confirmation on your Windows laptop; not run`);
+        report.push(`not run  ${s.intent.phrases[0]}: Needs confirmation on your Windows computer; not run`);
         continue;
       }
       failures += r.ok ? 0 : 1;
@@ -1215,23 +1216,23 @@ export function createJarvis(deps: CreateJarvisDeps) {
     const online = s.desktopAgent === "online";
     return {
       id: "jarvis",
-      label: "JARVIS",
+      label: "Voice commands",
       tone: s.problem ? "warn" : online ? "ok" : "idle",
       status: online ? "Desktop agent online (Windows)" : "Desktop agent offline",
-      detail: s.problem ?? (online ? "Launch and PowerShell commands reach your Windows laptop." : "Commands that run in Studio work; launch and PowerShell intents need your Windows laptop."),
+      detail: s.problem ?? (online ? "Launch and PowerShell commands reach your Windows computer." : "Commands that run in Studio work; launch and PowerShell intents need your Windows computer."),
       source: "jarvis",
       metrics: [
         { label: "Commands", value: s.actions },
         { label: "Last", value: last ? firstLine(last.text).slice(0, 40) : "none yet" },
       ],
-      actions: [{ kind: "view", target: "jarvis", label: "Open JARVIS" }],
+      actions: [{ kind: "view", target: "jarvis", label: "Open Voice commands" }],
     };
   }
 
   const send = (res: Response, err: unknown): void => {
     if (err instanceof JarvisError) return void res.status(err.status).json({ error: err.message });
     logMsg(`[jarvis] request failed (${(err as NodeJS.ErrnoException).code ?? (err as Error).name})`);
-    res.status(500).json({ error: "the JARVIS request failed" });
+    res.status(500).json({ error: "the voice command request failed" });
   };
 
   function registerApiRoutes(api: Router): void {

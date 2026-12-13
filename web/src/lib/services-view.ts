@@ -6,9 +6,7 @@
  *    sentence under it, from an entry's `platforms` (or, when it names none
  *    but still cannot run here, the Windows-program rule the server applies).
  *  - groupServices: Running / Available / Not available here.
- *  - quickLaunchCommands / dockVisible: the dock's contents (whether its
- *    Start JARVIS button shows is lib/jarvis.ts jarvisLauncherShown, the
- *    same per-browser switch as the floating orb).
+ *  - quickLaunchCommands / dockVisible: the dock's contents.
  *
  * Pure functions, so the vitest run checks them without a browser.
  */
@@ -34,7 +32,7 @@ export function onlyLabel(platforms: readonly string[] | undefined): string {
 /** The sentence under the badge. The Windows one is the old dashboard's own wording. */
 export function onlyNote(platforms: readonly string[] | undefined): string {
   const list = platforms && platforms.length > 0 ? platforms : ["win32"];
-  if (list.length === 1 && list[0] === "win32") return "Windows only — open the Vault on your Windows laptop.";
+  if (list.length === 1 && list[0] === "win32") return "Windows only — open the Vault on your Windows computer.";
   return `${onlyLabel(list)} — open the Vault on a ${list.map(osLabel).join(" or ")} computer.`;
 }
 
@@ -64,7 +62,7 @@ export function quickLaunchCommands(commands: readonly SavedCommandView[]): Save
   return commands.filter((c) => c.quickLaunch && !c.problem);
 }
 
-/** The dock is hidden only when it would be empty (no quick-launch commands and the JARVIS launcher hidden). */
-export function dockVisible(quick: readonly SavedCommandView[], jarvisOn: boolean): boolean {
-  return quick.length > 0 || jarvisOn;
+/** The dock is hidden when it would be empty (no quick-launch commands). */
+export function dockVisible(quick: readonly SavedCommandView[]): boolean {
+  return quick.length > 0;
 }

@@ -45,7 +45,7 @@
  * close the active tab, Alt+Shift+1..9 open tab N (see DESIGN-multichat).
  *
  * Edition 3 (B) adds JARVIS: the view (pages/Jarvis.tsx) and, on every page,
- * the floating orb, the Ctrl+Alt+J overlay and the `vs:jarvis-open` event
+ * the top-bar button, the Ctrl+Alt+J overlay and the `vs:jarvis-open` event
  * (components/JarvisHost.tsx, which owns that document keydown listener).
  */
 import { lazy, Suspense, useEffect } from "react";
@@ -84,6 +84,8 @@ import { Cli } from "./pages/Cli";
 import { Files } from "./pages/Files";
 import { Artifacts } from "./pages/Artifacts";
 import { Slacker } from "./pages/Slacker";
+import { ToolMissing } from "./components/ToolMissing";
+import { refreshToolFacts, useToolFacts } from "./lib/tool-facts";
 import { Pipeline } from "./pages/Pipeline";
 import { Specs } from "./pages/Specs";
 import { Home } from "./pages/Home";
@@ -91,14 +93,69 @@ import { Panels } from "./pages/Panels";
 import { Brief } from "./pages/Brief";
 import { Brain } from "./pages/Brain";
 import { JarvisPage } from "./pages/Jarvis";
-import { JarvisHost } from "./components/JarvisHost";
+import { JarvisHost, VoiceCommandsButton } from "./components/JarvisHost";
+import { useJarvisPrefs } from "./components/useJarvisPrefs";
+import { useShowAllTools } from "./lib/rail-mode";
 import { CalendarHubNotifier } from "./components/CalendarHubNotifier";
 import { VaultIntro } from "./components/VaultIntro";
 import { SetupWizard } from "./components/SetupWizard";
+import { SETUP_PROGRESS_KEY, progressAtStepOne, setUpAiTarget } from "./lib/setup-wizard";
 import { SectionIntro } from "./components/SectionIntro";
 
 const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
 const Connections = lazy(() => import("./pages/Connections").then((m) => ({ default: m.Connections })));
+
+/**
+ * Site Decoder needs an outside program: without it a direct link shows one
+ * line and Back, not the page. Mounted inside <main>, so the facts are read
+ * after sign-in (a read before it would fail and count as "not installed").
+ */
+function SiteDecoderGate() {
+  const { siteDecoder, failed } = useToolFacts();
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
+  // Ask again each time the page opens: the program may have been installed,
+  // or its location saved, since the first read (joins a read still running).
+  useEffect(() => {
+    void refreshToolFacts();
+  }, []);
+  if (siteDecoder === undefined) {
+    // The check itself failed (twice): say so and offer a retry, not "not installed".
+    if (failed.siteDecoder) {
+      return (
+        <section aria-label="Site Decoder" data-testid="tool-check-failed" className="vs-tool-missing">
+          <h2>Site Decoder</h2>
+          <p>Vault Studio could not check for this tool.</p>
+          <button type="button" className="vs-btn" data-testid="tool-check-retry" onClick={() => void refreshToolFacts({ force: true })}>
+            Try again
+          </button>
+        </section>
+      );
+    }
+    return <p role="status">Loading…</p>;
+  }
+  // "Set its location" opens the Site Decoder settings, which the menu and the board hide while the program is missing.
+  return siteDecoder ? <Slacker /> : <ToolMissing name="Site Decoder" onSetLocation={() => openSettingsAt("slacker")} />;
+}
+
+/**
+ * Voice commands is off until it is turned on in Settings. While it is off a
+ * direct link shows one line and a way to Settings; the page is not mounted,
+ * so nothing asks the server for its status.
+ */
+function VoiceCommandsGate() {
+  const on = useJarvisPrefs().orb;
+  const openSettingsAt = useStore((s) => s.openSettingsAt);
+  if (on) return <JarvisPage />;
+  return (
+    <section aria-label="Voice commands" data-testid="voice-off" className="vs-tool-missing">
+      <h2>Voice commands</h2>
+      <p>Voice commands is turned off.</p>
+      <button type="button" className="vs-btn" data-testid="voice-off-settings" onClick={() => openSettingsAt("voice")}>
+        Open Settings
+      </button>
+    </section>
+  );
+}
 
 export function App() {
   const ready = useStore((s) => s.ready);
@@ -106,6 +163,7 @@ export function App() {
   const theme = useStore((s) => s.theme);
   const rainEnabled = useStore((s) => s.rainEnabled);
   const layout = useStore((s) => s.layout);
+  const showAllTools = useShowAllTools();
   const view = useStore((s) => s.view);
   const needsSetup = useStore((s) => s.config?.needsSetup ?? false);
   const introAutomations = useStore((s) => s.config?.intro?.runAutomations);
@@ -119,6 +177,20 @@ export function App() {
     // bootstrap/theme run once at mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** The "No AI is set up yet" banner's button: the wizard at step 1, or Settings > Your AI once setup was finished. */
+  function setUpAi() {
+    if (setUpAiTarget(useStore.getState().setupStatus?.complete) === "settings") {
+      useStore.getState().openProviderSetup();
+      return;
+    }
+    try {
+      window.localStorage.setItem(SETUP_PROGRESS_KEY, progressAtStepOne(window.localStorage.getItem(SETUP_PROGRESS_KEY)));
+    } catch {
+      /* blocked storage: the wizard starts at step 1 anyway */
+    }
+    useStore.getState().openSetup();
+  }
 
   // Remember the nested tool used in each destination (per tab).
   useEffect(() => {
@@ -262,7 +334,7 @@ export function App() {
             type="button"
             className="vs-btn-ghost vs-btn vs-menu-btn"
             data-testid="sidebar-toggle"
-            aria-label="Sessions"
+            aria-label="Chats"
             aria-controls="vs-sidebar"
             aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -277,7 +349,8 @@ export function App() {
           </button>
         )}
         <strong className="vs-brand">Vault Studio</strong>
-        {view === "chat" && (
+        {/* Simple view has no pane layout picker: it stays on the layout already chosen (one pane for a new user). */}
+        {view === "chat" && showAllTools && (
           <div className="vs-topbar-nav">
             <div className="vs-seg" role="group" aria-label="Pane layout" data-testid="layout-picker">
               {([1, 2, 4] as const).map((n) => (
@@ -301,6 +374,8 @@ export function App() {
           {themeInfo(theme).scheme === "dark" ? "☾" : "☀"}
         </button>
         <div className="vs-topbar-tools">
+          {/* Shown only while Voice commands is turned on (Settings > Assistant > Advanced). */}
+          <VoiceCommandsButton />
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="palette-button" aria-label="Command palette" title="Command palette (Ctrl+K)" onClick={() => setPalette(true)}>
             ⌘K
           </button>
@@ -315,15 +390,16 @@ export function App() {
               inert={sidebarOpen}
               style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "var(--bg-elevated)", borderBottom: "1px solid var(--border)" }}
             >
-              <span>No provider is configured. Connect an agent or API provider to start.</span>
-              <button type="button" className="vs-btn" data-testid="setup-open-settings" onClick={() => setView("connections")}>
-                Set up connections
+              <span>No AI is set up yet.</span>
+              <button type="button" className="vs-btn" data-testid="setup-open-settings" onClick={setUpAi}>
+                Set up your AI
               </button>
             </div>
           )}
           {/* Wave 1: chat has no title row, so its intro is a slim strip above the
-              panes; dismissed, it takes no space (restore from Settings → Home). */}
-          {view === "chat" && (
+              panes; dismissed, it takes no space (restore from Settings → Home).
+              Simple view shows none: its one pane needs no explaining. */}
+          {view === "chat" && showAllTools && (
             <div className="vs-chat-intro" inert={sidebarOpen}>
               <SectionIntro view="chat" compact />
             </div>
@@ -361,12 +437,13 @@ export function App() {
           {view === "cli" && <Cli />}
           {view === "files" && <Files />}
           {view === "artifacts" && <Artifacts />}
-          {view === "jarvis" && <JarvisPage />}
-          {view === "slacker" && <Slacker />}
+          {view === "jarvis" && <VoiceCommandsGate />}
+          {/* Site Decoder needs an outside program: without it a direct link shows one line, not the page. */}
+          {view === "slacker" && <SiteDecoderGate />}
         </main>
       </div>
-      {/* Edition 3 (B): the JARVIS orb + overlay, over every view. */}
-      <JarvisHost inert={behindDrawer} />
+      {/* Edition 3 (B): the JARVIS overlay, over every view (its button is in the top bar). */}
+      <JarvisHost />
       {/* Calendar Hub: browser notifications for fired reminders, on every view. */}
       <CalendarHubNotifier />
       <CommandPalette />

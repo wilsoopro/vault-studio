@@ -80,6 +80,7 @@ import { ensureDirInside, isWithin, lstatOrUndefined, realpathOrUndefined, resol
 import { createFsDeny } from "../fs-deny.js";
 import { MEMORY_LIMITS, MemoryFullError, MemoryInputError, MemoryUnavailableError, type MemoryStore } from "../memory/store.js";
 import { SandboxError } from "../tools/sandbox.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 /** Largest upload (bytes). */
 export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
@@ -417,7 +418,7 @@ export function createFiles(deps: CreateFilesDeps): Files {
     if (configured === undefined) throw new FilesError(404, "no such root");
     const real = realpathOrUndefined(path.resolve(configured));
     if (!real || !fs.statSync(real).isDirectory()) throw new FilesError(404, "that root folder does not exist");
-    if (!heldBySandbox(real)) throw new FilesError(409, "that root is not active yet (config.json was edited while Vault Studio runs); add it in Settings > Folders or restart");
+    if (!heldBySandbox(real)) throw new FilesError(409, `that root is not active yet (config.json was edited while Vault Studio runs); add it in ${SP.folders} or restart`);
     return real;
   }
 

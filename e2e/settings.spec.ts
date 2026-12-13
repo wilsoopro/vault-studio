@@ -1,5 +1,12 @@
 import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings } from "./fixtures";
 
+/** Type a model id in Your AI: the raw box is under the closed fold "Type the model's exact name instead". */
+async function typeModel(page: import("@playwright/test").Page, id: string): Promise<void> {
+  const fold = page.getByTestId("default-model-fold");
+  if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
+  await page.getByTestId("default-model").fill(id);
+}
+
 test.describe("settings — editable providers", () => {
   test("edit a Bedrock provider's fields, save, and see them persist", async ({ page, server }) => {
     await gotoApp(page, server);
@@ -26,13 +33,13 @@ test.describe("settings — editable providers", () => {
     await expect(page.getByTestId("provider-bedrock-profile")).toHaveValue("my-sso-profile");
   });
 
-  test("Test connection reports OK for the reachable mock provider", async ({ page, server }) => {
+  test("Check it works reports OK for the reachable mock provider", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
     await openSettingsTab(page, "tools", true);
     await page.getByTestId("provider-test-mock").click();
     // The result names what was proved (a model list) and what was not.
-    await expect(page.getByTestId("provider-test-result-mock")).toContainText(/✓ Model list returned 2 models/);
+    await expect(page.getByTestId("provider-test-result-mock")).toContainText(/✓ The service listed 2 models\. This does not prove/);
   });
 
   test("an API key is masked: stored, never echoed back to the browser", async ({ page, server }) => {
@@ -73,18 +80,46 @@ test.describe("settings — first run with no provider", () => {
     await page.goto(appUrl(next));
     await page.getByTestId("sidebar").waitFor({ state: "visible" });
 
-    // The banner is shown and opens Connections (Phase B); Settings carries the setup prompt.
-    await expect(page.getByTestId("setup-banner")).toBeVisible();
+    // The chat list is headed "Chats": the brand shows once, in the top bar.
+    await expect(page.getByTestId("sidebar").locator("strong").first()).toHaveText("Chats");
+
+    // The banner says it in plain words. Setup was finished on this home, so its
+    // button opens Settings > Your AI, which carries the setup prompt.
+    await expect(page.getByTestId("setup-banner")).toContainText("No AI is set up yet.");
+    await expect(page.getByTestId("setup-banner")).not.toContainText(/provider/i);
+    await expect(page.getByTestId("setup-open-settings")).toHaveText("Set up your AI");
     await page.getByTestId("setup-open-settings").click();
-    await expect(page.getByTestId("connections-view")).toBeVisible();
-    await openSettings(page);
+    await expect(page.getByTestId("settings-section-panel-ai")).toBeVisible();
     await expect(page.getByTestId("setup-prompt")).toBeVisible();
-    await closeSettings(page);
+    // Opened from the banner, Settings is a dialog over Chat.
+    await page.getByTestId("settings-close").click();
+    await expect(page.getByTestId("settings-page")).toHaveCount(0);
 
     // Sending a message explains the missing provider rather than crashing.
     await page.getByTestId("composer-input").fill("hello");
     await page.getByTestId("send-button").click();
     await expect(page.getByTestId("error-item").first()).toContainText(/no provider is configured/i);
+  });
+
+  test("before setup is finished the banner's button opens the setup wizard at step 1", async ({ page, server }) => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    fs.writeFileSync(path.join(server.home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "mock", workspaceRoots: [server.root] }));
+    fs.rmSync(path.join(server.home, "setup.json"), { force: true });
+    const next = await server.restart();
+
+    // A home that never finished setup opens the wizard by itself: skip two steps, then close it.
+    await page.goto(appUrl(next));
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
+    await page.getByTestId("setup-skip").click();
+    await page.getByTestId("setup-skip").click();
+    await expect(page.getByTestId("setup-step-folders")).toBeVisible();
+    await page.getByTestId("setup-close").click();
+    await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
+
+    await page.getByTestId("setup-open-settings").click();
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
+    await expect(page.getByTestId("setup-step-ai")).toBeVisible();
   });
 
   test("with no Bedrock provider the sign-in card offers to add one", async ({ page, server }) => {
@@ -148,7 +183,15 @@ test.describe("settings — AWS Bedrock sign-in card", () => {
     expect(fs.readFileSync(path.join(server.home, "secrets.json"), "utf8")).toContain(KEY);
 
     // Remove: back to Sign in with AWS, and the key is gone from the private file.
+    // Removing asks once, and Cancel keeps the key.
     await page.getByTestId("bedrock-remove").click();
+    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("bedrock-saved")).toBeVisible();
+    await page.getByTestId("bedrock-remove").click();
+    // One pasted key: the dialog says "key", as the button did.
+    await expect(page.getByTestId("bedrock-remove-confirm")).toContainText("Remove the saved key?");
+    await expect(page.getByTestId("bedrock-remove-confirm")).toContainText("It is deleted from this computer.");
+    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Remove saved key", exact: true }).click();
     await expect(page.getByTestId("bedrock-choice-signin")).toHaveAttribute("data-selected", "true");
     await expect(page.getByTestId("bedrock-saved")).toHaveCount(0);
     expect(fs.readFileSync(path.join(server.home, "secrets.json"), "utf8")).not.toContain(KEY);
@@ -176,11 +219,15 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("sidebar").waitFor({ state: "visible" });
   }
 
-  test("the default screen fits 1280x800 without scrolling", async ({ page, server }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+  for (const size of [{ width: 1280, height: 800 }, { width: 1366, height: 850 }]) test(`the default screen fits ${size.width}x${size.height} without scrolling`, async ({ page, server }) => {
+    await page.setViewportSize(size);
     await gotoApp(page, server);
     await openSettings(page);
     await expect(page.getByTestId("bedrock-card")).toBeVisible();
+    // Your AI shows the demo model by its plain name: no box and no raw model id.
+    await expect(page.getByTestId("demo-ai-help")).toHaveText("Demo model. Echoes your message. Pick a real AI to get answers.");
+    await expect(page.getByTestId("default-model")).toBeHidden();
+    await expect(page.getByTestId("bedrock-test")).toHaveText("Check it works");
     await expect(page.getByTestId("settings-advanced-toggle-tools")).toBeInViewport();
     await expect(page.getByTestId("settings-save")).toBeInViewport();
     // Let the sections that load after opening settle, then measure the page's scroll area.
@@ -242,19 +289,21 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     const save = page.getByTestId("settings-save");
     await expect(save).toBeInViewport();
     await expect(save).toBeDisabled();
+    await expect(save).toHaveText("Save changes");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Nothing to save");
     await expect(page.getByTestId("settings-save")).toHaveCount(1);
 
     // A change on Tools & connections, then one on Assistant: the same Save stays in view.
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(save).toBeEnabled();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("You have unsaved changes.");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("You have unsaved changes. Press Save changes.");
     await openSettingsTab(page, "assistant");
     await page.getByTestId("approval-default").selectOption("trust-reads");
     await expect(save).toBeInViewport();
     await save.click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await expect(save).toBeDisabled();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("", { timeout: 4_000 });
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Nothing to save", { timeout: 4_000 });
 
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -271,7 +320,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
   test("leaving with unsaved changes asks first", async ({ page, server }) => {
     await bootPlain(page, server);
     await openSettings(page);
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
 
     // The question is the app's own dialog, never a native browser box.
@@ -307,7 +356,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("brain-open-settings").click();
     await expect(page.getByTestId("settings-page")).toHaveAttribute("role", "dialog");
     await openSettingsSection(page, "ai");
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await openSettingsTab(page, "tools", true);
     const ask = page.getByTestId("settings-leave-confirm");
 
@@ -355,7 +404,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await openSettingsSection(page, "notes");
     await page.getByTestId("home-display-name").fill("One Save");
     await save.click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await expect(save).toBeDisabled();
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -392,14 +441,14 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     // YOLO is not on the first screen.
     await expect(page.getByTestId("approval-yolo")).toBeHidden();
     await level.selectOption("trust");
-    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks only before it runs a shell command.");
+    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks only before it runs commands, sends anything or saves memories.");
 
     // Under Advanced: the YOLO tick. It is sent by the same Save.
     await openSettingsTab(page, "assistant", true);
     await page.getByTestId("approval-yolo").check();
-    await expect(page.getByTestId("approval-help")).toHaveText("YOLO is on: Studio never asks. Switch it off under Advanced.");
+    await expect(page.getByTestId("approval-help")).toHaveText("No limits is on: asks only before sends. Switch off under Advanced.");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     const fs = await import("node:fs");
     const path = await import("node:path");
     const read = () => (JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { approvalDefault: string }).approvalDefault;
@@ -408,7 +457,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("approval-yolo").uncheck();
     await expect(level).toHaveValue("ask");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     expect(read()).toBe("ask");
   });
 
@@ -420,7 +469,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
       asked.push(d.message());
       void d.dismiss();
     });
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     // A board shortcut jumps to another section of Settings (it sets a focus target).
     await openSettingsTab(page, "tools", true);
     await page.getByTestId("tool-extra-mcp").click();
@@ -458,7 +507,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await expect(page.getByTestId("settings-leave-confirm")).toHaveCount(0);
     // A real edit still counts.
     await openSettings(page);
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
   });
 
@@ -482,7 +531,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await openSettings(page);
 
     // Unsaved edits on two tabs of the main form.
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await openSettingsTab(page, "assistant");
     await page.getByTestId("approval-default").selectOption("trust-reads");
     await openSettingsTab(page, "tools");
@@ -505,7 +554,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
 
     // One Save sends the edits and keeps the card's region.
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     expect(stored()).toMatchObject({ defaultModel: "mock-large", approvalDefault: "trust-reads", providers: { bedrock: { region: "eu-west-1" } } });
   });
 });

@@ -3,11 +3,15 @@
  * Command Centre, set up in plain steps and explained in plain words; and
  * JARVIS understanding a request that matches no phrase (the mock model stands
  * in for the user's own), showing how it read the request, and asking before
- * it runs anything on the laptop.
+ * it runs anything on the laptop (a loopback stand-in plays the desktop agent;
+ * without one the command is answered as "cannot run here", with no gate).
  */
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, appUrl } from "./fixtures";
+import { test, expect, appUrl, voiceCommandsOn } from "./fixtures";
 import { makeRepo, registerProject } from "./builds-helpers";
 import { rebasedFixture } from "../server/capture/testing";
 
@@ -118,25 +122,79 @@ test.describe("sensor install link (any browser on this computer)", () => {
 
 test.describe("jarvis understands", () => {
   test("a request in the user's own words is read, shown, and answered; a laptop command waits for a yes; an unknown one offers the closest", async ({ page, server }) => {
-    await page.goto(appUrl(server, "intro=skip&view=jarvis"));
+    // A stand-in for the desktop agent on loopback: Studio only arms its gate
+    // for a laptop command when the agent answers its handshake (GET / with
+    // the X-Jarvis header, then GET /intents). It records the body of every
+    // /command, so a failure shows what would have run.
+    await voiceCommandsOn(page);
+    const commands: string[] = [];
+    const agent = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        if (req.method === "POST" && req.url === "/command") commands.push(Buffer.concat(chunks).toString("utf8"));
+        const body = req.url === "/intents" ? JSON.stringify({ ok: true, intents: [] }) : "{}";
+        res.writeHead(200, { "content-type": "application/json", "x-jarvis": "1" });
+        res.end(body);
+      });
+    });
+    await new Promise<void>((resolve) => agent.listen(0, "127.0.0.1", resolve));
     const view = page.getByTestId("jarvis-view");
     const input = view.getByTestId("jarvis-input");
+    const configPath = path.join(server.home, "config.json");
+    // Set only once the shared config is about to change, so the cleanup knows whether to put it back.
+    let savedConfig: string | undefined;
+    // Everything after listen is inside the try: whatever fails, the stand-in
+    // is closed and the shared server's config is put back.
+    try {
+      const agentPort = (agent.address() as AddressInfo).port;
+
+      await page.goto(appUrl(server, "intro=skip&view=jarvis"));
+      await expect(view.getByTestId("jarvis-intents")).toContainText("what time is it");
+
+      // No phrase matches these words; the model picks the command and JARVIS says how it read them.
+      await input.fill("tell me the time please");
+      await input.press("Enter");
+      await expect(view.getByTestId("jarvis-understood").last()).toContainText("what time is it");
+      await expect(view.getByTestId("jarvis-msg").filter({ hasText: /^It's / })).toBeVisible();
+
+      // With no desktop agent answering, a laptop command is read, then answered
+      // plainly at once: no gate is armed for something that cannot run.
+      await input.fill("could you bring up notepad for me");
+      await input.press("Enter");
+      await expect(view.getByTestId("jarvis-understood").last()).toContainText("open notepad");
+      await expect(view.getByTestId("jarvis-feed")).toContainText("runs on your Windows computer");
+      await expect(view.getByTestId("jarvis-confirm")).toHaveCount(0);
+
+      // With the desktop agent online, the same command is never run on a guess:
+      // it asks first, and cancel drops it without sending anything to the laptop.
+      // The agent's port lives only in config.json (no form or route sends it),
+      // so point it at the stand-in there and restart on the same address.
+      savedConfig = fs.readFileSync(configPath, "utf8");
+      fs.writeFileSync(configPath, JSON.stringify({ ...(JSON.parse(savedConfig) as object), jarvis: { desktopAgentPort: agentPort } }));
+      await server.restart({ samePort: true });
+      await page.goto(appUrl(server, "intro=skip&view=jarvis"));
+      await expect(view.getByTestId("jarvis-intents")).toContainText("what time is it");
+      await input.fill("could you bring up notepad for me");
+      await input.press("Enter");
+      await expect(view.getByTestId("jarvis-understood").last()).toContainText("open notepad");
+      await expect(view.getByTestId("jarvis-confirm")).toBeVisible();
+      await view.getByTestId("jarvis-cancel").click();
+      await expect(view.getByTestId("jarvis-confirm")).toHaveCount(0);
+      await expect(view.getByTestId("jarvis-feed")).toContainText(/cancel/i);
+      expect(commands).toEqual([]);
+    } finally {
+      // Stop the stand-in first, so it is closed even when the restart below fails.
+      agent.closeAllConnections();
+      await new Promise<void>((resolve) => agent.close(() => resolve()));
+      // Later specs share this server: put its config back.
+      if (savedConfig !== undefined) {
+        fs.writeFileSync(configPath, savedConfig);
+        await server.restart({ samePort: true });
+      }
+    }
+    await page.goto(appUrl(server, "intro=skip&view=jarvis"));
     await expect(view.getByTestId("jarvis-intents")).toContainText("what time is it");
-
-    // No phrase matches these words; the model picks the command and JARVIS says how it read them.
-    await input.fill("tell me the time please");
-    await input.press("Enter");
-    await expect(view.getByTestId("jarvis-understood").last()).toContainText("what time is it");
-    await expect(view.getByTestId("jarvis-msg").filter({ hasText: /^It's / })).toBeVisible();
-
-    // A command that would run on the laptop is never run on a guess: it asks first, and cancel drops it.
-    await input.fill("could you bring up notepad for me");
-    await input.press("Enter");
-    await expect(view.getByTestId("jarvis-understood").last()).toContainText("open notepad");
-    await expect(view.getByTestId("jarvis-confirm")).toBeVisible();
-    await view.getByTestId("jarvis-cancel").click();
-    await expect(view.getByTestId("jarvis-confirm")).toHaveCount(0);
-    await expect(view.getByTestId("jarvis-feed")).toContainText(/cancel/i);
 
     // Nothing fits: no guess, just the closest command as a button.
     await input.fill("zzz qqq");

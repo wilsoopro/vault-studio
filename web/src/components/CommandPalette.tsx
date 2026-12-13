@@ -6,6 +6,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APP_VIEWS, useStore } from "../store";
 import { nextTheme, themeInfo } from "../lib/theme";
+import { getToolFacts } from "../lib/tool-facts";
+import { paletteViews } from "../lib/views";
+import { jarvisLauncherShown } from "../lib/jarvis";
 
 interface Command {
   id: string;
@@ -24,10 +27,10 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     const activePane = store.activePaneId;
     return [
-      { id: "new", label: "New session", run: () => void store.newSession(activePane) },
-      { id: "fork", label: "Fork current session", run: () => { const p = store.panes.find((x) => x.id === activePane); if (p?.sessionId) void store.forkSession(p.sessionId); } },
+      { id: "new", label: "New chat", run: () => void store.newSession(activePane) },
+      { id: "fork", label: "Fork current chat", run: () => { const p = store.panes.find((x) => x.id === activePane); if (p?.sessionId) void store.forkSession(p.sessionId); } },
       { id: "optimize", label: "Optimise draft", run: () => void store.optimizeDraft(activePane) },
-      { id: "yolo", label: "Activate YOLO (default duration)", run: () => void store.activateYolo((store.config?.yolo.defaultDuration ?? 30) * 60) },
+      { id: "yolo", label: "Turn on No limits (default time)", run: () => void store.activateYolo((store.config?.yolo.defaultDuration ?? 30) * 60) },
       { id: "theme", label: `Next theme (now ${themeInfo(store.theme).label})`, run: () => store.setTheme(nextTheme(store.theme)) },
       { id: "split1", label: "Layout: single pane", run: () => store.setLayout(1) },
       { id: "split2", label: "Layout: 2 panes", run: () => store.setLayout(2) },
@@ -37,12 +40,15 @@ export function CommandPalette() {
       { id: "phone-pair", label: "Log in my phone", run: () => store.openPhonePair() },
       { id: "automations", label: "Open automations", run: () => store.setAutomations(true) },
       { id: "usage", label: "Open usage report", run: () => store.setUsage(true) },
+      // Lessons is a dialog with no page link: in Simple view this is its way in.
+      { id: "lessons", label: "Open lessons", run: () => store.setLessons(true) },
       // Phase 3: one "Go to" entry per top-level view (ids view-chat, view-command-centre, view-ci-engine).
-      ...APP_VIEWS.map((v) => ({ id: `view-${v.id}`, label: `Go to ${v.label}`, run: () => store.setView(v.id) })),
+      ...paletteViews(APP_VIEWS, getToolFacts().siteDecoder, jarvisLauncherShown()).map((v) => ({ id: `view-${v.id}`, label: `Go to ${v.label}`, run: () => store.setView(v.id) })),
     ];
     // store identity changes each render; that is fine for a transient palette.
+    // `open`: the tool facts are read afresh each time the palette opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.activePaneId, store.theme, store.panes, store.config]);
+  }, [open, store.activePaneId, store.theme, store.panes, store.config]);
 
   const filtered = commands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()));
 

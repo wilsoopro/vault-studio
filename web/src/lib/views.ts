@@ -68,7 +68,7 @@ export const APP_VIEWS: readonly { id: AppView; label: string; short: string }[]
   { id: "cli", label: "CLI", short: "CLI" },
   { id: "files", label: "Files", short: "Files" },
   { id: "artifacts", label: "Artifacts", short: "Artifacts" },
-  { id: "jarvis", label: "JARVIS", short: "JARVIS" },
+  { id: "jarvis", label: "Voice commands", short: "Voice" },
   { id: "slacker", label: "Site Decoder", short: "Decoder" },
   { id: "specs", label: "Specs", short: "Specs" },
   { id: "connections", label: "Connections", short: "Connect" },
@@ -210,12 +210,78 @@ export function rememberView(storage: Pick<Storage, "setItem"> | undefined, v: A
 }
 
 /**
- * Simple mode (the default): the rail hides these expert tools so a new user
- * sees only what they need. They stay reachable by link and the command
- * palette, the one in use is always shown, and "Show all tools" brings them back.
+ * Simple view (the default): the rail is a flat list of these six pages, in
+ * this order, so a new user sees only what they need. Every other page stays
+ * reachable by link, shortcut and the command palette, and "Show all tools"
+ * brings the eight destinations back.
  */
-export const ADVANCED_VIEWS: readonly AppView[] = ["specs", "pipeline", "userscripts", "slacker", "cli", "health", "services", "insights", "artifacts"];
+export const SIMPLE_VIEWS: readonly AppView[] = ["home", "chat", "builds", "brain", "connections", "settings"];
 export const ADVANCED_KEY = "vault-studio.show-all-tools";
+
+/** One page in the rail. `extra`: the open page, shown although Simple view leaves it out. */
+export interface RailEntry {
+  view: AppView;
+  extra: boolean;
+}
+
+/**
+ * What this computer can run, as the server reports it. `undefined` = not
+ * known yet (still loading).
+ */
+export interface ToolFacts {
+  /** Installed plugin panels. */
+  pluginCount: number | undefined;
+  /** The Site Decoder program was found (auto-detected, or the saved command runs). */
+  siteDecoder: boolean | undefined;
+  /** Desktop apps can be opened from here (the server runs on Windows). */
+  desktopApps: boolean | undefined;
+  /** Voice commands is turned on in this browser (lib/jarvis.ts; off for a new user). */
+  voiceCommands: boolean | undefined;
+}
+
+/**
+ * Pages the menu does not offer because they cannot be used on this computer:
+ * Panels with no plugin, Site Decoder without its program, Desktop apps off
+ * Windows. A fact that is not known yet counts as "cannot", so an entry never
+ * appears and then goes. Visibility only: every route still opens.
+ */
+export function unavailableViews(facts: ToolFacts): AppView[] {
+  return [
+    ...(facts.pluginCount ? [] : (["panels"] as const)),
+    ...(facts.siteDecoder ? [] : (["slacker"] as const)),
+    ...(facts.desktopApps ? [] : (["desktop-apps"] as const)),
+    // Off means off: the page is not offered until it is turned on in Settings.
+    ...(facts.voiceCommands ? [] : (["jarvis"] as const)),
+  ];
+}
+
+/**
+ * The pages the command palette offers as "Go to …". Site Decoder is left out
+ * unless its program is known to be here (unknown counts as missing, as in
+ * the menu). Its direct link still opens the one-line page.
+ */
+export function paletteViews<T extends { id: AppView }>(views: readonly T[], siteDecoder: boolean | undefined, voiceCommands: boolean): T[] {
+  // Voice commands is offered only while it is turned on in this browser.
+  return views.filter((v) => (v.id !== "slacker" || siteDecoder === true) && (v.id !== "jarvis" || voiceCommands));
+}
+
+/**
+ * The one rule for which pages the rail shows, and in what order.
+ * Simple view: the six, plus the current page as a seventh, marked entry when
+ * it is not one of them (a link, shortcut or the palette opened it), so the
+ * user can see where they are. All tools: every page in destination order.
+ * `unavailable` lists pages that cannot be used here; they are left out of
+ * the full list unless one is the page being shown.
+ */
+export function railEntries(showAll: boolean, current: AppView, unavailable: readonly AppView[] = []): RailEntry[] {
+  if (showAll) {
+    return DESTINATIONS.flatMap((d) => d.views)
+      .filter((v) => v === current || !unavailable.includes(v))
+      .map((view) => ({ view, extra: false }));
+  }
+  const six = SIMPLE_VIEWS.map((view) => ({ view, extra: false }));
+  return SIMPLE_VIEWS.includes(current) ? six : [...six, { view: current, extra: true }];
+}
 
 export function readShowAllTools(storage: Pick<Storage, "getItem"> | undefined): boolean {
   try {
@@ -231,11 +297,6 @@ export function persistShowAllTools(storage: Pick<Storage, "setItem"> | undefine
   } catch {
     /* storage blocked: lasts for this page only */
   }
-}
-
-/** Views the rail leaves out right now (never the one being shown). */
-export function simpleModeHidden(showAll: boolean, current: AppView): AppView[] {
-  return showAll ? [] : ADVANCED_VIEWS.filter((v) => v !== current);
 }
 
 /** Wave 7: localStorage key for the collapsed desktop navigation rail. */

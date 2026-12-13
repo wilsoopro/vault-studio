@@ -48,7 +48,7 @@ describe("BedrockSignInCardView", () => {
     const html = render();
     expect(html).toContain(BEDROCK_CARD_TITLE);
     expect(BEDROCK_CARD_TITLE).toBe("AWS Bedrock (Claude, Nova, Llama on your AWS account)");
-    expect(BEDROCK_CARD_HELP).toBe("Get a key: AWS Console > Bedrock > API keys > Create. Or press Sign in with AWS.");
+    expect(BEDROCK_CARD_HELP).toBe("Use AI models through your own AWS account. Pick one way to sign in.");
     expect(html).toContain(esc(BEDROCK_CARD_HELP));
     const order = ["bedrock-choice-signin", "bedrock-choice-keys", "bedrock-choice-apikey"].map((id) => html.indexOf(`data-testid="${id}"`));
     expect(order.every((i) => i >= 0)).toBe(true);
@@ -88,7 +88,7 @@ describe("BedrockSignInCardView", () => {
 
   it("no sign-in window on this computer: the command to run, grey and copyable, never a red dead end", () => {
     const html = render({ signIn: awsSignInLine({ opened: false, command: "aws login --profile work" }) });
-    expect(html).toContain("Run this in your terminal, then press Test connection:");
+    expect(html).toContain("Run this in your terminal, then press Check it works:");
     expect(html).toMatch(/data-testid="bedrock-signin-command"[^>]*>aws login --profile work</);
     expect(html).not.toContain("var(--danger)");
     // A window that did open shows no command.

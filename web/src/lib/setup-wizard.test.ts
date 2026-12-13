@@ -27,15 +27,18 @@ import {
   parseProgress,
   phaseOfCli,
   pollSlot,
+  progressAtStepOne,
   progressPct,
   providerSaveBody,
   safetySaveBody,
   serializeProgress,
+  setUpAiTarget,
   signInOpenFailedLine,
   signInStepPlan,
   signInTarget,
   startSignInPoll,
   stepMark,
+  endScreen,
   summaryLine,
   wizardReducer,
   type PollOptions,
@@ -97,7 +100,7 @@ describe("wizard navigation", () => {
     let s: WizardState = initialWizard;
     for (let i = 0; i < 5; i++) s = wizardReducer(s, { type: "skip" });
     expect(s).toEqual({ index: SETUP_END, saved: [], skipped: ["ai", "sign-in", "folders", "apps", "safety"] });
-    expect(summaryLine(s.saved, "The demo AI")).toBe("0 of 5 steps done. The demo AI is your chat AI.");
+    expect(summaryLine(s.saved, "Demo AI")).toBe("0 of 5 steps done. Demo AI is your chat AI.");
   });
 
   it("the bar fills a fifth per step; the list marks each step", () => {
@@ -120,6 +123,19 @@ describe("progress kept between opens", () => {
     }
   });
 
+  it("progressAtStepOne moves back to step 1 and keeps what was saved, skipped and chosen", () => {
+    const raw = serializeProgress({ index: 3, saved: ["folders"], skipped: ["ai"], chosen: "kiro" });
+    expect(parseProgress(progressAtStepOne(raw))).toEqual({ index: 0, saved: ["folders"], skipped: ["ai"], chosen: "kiro" });
+    expect(parseProgress(progressAtStepOne(null))).toEqual(initialWizard);
+    expect(parseProgress(progressAtStepOne("{not json"))).toEqual(initialWizard);
+  });
+
+  it("setUpAiTarget is the wizard until setup was finished, then Settings", () => {
+    expect(setUpAiTarget(undefined)).toBe("wizard");
+    expect(setUpAiTarget(false)).toBe("wizard");
+    expect(setUpAiTarget(true)).toBe("settings");
+  });
+
   it("drops step ids and an AI it does not know, and never lists a step as both saved and skipped", () => {
     const raw = JSON.stringify({ index: 2, saved: ["ai", "cost", "ai", 7], skipped: ["ai", "sign-in", "done"], chosen: "mock" });
     expect(parseProgress(raw)).toEqual({ index: 2, saved: ["ai"], skipped: ["sign-in"] });
@@ -138,7 +154,7 @@ describe("the five AI answers", () => {
     expect(choiceFromConfig(config)).toBeUndefined();
     expect(choiceFromConfig(undefined)).toBeUndefined();
     expect(chatAiLabel(withDefault("claude"))).toBe("Claude");
-    expect(chatAiLabel(config)).toBe("The demo AI");
+    expect(chatAiLabel(config)).toBe("Demo AI");
     expect(chatAiLabel(withDefault("anthropic"))).toBe("anthropic");
     expect(chatAiLabel(withDefault("gone"))).toBeUndefined();
   });
@@ -450,7 +466,7 @@ describe("a step counts as done only when its effect happened", () => {
     expect(s).toEqual({ index: 1, saved: [], skipped: [] });
     expect(stepMark(s, 0)).toBe("todo");
     // Skipping the sign-in leaves it not done: the end line does not count it.
-    expect(summaryLine(wizardReducer(s, { type: "skip" }).saved, "The demo AI")).toBe("0 of 5 steps done. The demo AI is your chat AI.");
+    expect(summaryLine(wizardReducer(s, { type: "skip" }).saved, "Demo AI")).toBe("0 of 5 steps done. Demo AI is your chat AI.");
     // The Sign in step made the tool the chat default: "Your AI" is done now, then Sign in.
     s = wizardReducer(wizardReducer(s, { type: "done", id: "ai" }), { type: "next" });
     expect(s).toEqual({ index: 2, saved: ["ai", "sign-in"], skipped: [] });
@@ -596,6 +612,41 @@ describe("the end line", () => {
   it("is one line: how many steps were done, and the chat AI", () => {
     expect(summaryLine(["ai", "sign-in", "safety"], "Claude")).toBe("3 of 5 steps done. Claude is your chat AI.");
     expect(summaryLine([], undefined)).toBe("0 of 5 steps done. No chat AI is set yet.");
+  });
+});
+
+describe("the end screen follows the count of steps done", () => {
+  it("nothing done on the demo AI: says so, offers Go back and the demo AI", () => {
+    expect(endScreen([], "Demo AI")).toEqual({
+      heading: "Nothing is set up yet",
+      left: ["Your AI", "Sign in", "Folders", "Apps", "Safety"],
+      leftLine: undefined,
+      backLabel: "Go back",
+      primaryLabel: "Try the Demo AI",
+    });
+  });
+
+  it("nothing done while chat already has a real AI: the main button does not name the demo AI", () => {
+    expect(endScreen([], "Claude")).toMatchObject({ heading: "Nothing is set up yet", backLabel: "Go back", primaryLabel: "Start a chat" });
+    expect(endScreen([], undefined)).toMatchObject({ heading: "Nothing is set up yet", primaryLabel: "Start a chat" });
+  });
+
+  it.each([
+    [["safety"], "Left to do: Your AI, Sign in, Folders, Apps."],
+    [["folders", "apps", "safety"], "Left to do: Your AI, Sign in."],
+    [["safety", "ai", "sign-in", "folders"], "Left to do: Apps."],
+  ] as const)("some done (%j): Setup saved, and what is left in step order", (saved, leftLine) => {
+    expect(endScreen(saved, "Demo AI")).toMatchObject({ heading: "Setup saved", leftLine, backLabel: "Back", primaryLabel: "Start a chat" });
+  });
+
+  it("all five done: You are set up, nothing left", () => {
+    expect(endScreen(["ai", "sign-in", "folders", "apps", "safety"], "Claude")).toEqual({
+      heading: "You are set up",
+      left: [],
+      leftLine: undefined,
+      backLabel: "Back",
+      primaryLabel: "Start a chat",
+    });
   });
 });
 

@@ -1100,7 +1100,7 @@ export const DEFAULT_SLACKER: SlackerConfig = { enabled: false, envKeys: [], ext
 /** GET /api/slacker/status. `reason`/`fix` are set whenever a run would be refused. */
 export interface SlackerStatus {
   configured: boolean;
-  /** Setup checklist: a command is saved / a model is saved (`configured` = both). */
+  /** Setup checklist: a command is saved (`configured` is the same) / a model is saved (optional: none = the program's own). */
   hasCommand?: boolean;
   hasModel?: boolean;
   /** A Slacker install was found on this machine (offered as a "Use detected install" preset). */
@@ -2187,6 +2187,12 @@ export interface McpPresetField {
   default?: string;
   help?: string;
   /**
+   * The value is not a secret (a region, a profile name, an on/off flag), so
+   * the form shows it as typed. Unset = secret: the form masks it. Storage is
+   * the same either way (a secret ref).
+   */
+  plain?: boolean;
+  /**
    * S6: text put in front of the typed value when it does not already start
    * with it (e.g. "Bearer " for an Authorization header).
    */
@@ -2770,6 +2776,13 @@ export interface FsDirsResponse {
   /** Hidden (dot) or refused folders left out. */
   hidden: number;
   truncated: boolean;
+  /** Only with `files=1`: the files in this folder (names only), for picking a program file. */
+  files?: FsFileEntry[];
+}
+
+/** One file in GET /api/fs/dirs?files=1: its name and nothing else. */
+export interface FsFileEntry {
+  name: string;
 }
 
 /** Overhaul W2-D: GET /api/files/read. */

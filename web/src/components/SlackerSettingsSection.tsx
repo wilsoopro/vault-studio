@@ -1,172 +1,380 @@
 /**
- * web/src/components/SlackerSettingsSection.tsx — Settings > Slacker
- * (edition 3, package A): the external site reverse-engineering CLI the
- * Slacker tab runs.
+ * web/src/components/SlackerSettingsSection.tsx — Settings > Site Decoder:
+ * a guided setup for the outside program the Site Decoder page runs, written
+ * for a reader who does not code. Three rows, each saved as it is answered:
  *
- * Saved through PUT /api/slacker/settings: the command, state folder, model
- * and extra arguments go to config.json; each extra environment VALUE goes
- * to the 0600 secrets.json (never config.json, never sent back). A saved
- * value is shown as "saved"; leaving its box empty keeps it, typing replaces
+ *   1. Where is the program?   Find it for me / Choose the file
+ *   2. Which AI should it use? optional: the program's own choice, or one of the user's models
+ *   3. Turn it on              Check it works -> a tick, or one red line
+ *
+ * Saved through PUT /api/slacker/settings with only the field that changed.
+ * The raw fields live under closed folds: "Type it in instead", "Type the
+ * model's exact name instead" and Advanced (data folder, extra arguments, extra
+ * environment variables). Each extra environment VALUE goes to the private
+ * secrets store, never to config.json, and is never sent back: a saved
+ * value shows as "saved"; leaving its box empty keeps it, typing replaces
  * it, and Remove drops the name and its stored value.
  *
- * A plugin may offer presets (e.g. "Use my install"): choosing one only
- * FILLS the form; an env name the preset leaves empty must be filled in
- * by the user before Slacker will run. Nothing is saved until Save.
+ * A plugin may offer presets ("Quick setup"): choosing one saves, at once,
+ * only what it names (never an unsaved value typed under Advanced); a
+ * setting it leaves empty must be filled in under Advanced before Site
+ * Decoder will run. The views are in SiteDecoderSetup.tsx; the row rule
+ * and the words are in shared/slacker-setup.ts.
  */
-import { useEffect, useId, useRef, useState } from "react";
-import type { SlackerPreset, SlackerSettingsView } from "@shared/types";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { SlackerPreset, SlackerSettingsView, SlackerStatus } from "@shared/types";
+import { SETUP_LINES, programChanges, setupRows, type SetupRow, type SetupRowId, type SlackerCheckResult } from "@shared/slacker-setup";
 import { api } from "../api/client";
+import { useStore } from "../store";
+import { aiChoices, usableServices } from "../lib/site-decoder-models";
+import { presetBody, presetSavedLine } from "../lib/site-decoder-preset";
+import { refreshToolFacts } from "../lib/tool-facts";
+import { FilePicker } from "./FilePicker";
+import { AdvancedFold, AiRowControl, SETUP_HOW, SETUP_INTRO, SetupRowView, TypeItIn, type EnvRow } from "./SiteDecoderSetup";
 import { useSettingsFocus } from "./useSettingsFocus";
 
 /** The value the server treats as "keep the stored secret" (server/secrets.ts SECRET_MASK). */
 const MASK = "__VAULT_SECRET_SET__";
+/** The preset the server adds when the program is on PATH; "Find it for me" uses it. */
+const DETECTED = "detected";
 
-interface EnvRow {
-  key: string;
-  value: string;
-  /** A value is stored on the server (shown masked). */
-  stored: boolean;
-}
+const ROW_ERRORS: Readonly<Record<SetupRowId, string>> = {
+  program: SETUP_LINES.badFile,
+  ai: "That AI name cannot be used. Pick one from the list.",
+  check: "That did not save. Press it again.",
+};
+
+type Busy = SetupRowId | "advanced" | "preset" | null;
 
 export function SlackerSettingsSection() {
-  const ids = { enabled: useId(), command: useId(), home: useId(), model: useId(), args: useId(), preset: useId() };
+  const ids = { command: useId(), model: useId(), home: useId(), args: useId(), preset: useId() };
+  const config = useStore((s) => s.config);
+  const modelLists = useStore((s) => s.modelLists);
+  const loadModels = useStore((s) => s.loadModels);
+  const reloadModels = useStore((s) => s.reloadModels);
+  const setSettings = useStore((s) => s.setSettings);
+  const setAppView = useStore((s) => s.setView);
+
   const [view, setView] = useState<SlackerSettingsView | null>(null);
-  const [enabled, setEnabled] = useState(false);
+  const [status, setStatus] = useState<SlackerStatus | null>(null);
+  const [loadErr, setLoadErr] = useState(false);
+  // What is typed but not saved yet.
   const [command, setCommand] = useState("");
+  const [modelDraft, setModelDraft] = useState("");
   const [home, setHome] = useState("");
-  const [model, setModel] = useState("");
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState<EnvRow[]>([]);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Polish fix 2: the Slacker chip's "Open Settings" lands here (store.openSettingsAt).
+  // What happened on this page.
+  const [searchedNotFound, setSearchedNotFound] = useState(false);
+  const [check, setCheck] = useState<SlackerCheckResult | undefined>();
+  const [programChanged, setProgramChanged] = useState(false);
+  const [rowError, setRowError] = useState<Partial<Record<SetupRowId, string | undefined>>>({});
+  const [busy, setBusy] = useState<Busy>(null);
+  const [picking, setPicking] = useState(false);
+  const [advMsg, setAdvMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [presetMsg, setPresetMsg] = useState("");
+  // The Site Decoder page's "Finish setup" lands here (store.openSettingsAt).
   const sectionRef = useRef<HTMLElement>(null);
   useSettingsFocus("slacker", sectionRef);
 
-  function fill(v: SlackerSettingsView): void {
+  const applyRows = useCallback((v: SlackerSettingsView): void => {
     setView(v);
-    setEnabled(v.enabled);
     setCommand(v.command);
+    setModelDraft(v.model);
+  }, []);
+  const applyAdvanced = useCallback((v: SlackerSettingsView): void => {
     setHome(v.home);
-    setModel(v.model);
     setArgs(v.extraArgs.join("\n"));
     setEnv(v.env.map((e) => ({ key: e.key, value: e.set ? MASK : "", stored: e.set })));
-  }
-
-  useEffect(() => {
-    api.slackerSettings().then(fill).catch((e: unknown) => setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }));
   }, []);
 
-  /** A preset fills the form only; rows it names keep a stored value unless it suggests one. */
-  function applyPreset(p: SlackerPreset): void {
-    if (p.command !== undefined) setCommand(p.command);
-    if (p.home !== undefined) setHome(p.home);
-    if (p.model !== undefined) setModel(p.model);
-    if (p.extraArgs !== undefined) setArgs(p.extraArgs.join("\n"));
-    if (p.env) {
-      setEnv((rows) => {
-        const next = [...rows];
-        for (const [key, value] of Object.entries(p.env!)) {
-          const at = next.findIndex((r) => r.key === key);
-          if (at >= 0) next[at] = { ...next[at]!, value: value || next[at]!.value };
-          else next.push({ key, value, stored: false });
-        }
-        return next;
-      });
+  /** Read the server's status again; the page and its menu entry follow without a reload. */
+  const readStatus = useCallback(async (): Promise<void> => {
+    setStatus(await api.slackerStatus());
+    // Forced: a read still running started before this save.
+    void refreshToolFacts({ force: true });
+  }, []);
+
+  useEffect(() => {
+    Promise.all([api.slackerSettings(), api.slackerStatus()]).then(
+      ([v, st]) => {
+        applyRows(v);
+        applyAdvanced(v);
+        setStatus(st);
+      },
+      () => setLoadErr(true),
+    );
+  }, [applyRows, applyAdvanced]);
+
+  // Row 2's list comes from the user's own AI services, read once each.
+  const services = useMemo(() => usableServices(config?.providers ?? {}), [config?.providers]);
+  useEffect(() => {
+    for (const s of services) void loadModels(s);
+  }, [services, loadModels]);
+  const choices = useMemo(
+    () => aiChoices({ providers: config?.providers ?? {}, defaultProvider: config?.defaultProvider ?? "", defaultModel: config?.defaultModel, lists: modelLists }),
+    [config, modelLists],
+  );
+
+  /**
+   * Save one row's answer. An old check result no longer describes what is
+   * saved, so it is dropped; a new program location while Site Decoder is on
+   * also switches it off, and row 3 asks for the check again.
+   */
+  async function saveRow(row: SetupRowId, body: Parameters<typeof api.patchSlackerSettings>[0]): Promise<boolean> {
+    setBusy(row);
+    setRowError((e) => ({ ...e, [row]: undefined }));
+    try {
+      // A different program has not passed its check: the same save switches Site Decoder off.
+      const off = view !== null && programChanges(view, body);
+      const saved = await api.patchSlackerSettings(off ? { ...body, enabled: false } : body);
+      applyRows(saved);
+      setCheck(undefined);
+      if (off && !saved.enabled) setProgramChanged(true);
+      await readStatus();
+      return true;
+    } catch {
+      // The server's own reason is written for a developer; the row shows its plain line.
+      setRowError((e) => ({ ...e, [row]: ROW_ERRORS[row] }));
+      return false;
+    } finally {
+      setBusy(null);
     }
-    setEnabled(true);
-    setMsg({ ok: true, text: `Filled from "${p.label}". Fill in any empty value, then Save.` });
   }
 
-  async function save(): Promise<void> {
-    setBusy(true);
-    setMsg(null);
+  /** "Find it for me": the server looks where programs are normally installed (PATH), nowhere else. */
+  async function find(): Promise<void> {
+    setBusy("program");
+    setSearchedNotFound(false);
+    let found: string | undefined;
+    try {
+      found = (await api.slackerSettings()).presets.find((p) => p.id === DETECTED)?.command;
+    } catch {
+      found = undefined;
+    }
+    if (found) return void (await saveRow("program", { command: found }));
+    setSearchedNotFound(true);
+    setBusy(null);
+  }
+
+  /**
+   * "Check it works": let the server start the program once, and switch Site
+   * Decoder on only after that passes. A failed check leaves the switch as it
+   * was; a switch that does not save shows its own line, not a check cause.
+   */
+  async function runCheck(): Promise<void> {
+    if (!view) return;
+    setBusy("check");
+    setRowError((e) => ({ ...e, check: undefined }));
+    let result: SlackerCheckResult;
+    try {
+      result = await api.slackerCheck();
+    } catch {
+      // The request itself failed (busy, or the server could not run it): that says nothing about the program.
+      setRowError((e) => ({ ...e, check: SETUP_LINES.couldNotCheck }));
+      setCheck(undefined);
+      setBusy(null);
+      return;
+    }
+    setProgramChanged(false);
+    if (result.ok && !view.enabled) {
+      try {
+        applyRows(await api.patchSlackerSettings({ enabled: true }));
+      } catch {
+        setRowError((e) => ({ ...e, check: ROW_ERRORS.check }));
+      }
+    }
+    setCheck(result);
+    await readStatus().catch(() => undefined);
+    setBusy(null);
+  }
+
+  /**
+   * A preset saves, at once, only the keys it names (lib/site-decoder-preset.ts).
+   * What is typed under Advanced and not saved is neither sent nor cleared;
+   * values the preset leaves empty wait under Advanced.
+   */
+  async function applyPreset(p: SlackerPreset): Promise<void> {
+    if (!view) return;
+    setBusy("preset");
+    setPresetMsg("");
+    try {
+      const body = presetBody(p, view.env, MASK);
+      // A preset that names a different program switches Site Decoder off, as a typed or chosen one does.
+      const off = programChanges(view, body);
+      const saved = await api.patchSlackerSettings(off ? { ...body, enabled: false } : body);
+      applyRows(saved);
+      if (off && !saved.enabled) setProgramChanged(true);
+      // Only the fields the preset named follow the save; other drafts stay as typed.
+      if (p.home !== undefined) setHome(saved.home);
+      if (p.extraArgs !== undefined) setArgs(saved.extraArgs.join("\n"));
+      if (p.env) {
+        const named = new Set(Object.keys(p.env).map((k) => k.trim()));
+        const fresh = saved.env.filter((e) => named.has(e.key)).map((e) => ({ key: e.key, value: e.set ? MASK : "", stored: e.set }));
+        setEnv((rows) => [...rows.filter((r) => !named.has(r.key.trim())), ...fresh]);
+      }
+      setCheck(undefined);
+      await readStatus();
+      setPresetMsg(presetSavedLine(p.label, saved.env));
+    } catch {
+      setPresetMsg(`"${p.label}" could not be used.`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveAdvanced(): Promise<void> {
+    setBusy("advanced");
+    setAdvMsg(null);
     try {
       const keys = env.map((r) => r.key.trim()).filter(Boolean);
-      if (new Set(keys).size !== keys.length) throw new Error("Each environment name may appear once.");
-      const saved = await api.saveSlackerSettings({
-        enabled,
-        command: command.trim(),
+      if (new Set(keys).size !== keys.length) throw new Error("Each name may appear once.");
+      const saved = await api.patchSlackerSettings({
         home: home.trim(),
-        model: model.trim(),
         extraArgs: args.split("\n").map((a) => a.trim()).filter(Boolean),
         env: Object.fromEntries(env.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])),
       });
-      fill(saved);
+      applyRows(saved);
+      applyAdvanced(saved);
+      setCheck(undefined);
+      await readStatus();
       const empty = saved.env.filter((e) => !e.set).map((e) => e.key);
-      setMsg({ ok: true, text: empty.length ? `Saved. The Slacker CLI will not run until ${empty.join(", ")} has a value.` : "Saved." });
+      setAdvMsg({ ok: true, text: empty.length ? `Saved. ${empty.join(", ")} still needs a value.` : "Saved." });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setAdvMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const setRow = (i: number, patch: Partial<EnvRow>) => setEnv((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  function openPage(): void {
+    setSettings(false);
+    setAppView("slacker");
+  }
+
+  const judged = setupRows({
+    hasCommand: Boolean(view?.command),
+    installed: status?.installed ?? false,
+    searchedNotFound,
+    hasModel: Boolean(view?.model),
+    enabled: view?.enabled ?? false,
+    ready: status?.ready ?? false,
+    check,
+    programChanged,
+  });
+  // A save the server refused shows on its own row, over what the row would otherwise say.
+  const row = (id: SetupRowId): SetupRow => {
+    const line = rowError[id];
+    return line ? { state: "problem", line } : judged[id];
+  };
+  const rows = { program: row("program"), ai: row("ai"), check: row("check") };
+  // Row 2 always has an answer (the program's own choice), so only a refused save holds the check back.
+  const answered = rows.program.state === "done" && rows.ai.state === "done";
+  const presets = (view?.presets ?? []).filter((p) => p.id !== DETECTED);
+  const working = busy !== null;
+  const isWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 
   return (
-    <section id="slacker" ref={sectionRef} data-testid="slacker-settings" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Site Decoder (Slacker CLI)</h3>
-      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>
-        The Site Decoder tab runs your own Slacker CLI (a site reverse-engineering tool). It is started with no shell, one run at a time, and gets only the environment set below. Values are kept in <span className="mono">secrets.json</span> and removed from every log.
-      </p>
-      {view && view.presets.length > 0 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }} role="group" aria-labelledby={ids.preset}>
-          <span id={ids.preset} className="vs-field-label" style={{ alignSelf: "center" }}>Quick setup:</span>
-          {view.presets.map((p) => (
-            <button key={p.id} type="button" className="vs-btn-ghost vs-btn" title={p.description} data-testid="slacker-preset" onClick={() => applyPreset(p)}>{p.label}</button>
+    <section id="slacker" ref={sectionRef} data-testid="slacker-settings" className="vs-sd">
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Site Decoder</h3>
+      <p className="vs-sd-intro">{SETUP_INTRO}</p>
+      <details className="vs-sd-fold" data-testid="slacker-how">
+        <summary>How it works</summary>
+        <ol className="vs-sd-how">
+          {SETUP_HOW.map((line) => (
+            <li key={line}>{line}</li>
           ))}
-        </div>
-      )}
-      <label style={{ display: "inline-flex", gap: 6, alignItems: "center", marginBottom: 8 }}>
-        <input id={ids.enabled} type="checkbox" checked={enabled} data-testid="slacker-enabled" onChange={(e) => setEnabled(e.target.checked)} /> Turn the Site Decoder tab on
-      </label>
-      <div style={{ display: "grid", gap: 8, maxWidth: 640 }}>
-        <div>
-          <label htmlFor={ids.command} className="vs-field-label">Command that starts Site Decoder (a full path or program name)</label>
-          <input id={ids.command} className="vs-input mono" placeholder={navigator.userAgent.includes("Windows") ? "e.g. C:\\Users\\you\\SlackerAI\\.venv\\Scripts\\slacker.exe" : "e.g. ~/tools/slacker/.venv/bin/slacker"} data-testid="slacker-command" value={command} onChange={(e) => setCommand(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={ids.home} className="vs-field-label">Its data folder (blank: ~/.slacker). Recipes are read from recipes/ inside it.</label>
-          <input id={ids.home} className="vs-input mono" placeholder="e.g. ~/.slacker" data-testid="slacker-home" value={home} onChange={(e) => setHome(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={ids.model} className="vs-field-label">Model ID (required; passed to the program as -m)</label>
-          <input id={ids.model} className="vs-input mono" data-testid="slacker-model" placeholder="e.g. anthropic.claude-3-haiku-20240307-v1:0" value={model} onChange={(e) => setModel(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={ids.args} className="vs-field-label">Extra arguments (optional; one per line, kept exactly as typed)</label>
-          <textarea id={ids.args} className="vs-input mono" rows={2} data-testid="slacker-args" value={args} onChange={(e) => setArgs(e.target.value)} />
-        </div>
-        <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
-          <legend className="vs-field-label">Extra environment variables (settings the program reads; values are kept secret)</legend>
-          {env.length === 0 && <p style={{ margin: "2px 0", fontSize: 12, color: "var(--text-dim)" }}>None. Click Add a variable to add one.</p>}
-          {env.map((r, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }} data-testid="slacker-env-row">
-              <input className="vs-input mono" style={{ flex: "1 1 160px" }} aria-label={`Name ${i + 1}`} placeholder="e.g. API_TOKEN" value={r.key} onChange={(e) => setRow(i, { key: e.target.value })} />
-              <input
-                className="vs-input mono"
-                style={{ flex: "2 1 200px" }}
-                type="password"
-                autoComplete="off"
-                aria-label={`Value of ${r.key || `name ${i + 1}`}`}
-                placeholder={r.stored ? "saved (type to replace)" : "its value (required)"}
-                value={r.value === MASK ? "" : r.value}
-                onChange={(e) => setRow(i, { value: e.target.value === "" && r.stored ? MASK : e.target.value })}
-                data-testid="slacker-env-value"
-              />
-              {r.stored && r.value === MASK && <span className="vs-chip" style={{ alignSelf: "center" }}>saved</span>}
-              {!r.stored && !r.value && <span className="vs-chip vs-chip-warn" style={{ alignSelf: "center" }}>needs a value</span>}
-              <button type="button" className="vs-btn-ghost vs-btn" aria-label={`Remove ${r.key || `row ${i + 1}`}`} onClick={() => setEnv((rows) => rows.filter((_, j) => j !== i))}>Remove</button>
+        </ol>
+      </details>
+      {loadErr && <p className="vs-sd-line vs-sd-line-problem" role="alert">These settings did not load. Close Settings and open it again.</p>}
+      {!view && !loadErr && <p className="vs-sd-help" role="status">Loading…</p>}
+      {view && (
+        <>
+          {presets.length > 0 && (
+            <div className="vs-sd-controls" role="group" aria-labelledby={ids.preset}>
+              <span id={ids.preset} className="vs-field-label">Quick setup:</span>
+              {presets.map((p) => (
+                <button key={p.id} type="button" className="vs-btn-ghost vs-btn" title={p.description} disabled={working} data-testid="slacker-preset" onClick={() => void applyPreset(p)}>{p.label}</button>
+              ))}
+              {presetMsg && <span role="status" className="vs-sd-help" data-testid="slacker-preset-msg">{presetMsg}</span>}
             </div>
-          ))}
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-env-add" onClick={() => setEnv((rows) => [...rows, { key: "", value: "", stored: false }])}>Add a variable</button>
-        </fieldset>
-      </div>
-      <div style={{ marginTop: 8 }}>
-        <button type="button" className="vs-btn" disabled={busy} data-testid="slacker-save" onClick={() => void save()}>Save Site Decoder</button>
-        {msg && <span role="status" data-testid="slacker-settings-msg" style={{ marginLeft: 8, fontSize: 13, color: msg.ok ? "var(--text-dim)" : "var(--danger)" }}>{msg.text}</span>}
-      </div>
+          )}
+          <ol className="vs-sd-rows">
+            <SetupRowView n={1} id="program" row={rows.program}>
+              <div className="vs-sd-controls">
+                <button type="button" className={rows.program.state === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} disabled={working} data-testid="slacker-find" onClick={() => void find()}>
+                  {busy === "program" ? "Looking…" : "Find it for me"}
+                </button>
+                <button type="button" className="vs-btn-ghost vs-btn" disabled={working} data-testid="slacker-choose" onClick={() => setPicking(true)}>Choose the file</button>
+              </div>
+              {/* A closed fold: the words scan reads it as Advanced, like any other fold. */}
+              <TypeItIn
+                data-words="advanced"
+                summary="Type it in instead"
+                label="Where the program file is"
+                help="Paste the program file's full location (its path)."
+                placeholder={isWindows ? "e.g. C:\\Users\\you\\tools\\site-decoder\\decoder.exe" : "e.g. ~/tools/site-decoder/bin/decoder"}
+                value={command}
+                busy={working}
+                testid="slacker-command"
+                inputId={ids.command}
+                onChange={setCommand}
+                onUse={() => void saveRow("program", { command: command.trim() })}
+              />
+            </SetupRowView>
+            <SetupRowView n={2} id="ai" row={rows.ai}>
+              <AiRowControl
+                choices={choices}
+                saved={view.model}
+                loading={services.some((s) => modelLists[s]?.loading === true)}
+                busy={working}
+                onPick={(id) => void saveRow("ai", { model: id })}
+                onReload={() => {
+                  for (const s of services) void reloadModels(s);
+                }}
+              />
+              <TypeItIn
+                data-words="advanced"
+                summary="Type the model's exact name instead"
+                label="Model ID"
+                help="The exact name your AI service gives this model."
+                placeholder="e.g. anthropic.claude-3-haiku-20240307-v1:0"
+                value={modelDraft}
+                busy={working}
+                testid="slacker-model"
+                inputId={ids.model}
+                onChange={setModelDraft}
+                onUse={() => void saveRow("ai", { model: modelDraft.trim() })}
+              />
+            </SetupRowView>
+            <SetupRowView n={3} id="check" row={rows.check}>
+              <div className="vs-sd-controls">
+                {rows.check.state === "done" && <button type="button" className="vs-btn" data-testid="slacker-open-page" onClick={openPage}>Open Site Decoder</button>}
+                {/* One thing at a time: the check waits for the program to be found. */}
+                <button type="button" className={rows.check.state === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} disabled={working || !answered} data-testid="slacker-check" onClick={() => void runCheck()}>
+                  {busy === "check" ? "Checking…" : "Check it works"}
+                </button>
+                {!answered && <span className="vs-sd-help" data-testid="slacker-check-wait">Answer the first question first.</span>}
+                {view.enabled && <button type="button" className="vs-btn-ghost vs-btn" disabled={working} data-testid="slacker-turn-off" onClick={() => void saveRow("check", { enabled: false })}>Turn off</button>}
+              </div>
+            </SetupRowView>
+          </ol>
+          <AdvancedFold
+            ids={{ home: ids.home, args: ids.args }}
+            mask={MASK}
+            home={home}
+            args={args}
+            env={env}
+            busy={working}
+            msg={advMsg}
+            onHome={setHome}
+            onArgs={setArgs}
+            onEnv={setEnv}
+            onSave={() => void saveAdvanced()}
+          />
+        </>
+      )}
+      {picking && <FilePicker title="Choose the program file" allowedFolders={config?.workspaceRoots ?? []} onPick={(p) => void saveRow("program", { command: p })} onClose={() => setPicking(false)} />}
     </section>
   );
 }

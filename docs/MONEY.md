@@ -1,7 +1,9 @@
 # Money
 
+Money is switched off by default, so the menu does not show it until you turn it on (see "Installing or excluding Money" below).
+
 Money is a PIN-locked bank and budget dashboard for Australian banks, built into Vault Studio.
-Open it from **Apps → Money** in the left rail. Home also shows a Money card with this month's
+Once it is on, the menu gains an **Apps** group below its pages, in Simple view and under **Show all tools** alike; open **Money** there. Home also shows a Money card with this month's
 spending against budget, or "Not set up" / "Locked" when there is nothing to show yet.
 
 ## Installing or excluding Money

@@ -83,6 +83,7 @@ test.describe("chat polish", () => {
 
     // The YOLO row of the approval menu always reads in the theme's warning colour.
     await page.getByTestId("approval-mode").click();
+    await page.getByTestId("approval-more").click();
     await expect(page.getByTestId("approval-yolo")).toBeVisible();
     const colours = await page.evaluate(() => {
       const probe = document.createElement("span");
@@ -158,7 +159,7 @@ test.describe("phone layout", () => {
     await toggle.click();
     await expect(sidebar).toHaveAttribute("role", "dialog");
     await expect(sidebar).toHaveAttribute("aria-modal", "true");
-    await expect(sidebar).toHaveAccessibleName(/sessions/i);
+    await expect(sidebar).toHaveAccessibleName(/chats/i);
     await expect.poll(focusInDrawer).toBe(true);
     for (const sel of ["[data-testid=composer-input]", "[data-testid=pane-grid]", "[data-testid=view-switch]", "[data-testid=settings-button]"]) {
       expect(await inert(sel), `${sel} inert`).toBe(true);

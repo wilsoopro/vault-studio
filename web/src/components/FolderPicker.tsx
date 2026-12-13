@@ -53,10 +53,10 @@ export function FolderPickerView(props: FolderPickerViewProps) {
         <div className="vs-folder-picker-head" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <h3 style={{ margin: 0, flex: 1, fontSize: 15 }}>{props.title}</h3>
           {/* A modal moves focus into itself; focus goes back to the opener on close. */}
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="folder-picker-close" autoFocus onClick={props.onClose}>Cancel</button>
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid="folder-picker-close" autoFocus onClick={props.onClose}>Cancel, choose nothing</button>
         </div>
         {listing && (
-          <nav aria-label="Folder path" className="vs-folder-crumbs mono" data-testid="folder-picker-crumbs">
+          <nav aria-label="Where this folder is" className="vs-folder-crumbs mono" data-testid="folder-picker-crumbs">
             {crumbs(listing.path).map((c, i, all) => (
               <span key={c.path}>
                 {i < all.length - 1 ? (
@@ -84,16 +84,16 @@ export function FolderPickerView(props: FolderPickerViewProps) {
             <li key={e.name}>
               <button type="button" className="vs-folder-row" data-testid={`folder-picker-dir-${e.name}`} onClick={() => props.onOpen(childPath(listing.path, e.name))}>
                 <span aria-hidden="true" className="vs-files-icon"><Folder /></span> {e.name}
-                {e.git && <span className="vs-chip" style={{ marginLeft: 6 }}>git</span>}
+                {e.git && <span className="vs-chip" style={{ marginLeft: 6 }}>code project</span>}
               </button>
             </li>
           ))}
-          {listing && listing.entries.length === 0 && <li style={{ fontSize: 12, color: "var(--text-dim)", padding: 6 }}>No sub-folders here.</li>}
+          {listing && listing.entries.length === 0 && <li style={{ fontSize: 12, color: "var(--text-dim)", padding: 6 }}>No folders inside this one.</li>}
         </ul>
         {listing && (listing.hidden > 0 || listing.truncated) && (
           <p style={{ margin: 0, fontSize: 12, color: "var(--text-dim)" }}>
             {listing.hidden > 0 ? `${listing.hidden} hidden or protected folder${listing.hidden === 1 ? "" : "s"} not shown.` : ""}
-            {listing.truncated ? " The list is cut at 1000 folders." : ""}
+            {listing.truncated ? " Only the first 1000 folders are listed." : ""}
           </p>
         )}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

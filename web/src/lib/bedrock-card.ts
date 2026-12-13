@@ -26,6 +26,14 @@ export function choiceForAuth(auth: BedrockAuthMode | undefined): BedrockChoice 
   return auth === "keys" ? "keys" : auth === "bearer" ? "apikey" : "signin";
 }
 
+/** The words of the "remove what is saved" confirm: one key or a set of keys, as the button said. */
+export function removeSavedWords(saved: BedrockAuthMode | undefined): { title: string; confirmLabel: string; body: string } {
+  const after = "AWS Bedrock stops working in Studio until you sign in again or paste";
+  return saved === "bearer"
+    ? { title: "Remove the saved key?", confirmLabel: "Remove saved key", body: `It is deleted from this computer. ${after} a new key.` }
+    : { title: "Remove the saved AWS keys?", confirmLabel: "Remove saved keys", body: `They are deleted from this computer. ${after} new keys.` };
+}
+
 /**
  * The config entry the card edits: the default provider when it is Bedrock,
  * else the first Bedrock provider, else a free name for a new one.
@@ -150,8 +158,8 @@ export function bedrockFailure(code: BedrockErrorCode | undefined, opts: { regio
  * in a terminal. The second is a next step, not a failure.
  */
 export function awsSignInLine(r: { opened?: boolean; command?: string }): { ok: true; text: string; command?: string } {
-  if (r.opened === false && r.command) return { ok: true, text: "Run this in your terminal, then press Test connection:", command: r.command };
-  return { ok: true, text: "A sign-in window opened. Finish there, then press Test connection." };
+  if (r.opened === false && r.command) return { ok: true, text: "Run this in your terminal, then press Check it works:", command: r.command };
+  return { ok: true, text: "A sign-in window opened. Finish there, then press Check it works." };
 }
 
 export { AWS_CLI_INSTALL_URL };

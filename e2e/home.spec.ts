@@ -168,6 +168,107 @@ test.describe("Home: Setup X of 5", () => {
   });
 });
 
+// A plain browser context has no stored menu choice, so it gets Simple view (what a new user sees).
+test.describe("Home in Simple view", () => {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    test(`one next step, one checklist, and nothing cut at ${vp.width} px`, async ({ browser, server }) => {
+      const ctx = await browser.newContext({ viewport: vp });
+      const page = await ctx.newPage();
+      await page.goto(appUrl(server, "intro=skip&view=home"));
+      const home = page.getByTestId("home-view");
+      await expect(home).toBeVisible();
+      await expect(page.getByTestId("home-setup-bar")).toBeVisible();
+
+      // Setup is not finished (the demo AI): the hero says so in one line.
+      await expect(page.getByTestId("home-next-line")).toHaveText("Finish setup, then start your first chat.");
+      await expect(page.getByTestId("home-primary")).toHaveText("Continue setup");
+      await expect(page.getByTestId("home-open-projects")).toHaveText("Open Projects");
+      await expect(page.getByTestId("home-ai-line")).toContainText("Chat has no real AI yet.");
+      await expect(page.getByTestId("home-setup-ai")).toHaveText("Set up your AI");
+
+      // Gone in Simple view: the top strip, the second checklist, the workflow strip, the old words.
+      await expect(page.getByTestId("home-strip")).toHaveCount(0);
+      await expect(page.getByTestId("get-started")).toHaveCount(0);
+      await expect(page.getByRole("navigation", { name: "Workspace workflow" })).toHaveCount(0);
+      await expect(home).not.toContainText("Connect an agent");
+      await expect(home).not.toContainText("Review builds");
+      await expect(home).not.toContainText("Claude Code");
+
+      // Under the Setup bar there is only the recent-chats list, empty for a new user.
+      await expect(page.getByTestId("home-pickup")).toContainText("Pick up where you left off");
+      await expect(page.getByTestId("home-pickup-empty")).toHaveText("Your chats will show here.");
+      for (const id of ["home-stat-sessions", "home-stat-builds", "home-stat-automation", "home-stat-lessons", "section-intro-home", "home-setup", "home-inbox", "home-simple-note"]) {
+        await expect(page.getByTestId(id), id).toHaveCount(0);
+      }
+      await expect(page.getByRole("region", { name: "Today's inbox" })).toHaveCount(0);
+      await expect(home).not.toContainText("not in the Simple menu");
+
+      // Nothing is cut: no sideways scroll, the two hero buttons share one row and stay on screen.
+      const m = await page.evaluate(() => {
+        const box = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.getBoundingClientRect();
+        const a = box("home-primary");
+        const b = box("home-open-projects");
+        const view = document.querySelector<HTMLElement>('[data-testid="home-view"]')!;
+        return { over: view.scrollWidth - view.clientWidth, sameRow: Math.abs(a.top - b.top) < 2, right: b.right, width: window.innerWidth };
+      });
+      expect(m.over, JSON.stringify(m)).toBeLessThanOrEqual(1);
+      expect(m.sameRow, JSON.stringify(m)).toBe(true);
+      expect(m.right, JSON.stringify(m)).toBeLessThanOrEqual(m.width);
+
+      await page.getByTestId("home-primary").click();
+      await expect(page.getByTestId("setup-wizard")).toBeVisible();
+      await ctx.close();
+    });
+  }
+
+  test("recent chats: the newest five as rows, and a row opens its chat", async ({ browser, server, request }) => {
+    for (let i = 1; i <= 6; i++) {
+      const made = await request.post(`${server.baseURL}/api/sessions`, { headers: headers(server), data: { title: `Trip plan ${i}`, provider: "mock", model: "mock-small" } });
+      expect(made.ok()).toBe(true);
+    }
+    const list = ((await getJson(request, server, "/api/sessions")).body as { sessions: { id: string; updatedAt: number }[] }).sessions;
+    const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5).map((s) => s.id);
+
+    for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const ctx = await browser.newContext({ viewport: vp });
+      const page = await ctx.newPage();
+      await page.goto(appUrl(server, "intro=skip&view=home"));
+      const rows = page.getByTestId("home-pickup-chat");
+      await expect(rows).toHaveCount(5);
+      expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-session-id")))).toEqual(newest);
+      await expect(rows.first()).toContainText(/Trip plan \d/);
+      await expect(rows.first().locator("time")).toHaveText(/^\d{2}:\d{2}$/);
+      await expect(page.getByTestId("home-pickup-empty")).toHaveCount(0);
+      // No project is chosen, so there is no project row; and nothing is wider than the screen.
+      await expect(page.getByTestId("home-pickup-project")).toHaveCount(0);
+      const over = await page.getByTestId("home-view").evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(over).toBeLessThanOrEqual(1);
+
+      await rows.first().click();
+      await expect(page.getByTestId("view-chat")).toHaveAttribute("aria-current", "page");
+      await expect(page.locator(`[data-testid="session-row"][data-session-id="${newest[0]}"]`)).toHaveCount(1);
+      await ctx.close();
+    }
+  });
+
+  test("Show all tools keeps the full Home: tiles, intro, Set up row and inbox, and no recent-chats list", async ({ page, server }) => {
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    await expect(page.getByTestId("home-stat-sessions")).toBeVisible();
+    await expect(page.getByTestId("section-intro-home")).toBeVisible();
+    await expect(page.getByTestId("home-setup")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Today's inbox" })).toBeVisible();
+    await expect(page.getByTestId("home-pickup")).toHaveCount(0);
+  });
+
+  test("Show all tools keeps the strip, Get started and the workflow strip", async ({ page, server }) => {
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    await expect(page.getByTestId("home-strip")).toBeVisible();
+    await expect(page.getByTestId("get-started")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace workflow" })).toBeVisible();
+    await expect(page.getByTestId("home-primary")).toHaveText("Continue setup");
+  });
+});
+
 test.describe("#2: Home + SectionIntro", () => {
   test("at 08:00 in Asia/Singapore the greeting is 'Good morning, Test User.' and today's agenda shows", async ({ page, server }) => {
     patchConfig(server, { displayName: "Test User", timezone: "Asia/Singapore", workspaceRoots: [server.root, fixturesDir], vault: { root: vaultFixture } });

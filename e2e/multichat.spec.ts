@@ -32,7 +32,7 @@ test.describe("multi-chat tabs", () => {
     await expect(page.getByTestId("approval-card")).toBeVisible();
     await expect(tabs).toHaveCount(1);
     await expect(tab(1)).toHaveAttribute("data-streaming", "true");
-    await expect(tab(1).getByTestId("chat-tab-engine")).toHaveText("mock");
+    await expect(tab(1).getByTestId("chat-tab-engine")).toHaveText("Demo AI");
     await expect(page.getByTestId("pane-tab-chip")).toHaveText("tab 1");
 
     // Tab 2 (+): a full reply while tab 1's run is still in flight.

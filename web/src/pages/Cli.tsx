@@ -18,6 +18,7 @@ import { api, ApiError } from "../api/client";
 import { useStore } from "../store";
 import { SectionIntro } from "../components/SectionIntro";
 import { splitArgv } from "../lib/wave6";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 
 interface Line {
   kind: "stdout" | "stderr" | "notice";
@@ -200,7 +201,7 @@ export function Cli() {
             </span>
             <span className="vs-topbar-spacer" />
             {end && (
-              <button type="button" className="vs-btn-ghost vs-btn" data-testid="cli-save" disabled={!vaultSet} title={vaultSet ? "Save this run into your vault" : "Set a vault folder in Settings → Home first"} onClick={() => void save(end.runId)}>
+              <button type="button" className="vs-btn-ghost vs-btn" data-testid="cli-save" disabled={!vaultSet} title={vaultSet ? "Save this run into your vault" : `Set a vault folder in ${SP.notes} first`} onClick={() => void save(end.runId)}>
                 Save to vault
               </button>
             )}

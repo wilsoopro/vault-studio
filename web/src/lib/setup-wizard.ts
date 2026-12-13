@@ -16,6 +16,7 @@
 import type { AgentSpec, CliId, CliStatus } from "@shared/types";
 import type { CliSaveBody, ProviderInput, PublicConfig, TestConnectionResult } from "../api/client";
 import { CLI_AGENT_SPEC } from "./cli-agent";
+import { DEMO_AI_NAME } from "./demo-ai";
 
 /**
  * 2026-12-12: the wizard is five steps, one question each, every one
@@ -133,6 +134,16 @@ export function serializeProgress(p: SavedProgress): string {
   return JSON.stringify({ index: p.index, saved: p.saved, skipped: p.skipped, ...(p.chosen ? { chosen: p.chosen } : {}) });
 }
 
+/** Stored progress moved back to step 1 (choose your AI); what was saved or skipped is kept. */
+export function progressAtStepOne(raw: string | null | undefined): string {
+  return serializeProgress({ ...parseProgress(raw), index: 0 });
+}
+
+/** Where "Set up your AI" goes when no AI exists: the wizard until setup was finished, then Settings > Your AI. */
+export function setUpAiTarget(setupComplete: boolean | undefined): "wizard" | "settings" {
+  return setupComplete ? "settings" : "wizard";
+}
+
 /* ------------------------------ step 1: your AI ------------------------------- */
 
 /** The agent CLIs in the order step 1 shows them. */
@@ -195,7 +206,7 @@ export function chatAiLabel(config: PublicConfig | undefined): string | undefine
   if (c) return c.label;
   const p = config?.providers[config.defaultProvider];
   if (!p || !config) return undefined;
-  return p.type === "mock" ? "The demo AI" : config.defaultProvider;
+  return p.type === "mock" ? DEMO_AI_NAME : config.defaultProvider;
 }
 
 /**
@@ -672,6 +683,32 @@ export function summaryLine(saved: readonly SetupStepId[], aiLabel: string | und
   return aiLabel ? `${count} ${aiLabel} is your chat AI.` : `${count} No chat AI is set yet.`;
 }
 
+/** What the end screen says and offers; it follows how many steps were really done. */
+export interface EndScreen {
+  heading: string;
+  /** The steps not done, by their short names, in step order (empty at 5 of 5). */
+  left: string[];
+  /** One line naming what is left; undefined when nothing is, or when nothing was done (the heading says it). */
+  leftLine: string | undefined;
+  backLabel: string;
+  primaryLabel: string;
+}
+
+/**
+ * The end screen for the steps that were saved. Nothing done: it says so and
+ * offers the demo AI (when that is what chat is on). Some done: "Setup saved"
+ * and what is left. All five: "You are set up".
+ */
+export function endScreen(saved: readonly SetupStepId[], aiLabel: string | undefined): EndScreen {
+  const done = new Set(saved);
+  const left = SETUP_STEPS.filter((s) => !done.has(s.id)).map((s) => s.title);
+  if (left.length === 0) return { heading: "You are set up", left, leftLine: undefined, backLabel: "Back", primaryLabel: "Start a chat" };
+  if (left.length === SETUP_STEPS.length) {
+    return { heading: "Nothing is set up yet", left, leftLine: undefined, backLabel: "Go back", primaryLabel: aiLabel === DEMO_AI_NAME ? "Try the Demo AI" : "Start a chat" };
+  }
+  return { heading: "Setup saved", left, leftLine: `Left to do: ${left.join(", ")}.`, backLabel: "Back", primaryLabel: "Start a chat" };
+}
+
 /* ---------------------------------- copy -------------------------------------- */
 
 export const HELP_MAX_WORDS = 12;
@@ -680,7 +717,7 @@ export const HELP_MAX_WORDS = 12;
 export const WIZARD_HELP = {
   ai: "Pick the one you already pay for or use at work.",
   signIn: "The tool opens its own window. Studio never sees your password.",
-  signInDemo: "The demo AI needs no sign-in. Press Next.",
+  signInDemo: "Demo AI needs no sign-in. Press Next.",
   signInKey: "This AI uses a key. Change it in Settings.",
   signInNone: "Go back and pick an AI first, or skip this step.",
   signInUnchecked: "Studio cannot check this tool. Sign in, then press Next.",
@@ -704,5 +741,5 @@ export const WIZARD_TEXT = {
   signInTimeout: "Not signed in yet. Finish in the sign-in window, then press Check again.",
   signInOpenFailed: "The sign-in window did not open. Press Sign in again.",
   checkFailed: "Could not check the tool. Press Check again.",
-  bedrockNotTested: "Not signed in yet. Press Test connection, or press Skip for now.",
+  bedrockNotTested: "Not signed in yet. Press Check it works, or press Skip for now.",
 } as const;

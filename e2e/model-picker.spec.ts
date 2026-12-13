@@ -5,7 +5,7 @@
  * here exactly as a signed-out or misconfigured provider fails for a user.
  */
 import { test, expect, gotoApp, appUrl } from "./fixtures";
-import { pickModel } from "./pickers";
+import { openTimedRow, pickModel } from "./pickers";
 
 test.describe("model picker", () => {
   test("one chip for provider and model: search, rail states, pick, keys", async ({ page, server }) => {
@@ -13,7 +13,7 @@ test.describe("model picker", () => {
     const chip = page.getByTestId("model-picker");
     await expect(chip).toHaveAttribute("data-provider", "mock");
     await expect(chip).toHaveAttribute("data-model", "mock-small");
-    await expect(chip).toContainText("Mock Small");
+    await expect(chip).toContainText("Demo model");
 
     await chip.click();
     const panel = page.getByTestId("model-picker-panel");
@@ -130,7 +130,7 @@ test.describe("model picker", () => {
     await expect(page.getByTestId("model-fav-mock-mock-large")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("model-view-favourites")).toContainText("1");
     await page.getByTestId("model-view-favourites").click();
-    await expect(page.getByTestId("model-option-mock-mock-large")).toContainText("Mock");
+    await expect(page.getByTestId("model-option-mock-mock-large")).toContainText("Demo AI");
     await page.getByTestId("model-option-mock-mock-large").click();
     await chip.click();
     await page.getByTestId("model-view-recent").click();
@@ -170,20 +170,28 @@ test.describe("model picker", () => {
     await gotoApp(page, server);
     const chip = page.getByTestId("approval-mode");
     await expect(chip).toHaveAttribute("data-mode", "ask");
-    await expect(chip).toContainText("Ask first");
+    // The same three names as the wizard and Settings; no raw mode id.
+    await expect(chip).toContainText("Ask me");
     await chip.click();
-    await expect(page.getByTestId("approval-panel")).toContainText("Every tool call waits for your OK.");
-    await expect(page.getByTestId("approval-trust")).toContainText("except shell commands");
+    await expect(page.locator("[data-testid=approval-panel] .vs-approval-label")).toHaveText(["Ask me", "Ask before changes", "Don't ask"]);
+    await expect(page.getByTestId("approval-ask")).toContainText("Studio asks before every action.");
+    await expect(page.getByTestId("approval-trust")).toContainText("only before it runs commands, sends anything or saves memories");
     await expect(page.getByTestId("approval-ask")).toHaveAttribute("aria-checked", "true");
+    // The timed fourth mode is behind More, with its warning.
+    await expect(page.getByTestId("approval-yolo")).toHaveCount(0);
+    await page.getByTestId("approval-more").click();
+    await expect(page.getByTestId("approval-yolo")).toContainText("No limits (timed)");
+    await expect(page.getByTestId("approval-yolo")).toContainText("The denylist still blocks.");
     await page.getByTestId("approval-trust").click();
     await expect(chip).toHaveAttribute("data-mode", "trust");
-    await expect(chip).toContainText("Trust");
+    await expect(chip).toContainText("Don't ask");
 
     await chip.click();
+    await openTimedRow(page);
     await page.getByTestId("yolo-15").click();
     await expect(page.getByTestId("yolo-banner")).toBeVisible();
     await expect(chip).toHaveAttribute("data-mode", "yolo");
-    await expect(chip).toContainText(/YOLO \d+ min/);
+    await expect(chip).toContainText(/No limits \d+ min/);
     // Another mode ends the grant.
     await chip.click();
     await page.getByTestId("approval-ask").click();

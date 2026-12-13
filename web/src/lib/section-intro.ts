@@ -8,11 +8,11 @@
 import type { AppView } from "./views";
 
 export const SECTION_INTROS: Record<AppView, string> = {
-  connections: "Set up your agent logins, choose AWS access, and attach folders, MCP tools and reviewed skills. Connection status only reflects actual checks.",
+  connections: "Connect the AI tools and services Studio can use. A status only reflects a real check.",
   home: "Your starting point: today's note, sessions, builds waiting for review and the next automation at a glance. Open it first, then jump into any view.",
-  chat: "Talk to your agents. Each pane is its own session with its own provider, model and approval mode; tool calls ask before they act unless you trust them.",
+  chat: "Chat with your AI. Each pane is a separate chat.",
   "command-centre": "One operating picture: what needs action, what needs attention and what is healthy, your saved commands, and the build loop with its kill switch below.",
-  builds: "Every project is a folder: its notes, its tasks and its builds. A build is one task in a project. Open one to see its diff and checks before you accept or reject it.",
+  builds: "A project is a folder with its notes, tasks and builds.",
   panels: "Panels added by plugins in your data home. Each one runs in a sandboxed frame and can only read its own plugin's data.",
   brief: "A catch-up of your unread mail with draft replies, made by the Morning brief automation. Nothing is sent unless you approve it: use it to clear your inbox each morning.",
   brain: "A map of your projects and how they connect, built from each project's own notes. Use it to get your bearings and to search across every project at once.",
@@ -28,10 +28,10 @@ export const SECTION_INTROS: Record<AppView, string> = {
   cli: "A small terminal for one command at a time, run without a shell inside your workspace. Output is streamed, capped and cleaned of secrets, and can be saved into your vault.",
   files: "Browse, preview and upload files inside your workspace roots, and import notes into the Brain or Memory, or a CI export into capture. Nothing outside the roots is ever shown or written.",
   artifacts: "Every file your runs made, newest first: files chat tools wrote, files a build changed on its branch, and CLI runs you saved. Preview images and notes here, or open one in Files.",
-  jarvis: "Type or say what you want in your own words. JARVIS finds the matching command, shows how it read you, and asks before anything that opens a link or runs on your laptop. Laptop commands need the JARVIS desktop agent online.",
+  jarvis: "Type or say what you want in your own words. Voice commands finds the matching command, shows how it read you, and asks before anything that opens a link or runs on your computer. Those commands need the desktop agent online.",
   inbox: "Your mail and messages in one place. Nothing is shown until a read connection is configured in Connections; a disconnected or failed source says so rather than showing sample items.",
   settings: "Providers, folders, tools, appearance, privacy and data. The same editor as the Settings dialog; changes apply without a restart.",
-  slacker: "Type a site and a goal. Site Decoder maps the screens, finds the real API behind them, freezes a recipe and explains the impact. It drives the Slacker CLI, which you set up in Settings.",
+  slacker: "Type a web address and what you want from it. Site Decoder opens the site, maps its screens and the data behind them, saves the steps and writes a report. It needs a separate program, which you set up in Settings.",
   specs: "Turn an idea into requirements, a design and a task list that you approve one at a time, then start one build from them. The files are saved in the project under .kiro/specs/.",
   "desktop-apps": "Open Claude desktop, the Antigravity IDE and Google Chrome from Studio on Windows: in their own window, inside this view as part of Studio, or docked over it. Each app keeps its own sign-in. Pop out, or the app's Maximise or Minimise button, takes it out.",
   "calendar-hub": "One agenda from your work calendar, personal calendar feeds and more, in five layers you can show or hide. Every source is read-only: nothing is ever written back to a calendar.",

@@ -23,6 +23,7 @@ import type { Provider } from "./providers/base.js";
 import { providerConfigOf, resolveProviderName } from "./providers/registry.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
 import type { GateResult } from "./usage/budget.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 export type AssistUnavailable = "no-provider" | "provider-type" | "no-model" | "budget" | "failed";
 
@@ -58,15 +59,15 @@ export function createAssist(deps: AssistDeps): Assist {
     try {
       provider = resolveProviderName(deps.config);
     } catch {
-      return { ok: false, reason: "no-provider", message: "no provider is configured (Settings → Providers)" };
+      return { ok: false, reason: "no-provider", message: `no provider is configured (${SP.ai})` };
     }
     const pc = providerConfigOf(deps.config, provider);
-    if (!pc) return { ok: false, reason: "no-provider", message: "no provider is configured (Settings → Providers)" };
+    if (!pc) return { ok: false, reason: "no-provider", message: `no provider is configured (${SP.ai})` };
     if (!TRIAGE_PROVIDER_TYPES.has(pc.type)) {
       return { ok: false, reason: "provider-type", message: `this needs a plain API provider (${[...TRIAGE_PROVIDER_TYPES].join(", ")}), not "${pc.type}": an agent CLI runs its own tools` };
     }
     const model = deps.config.defaultModel ?? "";
-    if (!model) return { ok: false, reason: "no-model", message: "no default model is set (Settings → Providers)" };
+    if (!model) return { ok: false, reason: "no-model", message: `no default model is set (${SP.ai})` };
     return { ok: true, provider, model };
   }
 

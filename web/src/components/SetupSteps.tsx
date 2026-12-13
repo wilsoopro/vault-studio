@@ -244,13 +244,14 @@ export function SafetyStepView({ value, onChange }: { value: SafetyMode | undefi
 
 /* -------------------------------- end screen ------------------------------- */
 
-/** The end screen: one summary line. "Start a chat" is the frame's main button. */
-export function EndStepView({ line }: { line: string | undefined }) {
+/** The end screen: one summary line, then what is left when only some steps were done. The frame draws the heading and the main button. */
+export function EndStepView({ line, leftLine }: { line: string | undefined; leftLine?: string | undefined }) {
   // Undefined while the last save is still being read back.
   if (!line) return <p role="status" aria-busy="true" className="vs-setup-note" data-testid="setup-end-loading">Reading what is set…</p>;
   return (
     <div data-testid="setup-end">
       <p className="vs-setup-end-line" data-testid="setup-summary">{line}</p>
+      {leftLine && <p className="vs-setup-note" data-testid="setup-left">{leftLine}</p>}
       <p className="vs-setup-note">{WIZARD_HELP.end}</p>
     </div>
   );

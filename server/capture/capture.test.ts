@@ -109,7 +109,7 @@ describe("CaptureInstalls (per-install capture secret)", () => {
     const onDisk = fs.readFileSync(file, "utf8");
     expect(onDisk).not.toContain(a.secret);
     expect(onDisk).not.toContain(b.secret);
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     expect(new CaptureInstalls(file).verify(a.secret)).toBe(a.id);
     expect(s.verify(b.secret)).toBe(b.id);
     expect(s.verify(a.secret.slice(0, -1) + "x")).toBeUndefined();
@@ -131,7 +131,7 @@ describe("CaptureEventStore retention", () => {
       const store = new CaptureEventStore(path.join(dir, "events.jsonl"));
       const ev = (ts: number) => ({ ts, tool: "a.example", route: "/", action: "pageview" as const, control: null, dwellMs: null, session: "s_a" });
       store.append([ev(now - 40 * 86_400_000), ev(now - 10 * 86_400_000), ev(now)]);
-      expect(fs.statSync(path.join(dir, "events.jsonl")).mode & 0o777).toBe(0o600);
+      if (process.platform !== "win32") expect(fs.statSync(path.join(dir, "events.jsonl")).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
       expect(store.prune(30, now)).toBe(1);
       expect(store.read().events.map((e) => e.ts)).toEqual([now - 10 * 86_400_000, now]);
       expect(store.prune(5, now)).toBe(1);
@@ -204,7 +204,7 @@ describe("POST /api/capture/events (acceptance)", () => {
     expect(stored.split("\n").filter((l) => /123456|secret/.test(l))).toHaveLength(0);
     expect(stored).toContain('"route":"/orders/{id}"');
     expect(stored).not.toMatch(/@|\?|jane|0f8fad5b/);
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
     // The secret is never logged and never stored in clear.
     expect(logs.join("\n")).not.toContain(cap);
     expect(fs.readFileSync(path.join(studioPaths(home).captureDir, "installs.json"), "utf8")).not.toContain(cap);

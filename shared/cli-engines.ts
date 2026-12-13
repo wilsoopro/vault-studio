@@ -24,7 +24,7 @@ export const CLI_PROGRAM: Readonly<Record<CliId, string>> = Object.freeze({
 
 /** Honest limits per CLI (null = nothing to flag). Shown on its Settings row. */
 export const CLI_CAPABILITY_LABEL: Readonly<Record<CliId, string | null>> = Object.freeze({
-  antigravity: "Google's agent CLI (it replaced the Gemini CLI), signed in with your Google account. Chat works with the default sign-in; a build (private HOME) finds the sign-in only with \"Use my own agents & plugins\" on. Written from the official headless documentation; the first real run confirms it.",
+  antigravity: "Google's coding tool (it replaced the Gemini CLI), signed in with your Google account. Chat works with the default sign-in; a build (private HOME) finds the sign-in only with \"Use my own agents & plugins\" on. Written from the official headless documentation; the first real run confirms it.",
   claude: "Phone Remote Control is not available on Bedrock (the CLI and headless runs work).",
   codex: "Phone use needs the Codex desktop app.",
   kiro: null,

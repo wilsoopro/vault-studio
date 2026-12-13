@@ -1,12 +1,15 @@
 /**
  * web/src/components/JarvisSettingsSection.tsx — Edition 3 (B): Settings >
- * JARVIS. The floating orb, the Ctrl+Alt+J hotkey and voice are switched
- * per browser (localStorage, like the theme); "Import actions" copies an
+ * Assistant > Advanced > Voice commands. One switch turns it on (off for a
+ * new user); the rest of the section shows only while it is on. The
+ * Ctrl+Alt+J hotkey and voice are switched under it, all
+ * per browser (localStorage, like the theme); "Add these commands" copies an
  * actions.json (the desktop agent's own file works as is) into the data home.
  * The import path must sit inside one of your workspace roots (Settings >
  * Folders); hidden and credential folders are refused.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useSettingsFocus } from "./useSettingsFocus";
 import { api, type JarvisStatus } from "../api/client";
 import { readJarvisPrefs, writeJarvisPrefs, type JarvisPrefs } from "../lib/jarvis";
 import { useStore } from "../store";
@@ -21,9 +24,16 @@ export function JarvisSettingsSection() {
   const setSettings = useStore((s) => s.setSettings);
   const pathId = useId();
 
+  // The Voice commands page links here while it is turned off.
+  const sectionRef = useRef<HTMLElement>(null);
+  useSettingsFocus("voice", sectionRef);
+
+  const on = prefs.orb;
+  // The status line is only drawn while Voice commands is on, so only then is it read.
   useEffect(() => {
+    if (!on) return;
     api.jarvisStatus().then(setStatus).catch(() => setStatus(null));
-  }, []);
+  }, [on]);
 
   const flip = (key: keyof JarvisPrefs, on: boolean) => {
     const next = { ...prefs, [key]: on };
@@ -36,8 +46,8 @@ export function JarvisSettingsSection() {
     setMsg(null);
     try {
       const r = await api.jarvisImport(importPath.trim());
-      const desk = r.desktopOnly ? ` ${r.desktopOnly} of them run only on your Windows laptop (desktop agent).` : "";
-      setMsg({ ok: true, text: `Imported ${r.imported} commands.${desk}` });
+      const desk = r.desktopOnly ? ` ${r.desktopOnly} of them run only on your Windows computer (desktop agent).` : "";
+      setMsg({ ok: true, text: `✓ Added ${r.imported} commands.${desk}` });
       setStatus(await api.jarvisStatus().catch(() => null));
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
@@ -54,18 +64,24 @@ export function JarvisSettingsSection() {
   );
 
   return (
-    <section data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>JARVIS</h3>
-      {row("orb", "Show the JARVIS orb (bottom right, every page) and the dock's Start JARVIS button")}
-      {row("hotkey", "Ctrl+Alt+J opens JARVIS from any view")}
-      {row("voice", "Voice: push-to-talk, the wake word and spoken replies (browser speech; Chrome, Edge or Safari)")}
+    <section ref={sectionRef} data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>Voice commands</h3>
+      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>Tell Studio what to do by speaking or typing a short command.</p>
+      {row("orb", "Turn on Voice commands")}
+      <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-pref-help">
+        Adds a Voice commands button to the top bar.
+      </p>
+      {on && (
+        <>
+      {row("hotkey", "Ctrl+Alt+J opens Voice commands")}
+      {row("voice", "Speak commands and hear replies (Chrome, Edge or Safari)")}
       <p style={{ margin: "6px 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-settings-status">
         {status
-          ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows laptop"}.`
-          : "Checking JARVIS…"}
+          ? `${status.actions} commands (${status.source === "user" ? "your actions.json" : "the example set"}). Desktop agent ${status.desktopAgent === "online" ? "online (Windows)" : "offline: launch and PowerShell commands need your Windows computer"}.`
+          : "Checking Voice commands…"}
         {status?.problem ? ` ${status.problem}` : ""}
       </p>
-      <label htmlFor={pathId} className="vs-field-label">Import a JARVIS commands file (actions.json; full path, inside an allowed folder)</label>
+      <label htmlFor={pathId} className="vs-field-label">Add your own voice commands from a file (where your actions.json file is, inside one of your folders)</label>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input
           id={pathId}
@@ -77,7 +93,7 @@ export function JarvisSettingsSection() {
           onChange={(e) => setImportPath(e.target.value)}
         />
         <button type="button" className="vs-btn" data-testid="jarvis-import" disabled={busy || !importPath.trim()} onClick={() => void doImport()}>
-          {busy ? "Importing…" : "Import actions"}
+          {busy ? "Adding…" : "Add these commands"}
         </button>
         <button
           type="button"
@@ -88,7 +104,7 @@ export function JarvisSettingsSection() {
             setView("jarvis");
           }}
         >
-          Open JARVIS
+          Open the Voice commands page
         </button>
       </div>
       {msg && (
@@ -97,8 +113,10 @@ export function JarvisSettingsSection() {
         </div>
       )}
       <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
-        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows laptop, when the JARVIS desktop agent is online.
+        Stored in this browser only. Launching desktop apps, PowerShell commands and the Windows voice run only on your Windows computer, when the desktop agent is online.
       </p>
+        </>
+      )}
     </section>
   );
 }

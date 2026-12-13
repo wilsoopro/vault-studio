@@ -1,5 +1,10 @@
 # Desktop apps (Windows)
 
+This page is under **Show all tools**, and only when Vault Studio runs on Windows. On other systems it is hidden.
+
+The pictures on this page are from version 0.1. Taking them needs a Windows PC, so they were not retaken
+for 0.2.0: the menu and some labels in them are older than the app you have.
+
 **Work → Desktop apps** opens Claude desktop, the Antigravity IDE and Google Chrome from Studio: in their
 own window, inside the view (**Open inside**), or docked over it (**Dock over this area**). Either way
 you get the whole app (its sign-in, chats, projects, agents, editor and settings), because it is the app
@@ -18,7 +23,7 @@ inside existed and show docking; an app that is inside looks the same, without i
 
 ## Requirements
 
-- Studio runs on Windows (the desktop launcher, `START-DESKTOP.cmd`), and you use it in a Studio
+- Studio runs on Windows (started with `START.cmd`), and you use it in a Studio
   window on that same computer. On any other host the view says so and offers nothing. On another
   device, such as a paired phone, the view says it works only on this computer, and the server
   refuses its requests (see [This computer only](#this-computer-only)).
@@ -53,7 +58,7 @@ What happens while the app is inside:
 |---|---|
 | Move, resize, maximise or minimise the Studio window | goes with it, because it is part of that window |
 | Switch to another Studio view or browser tab | is moved out of view, and comes back when you return |
-| Open a Studio dialog over the pane (the command palette, JARVIS, Settings, Automations, a confirm step) | is moved out of view until the dialog closes, so the dialog is not hidden behind it |
+| Open a Studio dialog over the pane (the command palette, Voice commands, Settings, Automations, a confirm step) | is moved out of view until the dialog closes, so the dialog is not hidden behind it |
 | Reload the Studio page | is taken out for the reload and put back when the page is running again |
 | Drag the app by its title bar | goes back onto the pane when you let go |
 | Make the Studio window smaller than the app allows | keeps its smallest size and is cut to the pane; the status line says which edge is cut off |
@@ -102,7 +107,7 @@ product for that reason, and the helper falls back to it by itself when Windows 
 ## Limits
 
 - Studio's dialogs make the app step aside (see the tables). Smaller things that float over the pane,
-  such as the JARVIS orb in the corner or a native drop-down list, are still drawn behind it.
+  such as a native drop-down list, are still drawn behind it.
 - One window per app is held: the app's largest main window.
 - **Chrome** has many windows. The largest is used and the others stay where they are. A window whose
   title names Vault Studio (Studio's own window, which can itself be Chrome, or a Studio tab) is never

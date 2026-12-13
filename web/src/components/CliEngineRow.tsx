@@ -2,7 +2,7 @@
  * web/src/components/CliEngineRow.tsx — one agent CLI's row in Settings >
  * Agent CLIs (W1-B): its status (same words as the Tools board: lib/connections.ts),
  * "Use for chat", "Use for builds", the OPT-IN "Use my own agents & plugins"
- * (with the kiro agent dropdown), a "How to log in" expander with the CLI's
+ * (with the kiro agent dropdown), a "How to sign in by hand" expander with the CLI's
  * OWN commands, and its honest capability label. All wording comes from
  * shared/cli-engines.ts so tests and the leak scan pin one source.
  *
@@ -163,13 +163,16 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           Use for builds
         </label>
       </div>
+      <div data-testid={`cli-use-help-${c.id}`} style={{ fontSize: 12, color: "var(--text-faint)", marginTop: 2 }}>
+        Use for chat adds it to the list of AIs you can pick in a chat. Use for builds lets Studio run builds with it.
+      </div>
       {msg && (
         <div role={msg.ok ? "status" : "alert"} data-testid={`cli-msg-${c.id}`} style={{ marginTop: 4, fontSize: 12, color: msg.ok ? "var(--text-dim)" : "var(--danger)" }}>
           {msg.text}
         </div>
       )}
       <details data-testid={`cli-advanced-${c.id}`} style={{ marginTop: 6, fontSize: 12 }}>
-        <summary style={{ cursor: "pointer", color: "var(--text-dim)" }}>Advanced</summary>
+        <summary style={{ cursor: "pointer", color: "var(--text-dim)" }}>More options for {c.label}</summary>
       {/* The longer install hint lives in this fold, so a missing tool's row stays one grey line. */}
       {!c.installed && <div data-testid={`cli-install-hint-${c.id}`} style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 6 }}>{c.installHint}</div>}
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, marginTop: 6 }}>
@@ -192,7 +195,7 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
       </ConfirmDialog>
       {c.chatEnabled && c.chatProvider && (
         <div data-testid={`cli-chat-provider-${c.id}`} style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4 }}>
-          In the chat provider picker as <span className="mono">{c.chatProvider}</span> (model: its own default).
+          Shown in chat&apos;s list of AIs as <span className="mono">{c.chatProvider}</span>. It uses its own default model.
         </div>
       )}
       {c.useOwnConfig && (
@@ -229,11 +232,11 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           <p style={{ margin: "4px 0", color: "var(--text-dim)" }}>
             Two sign-ins for one CLI: Studio makes a separate config folder (<span className="mono">~/.{c.id}-&lt;label&gt;</span>), opens {c.label}&apos;s
             own sign-in with <span className="mono">{configVar}</span> pointing at it, then adds a provider named <span className="mono">{c.id}-&lt;label&gt;</span> you
-            can pick in Chat. Studio never sees the password. Keep work and personal content apart: a personal account must not be given work data.
+            can pick in Chat. Studio never sees the password. Each sign-in sees only what you send it.
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label style={{ display: "grid", gap: 2 }}>
-              <span style={{ color: "var(--text-dim)" }}>Label</span>
+              <span style={{ color: "var(--text-dim)" }}>A short name for it</span>
               <input className="vs-input mono" data-testid={`cli-account-label-${c.id}`} value={acctLabel} onChange={(e) => setAcctLabel(e.target.value)} placeholder="personal" style={{ width: 160 }} />
             </label>
             <label style={{ display: "grid", gap: 2, flex: 1, minWidth: 220 }}>
@@ -249,7 +252,7 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
               2. Check and add
             </button>
           </div>
-          {!labelOk && <div style={{ color: "var(--danger)", marginTop: 4 }}>Label: 1-32 of a-z, 0-9 or -, e.g. personal.</div>}
+          {!labelOk && <div role="alert" style={{ color: "var(--danger)", marginTop: 4 }}>The short name: 1 to 32 small letters, digits or hyphens, for example personal.</div>}
           {acctMsg && (
             <div data-testid={`cli-account-msg-${c.id}`} style={{ marginTop: 4, color: acctMsg.ok ? "var(--text-dim)" : "var(--danger)", whiteSpace: "pre-wrap" }}>
               {acctMsg.text}
@@ -258,7 +261,7 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
         </details>
       )}
       <details data-testid={`cli-howto-${c.id}`} style={{ marginTop: 6, fontSize: 12 }}>
-        <summary style={{ cursor: "pointer" }}>How to log in</summary>
+        <summary style={{ cursor: "pointer" }}>How to sign in by hand</summary>
         <ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
           {steps.map((s) => (
             <li key={s.cmd}>
@@ -266,10 +269,10 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
             </li>
           ))}
         </ol>
-        <div style={{ color: "var(--text-faint)", marginTop: 4 }}>Run these in your own terminal; Vault Studio never asks for or stores a login.</div>
+        <div style={{ color: "var(--text-faint)", marginTop: 4 }}>Type these in your own terminal (the window where you type commands). Vault Studio never asks for or stores a login.</div>
       </details>
       <label htmlFor={`cli-path-input-${c.id}`} style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>
-        Program path (optional). Only needed if Studio cannot find {c.label}.
+        Where the program is (its path; optional). Only needed if Studio cannot find {c.label}.
       </label>
       <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
         <input
@@ -283,7 +286,7 @@ export function CliEngineRow({ cli: c, path, msg, onPath, onSave, onLogin, accou
           onChange={(e) => onPath(e.target.value)}
         />
         <button type="button" className="vs-btn-ghost vs-btn" data-testid={`cli-path-save-${c.id}`} onClick={() => onSave({ binaryPath: path.trim() || null })}>
-          Save path
+          Save this location
         </button>
       </div>
       {c.passthrough && (

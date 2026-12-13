@@ -23,6 +23,7 @@ import {
   importFoundAll,
   importPlan,
   presetAdded,
+  presetFieldInputType,
   presetLaunchLine,
   presetLookalike,
   presetServer,
@@ -124,7 +125,7 @@ describe("connect cards (setup brief item 2)", () => {
   it("testing: the button is busy and cannot be pressed twice", () => {
     const html = appCard(undefined, { kind: "testing" });
     expect(html).toContain('data-state="testing"');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Testing…<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Connecting…<\/button>/);
   });
 
   it("connected: a green tick and no Connect button", () => {
@@ -142,6 +143,13 @@ describe("connect cards (setup brief item 2)", () => {
     expect(html).toContain("Install uv, then press Connect again.");
     expect(html).toContain('data-testid="mcp-app-gmail-connect"');
     expect(html).not.toContain("mcp-app-gmail-ok");
+  });
+
+  it("masks a field unless the preset marks it plain", () => {
+    expect(presetFieldInputType({ plain: true })).toBe("text");
+    expect(presetFieldInputType({ plain: false })).toBe("password");
+    // Unmarked counts as a secret.
+    expect(presetFieldInputType({})).toBe("password");
   });
 
   it("the form asks only for what Connect must have", () => {
@@ -210,7 +218,7 @@ describe("server rows: On runs the test first", () => {
   });
 
   it("the fix follows the error, and never says to press a Connect button the row does not have", () => {
-    expect(switchOnFix(server(), "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit, then retype the key.");
+    expect(switchOnFix(server(), "HTTP 401 Unauthorized")).toBe("Under Your apps, open Details, press Edit this app, retype the key.");
     expect(switchOnFix(server(), "request timed out")).toBe("Check your internet connection, then switch it on again.");
     expect(switchOnFix(server(), "something else")).toBe("Open Details to check the setup, then switch it on again.");
     for (const e of ["ENOENT", "401", "timed out", "x", "fill in KEY"]) expect(switchOnFix(server(), e)).not.toContain("Connect");
@@ -232,7 +240,7 @@ describe("cards that share one preset share one Connect state", () => {
   });
 
   it("while one connects, all three wait: none can start a second server", () => {
-    for (const html of three({ kind: "testing" })) expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Testing…<\/button>/);
+    for (const html of three({ kind: "testing" })) expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Connecting…<\/button>/);
   });
 
   it("the form and a failure show only on the card that asked", () => {
@@ -266,7 +274,7 @@ describe("Yes on the import line: one id is added once", () => {
       { source: "claude", fresh: 1, total: 2 },
     ]);
     // So the line says 3, which is what Yes can add.
-    expect(importLineText({ kind: "done", found: importFoundAll(both) })).toBe("Found 3 tools already set up in Kiro and Claude Code. Use them?");
+    expect(importLineText({ kind: "done", found: importFoundAll(both) })).toBe("Found 3 apps already set up in Kiro and Claude Code. Add them here?");
   });
 
   it("adds each tool's ids and reports the total", async () => {
@@ -286,8 +294,8 @@ describe("Yes on the import line: one id is added once", () => {
       return ids.length;
     });
     expect(r).toEqual({ added: 2, failure: "could not read the file" });
-    expect(importDoneText(r.added, r.failure)).toBe("Added 2, switched off. Switch on the ones you want below. Could not add the rest: could not read the file. Press Scan again.");
-    expect(importDoneText(0, "no")).toBe("Nothing was added. Could not add the rest: no. Press Scan again.");
+    expect(importDoneText(r.added, r.failure)).toBe("Added 2, switched off. Switch on the ones you want below. Could not add the rest: could not read the file. Press Look again.");
+    expect(importDoneText(0, "no")).toBe("Nothing was added. Could not add the rest: no. Press Look again.");
   });
 
   it("a tool with nothing new is not called", async () => {
@@ -325,16 +333,16 @@ describe("server rows: used by", () => {
     expect(usageText(server({ usedBy: [] }))?.warn).toBe(false);
     const warn = usageText(server({ usedBy: [], enabled: true }))!;
     expect(warn.warn).toBe(true);
-    expect(warn.text).toMatch(/^Switched on but no agent uses it/);
+    expect(warn.text).toBe("On, but no agent may use it yet, so no chat can reach it.");
     const html = row(server({ usedBy: [], enabled: true }));
     expect(html).toContain('data-testid="mcp-add-default-s1"');
-    expect(html).toContain("Switched on but no agent uses it");
+    expect(html).toContain("On, but no agent may use it yet");
   });
 
   it("offers the default agent (checked) before enabling, only while it does not use the server", () => {
     const off = row(server({ usedBy: [] }));
     expect(off).toMatch(/data-testid="mcp-default-agent-s1"[^>]*checked=""|checked=""[^>]*data-testid="mcp-default-agent-s1"/);
-    expect(off).toContain("Make available to the default agent");
+    expect(off).toContain("Let the default agent use it");
     expect(row(server({ usedBy: ["general"] }))).not.toContain("mcp-default-agent-s1");
     expect(row(server({ usedBy: [], enabled: true }))).not.toContain("mcp-default-agent-s1");
     expect(row(server())).not.toContain("mcp-default-agent-s1");

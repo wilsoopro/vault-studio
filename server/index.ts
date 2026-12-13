@@ -111,7 +111,7 @@ import { budgetBody, createBudget, type Budget, type MeteredCall } from "./usage
 import { UsageCheckpoint, UsageLedger, meterProvider } from "./usage/ledger.js";
 import { zoneOf } from "./zone.js";
 import { serverInfo } from "./server-info.js";
-import { registerLicenceRoutes } from "./licence.js";
+import { registerUpdateRoutes } from "./update-check.js";
 import { loginBanner } from "./login-banner.js";
 import { startSessionRetention } from "./session/retention.js";
 import { createHealth, healthConfigProblem } from "./health.js";
@@ -126,6 +126,7 @@ import { createBuiltinMoney } from "./money/builtin.js";
 import { createCliRun } from "./cli-run.js";
 import { createSetup } from "./setup.js";
 import { parseImages, saveImages, withImageNotes } from "./attachments.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 /**
  * In-memory fan-out of session SSE events, multiplexed per browser TAB (B2).
@@ -1696,13 +1697,13 @@ export function createApp(opts: CreateAppOptions): AppContext {
     resolveModel: () => {
       const providerName = resolveProviderName(config);
       const pc = providerConfigOf(config, providerName);
-      if (!pc) return { error: "no provider is configured (Settings → Providers)" };
+      if (!pc) return { error: `no provider is configured (${SP.ai})` };
       // Security: an agent-CLI provider runs tools INSIDE the CLI, out of the
       // server's reach, so the "only two tools" promise could not be kept.
       // Review m2: an ALLOWLIST of plain API provider types, so a provider
       // type added later is refused until someone decides it is safe here.
       if (!PICK_PROVIDER_TYPES.includes(pc.type)) return { error: `the pick agent needs a plain API provider (${PICK_PROVIDER_TYPES.join(", ")}), not "${pc.type}"; an agent CLI runs its own tools` };
-      if (!config.defaultModel) return { error: "no default model is set (Settings → Providers), so the pick agent has no model to ask" };
+      if (!config.defaultModel) return { error: `no default model is set (${SP.ai}), so the pick agent has no model to ask` };
       return { provider: makeProvider(providerName, "pipeline-pick"), providerName, model: config.defaultModel };
     },
     secrets: allSecrets,
@@ -1819,7 +1820,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
 
   // Overhaul W3-H: the server's cron zone and the data-home path (user home
   // shown as ~) for the Automations form and Settings > Data & privacy.
-  // Licence key + trial state, and the update check (server/licence.ts).
+  // The update check (server/update-check.ts).
   {
     const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     let appVersion = "0.0.0";
@@ -1828,7 +1829,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     } catch {
       /* keep 0.0.0 */
     }
-    registerLicenceRoutes(api, { dataHome: paths.home, projectRoot, appVersion });
+    registerUpdateRoutes(api, { projectRoot, appVersion });
   }
   api.get("/server-info", (_req, res) => {
     res.json(serverInfo(paths.home));
@@ -2493,7 +2494,7 @@ export function createApp(opts: CreateAppOptions): AppContext {
     // First-run / misconfigured: no usable provider. Explain in the transcript
     // instead of throwing — the app must not crash with an empty config.
     if (!providerConfigOf(config, providerName)) {
-      reportSendError("No provider is configured. Open Settings → Providers to add one (Bedrock, Anthropic, or an OpenAI-compatible endpoint).");
+      reportSendError(`No provider is configured. Open ${SP.ai} to add one (Bedrock, Anthropic, or an OpenAI-compatible endpoint).`);
       return;
     }
 

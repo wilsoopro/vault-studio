@@ -252,7 +252,7 @@ describe("POST /api/calendar/brief (the meeting brief)", () => {
     const again = (await (await get(r, `/api/calendar/brief?id=${body.brief!.eventId}`)).json()) as { brief: MeetingBrief };
     expect(again.brief.markdown).toBe(body.brief!.markdown);
     const file = path.join(r.home, "meeting-briefs.json");
-    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe("600");
+    if (process.platform !== "win32") expect((fs.statSync(file).mode & 0o777).toString(8)).toBe("600"); // NTFS has no POSIX mode bits
     // Review M2: the brief's model call is metered into the usage ledger.
     expect(lines(path.join(r.home, "usage-ledger.jsonl")).map((l) => l["what"])).toContain("meeting-brief");
   });

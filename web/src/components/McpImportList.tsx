@@ -11,7 +11,7 @@ import { describeMcpServer } from "../../../shared/mcp-known";
 
 /** Plain words for how a server connects. */
 export function transportLabel(t: "stdio" | "http" | "sse"): string {
-  return t === "stdio" ? "Runs a program on this machine" : t === "http" ? "Web address" : "Web address (older SSE kind)";
+  return t === "stdio" ? "Runs a program on this computer" : t === "http" ? "Web address" : "Web address (older SSE kind)";
 }
 
 export type StateTone = "ok" | "warn" | "bad" | "dim";
@@ -25,9 +25,9 @@ export function serverStateWord(s: McpServerPublic, test?: McpTestResult): { tex
   if (s.missing.length > 0) return { text: `Needs a value: ${s.missing.join(", ")}`, tone: "warn" };
   // A live connection outranks an older failed test on the same row.
   if (s.enabled && s.status.connected) return { text: "Working", tone: "ok" };
-  if (test && !test.ok) return { text: `Test failed: ${test.error ?? "unknown error"}`, tone: "bad" };
+  if (test && !test.ok) return { text: `Not working: ${test.error ?? "unknown error"}`, tone: "bad" };
   if (!s.enabled) return { text: "Off", tone: "dim" };
-  if (s.status.error) return { text: `Test failed: ${s.status.error}`, tone: "bad" };
+  if (s.status.error) return { text: `Not working: ${s.status.error}`, tone: "bad" };
   return { text: "On", tone: "dim" };
 }
 
@@ -79,7 +79,7 @@ export function ImportList({
 }) {
   const base = useId();
   return (
-    <ul data-testid="mcp-import-list" aria-label="MCP servers found in Kiro" style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 420, overflowY: "auto" }}>
+    <ul data-testid="mcp-import-list" aria-label="Apps found" style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 420, overflowY: "auto" }}>
       {servers.map((c, i) => {
         const ok = canImport(c);
         const inputId = `${base}-${i}`;
@@ -102,7 +102,7 @@ export function ImportList({
             </div>
             <div style={{ fontSize: 13, marginLeft: 24 }} data-testid={`mcp-import-desc-${c.name}`}>{describeCandidate(c)}</div>
             {needs.length > 0 && ok && (
-              <div style={{ ...dim, marginLeft: 24 }}>Its values are copied into this machine&apos;s secrets store: {needs.join(", ")}</div>
+              <div style={{ ...dim, marginLeft: 24 }}>Its sign-in details are copied to a private file on this computer: {needs.join(", ")}</div>
             )}
             {c.warnings.map((w) => (
               <div key={w} style={{ ...dim, marginLeft: 24 }}>Note: {w}</div>

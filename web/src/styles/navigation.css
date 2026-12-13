@@ -1,11 +1,39 @@
 /* Phase B: destination navigation, modal cards and narrow-screen overflow guards. Theme tokens only. */
 .vs-nav-dests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
-.vs-nav .vs-nav-sub { margin: 1px 0 4px 14px; padding-left: 6px; border-left: 1px solid var(--border); }
+/* Nested rows lose width to the indent, so it is small: with the 228px rail the longest label
+   with a shortcut chip ("Command Centre", bold when open) fits uncut. */
+.vs-nav .vs-nav-sub { margin: 1px 0 4px 6px; padding-left: 3px; border-left: 1px solid var(--border); }
 .vs-nav-subitem { font-size: 12.5px; }
 .vs-nav-dest[data-active="true"] > .vs-nav-item { font-weight: 600; }
 .vs-nav-dest > .vs-nav-item[aria-current="true"] { color: var(--text); }
 .vs-nav-shell[data-collapsed="true"] .vs-nav .vs-nav-sub { margin-left: 0; padding-left: 0; border-left: 0; }
 .vs-nav-group { margin-top: 8px; }
+/* Simple view: the open page that is not one of the six, set apart and tagged. */
+.vs-nav-dest[data-extra="true"] { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.vs-nav-tag { flex: none; font-size: 10px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.vs-nav-shell[data-collapsed="true"] .vs-nav-tag { display: none; }
+/* A tool whose outside program is missing: one line and Back. */
+.vs-tool-missing { padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.vs-tool-missing h2 { margin: 0; font-size: 18px; }
+.vs-tool-missing p { margin: 0; color: var(--text-dim); }
+/* The approval menu's More control: opens the timed mode's row. */
+.vs-approval-more { display: inline-flex; align-items: center; gap: 4px; margin: 4px 8px; padding: 2px 6px; border: 0; background: none; color: var(--text-dim); font-size: 12px; cursor: pointer; border-radius: 4px; }
+.vs-approval-more:hover, .vs-approval-more:focus-visible { color: var(--text); background: var(--bg-hover, transparent); }
+/* A new chat with no messages: one line and a plain list of starters. */
+.vs-chat-starters { margin: 12px 0; color: var(--text-dim); font-size: 13px; }
+.vs-chat-starters p { margin: 0 0 6px; }
+.vs-chat-starters ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; justify-items: start; }
+/* Home in Simple view: the recent chats as plain rows (name left, time right), not cards. */
+.vs-home-pickup { margin-top: 28px; max-width: 720px; min-width: 0; }
+.vs-home-pickup h2 { margin: 0 0 8px; font-size: 16px; }
+.vs-home-pickup-note { margin: 0; color: var(--text-dim); font-size: 14px; }
+.vs-home-pickup-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.vs-home-pickup-list li { border-bottom: 1px solid var(--border); }
+.vs-home-pickup-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.vs-home-pickup-list button:hover { background: var(--bg-elevated); }
+.vs-home-pickup-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.vs-home-pickup-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-home-pickup-list button > :last-child { flex: none; color: var(--text-dim); font-size: 12px; }
 
 /* The active project, at the top of the rail. Collapsed: one letter, the select hidden from sight only. */
 .vs-nav-project { padding: 6px 6px 4px; border-bottom: 1px solid var(--border); min-width: 0; }

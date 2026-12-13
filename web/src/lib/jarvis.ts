@@ -4,9 +4,11 @@
  * events another package uses to open the HUD, and Web Speech detection.
  *
  * Preferences live in this browser (localStorage), like the Matrix rain
- * switch: the floating orb, the hotkey and voice can each be switched off
- * in Settings > JARVIS. A change is broadcast as `vs:jarvis-prefs` so the
- * orb host picks it up without a reload.
+ * switch. `orb` is the one "Voice commands" switch (Settings > Assistant >
+ * Advanced): off for a new user, and while it is off there is no top-bar
+ * button and no hotkey. The hotkey and voice can each be switched off under
+ * it. A change is broadcast as `vs:jarvis-prefs` so the host picks it up
+ * without a reload.
  */
 
 export const JARVIS_PREFS_KEY = "vault-studio.jarvis";
@@ -19,7 +21,8 @@ export interface JarvisPrefs {
   hotkey: boolean;
   voice: boolean;
 }
-export const DEFAULT_JARVIS_PREFS: JarvisPrefs = { orb: true, hotkey: true, voice: true };
+/** A new user starts with Voice commands off; the two switches under it default on, ready for when it is turned on. */
+export const DEFAULT_JARVIS_PREFS: JarvisPrefs = { orb: false, hotkey: true, voice: true };
 
 /** The subset of Web Storage used here (tests pass a fake). Access may throw. */
 export interface PrefsStorage {
@@ -41,7 +44,8 @@ export function readJarvisPrefs(storage: PrefsStorage | undefined = browserStora
     if (!raw) return { ...DEFAULT_JARVIS_PREFS };
     const j = JSON.parse(raw) as Partial<Record<keyof JarvisPrefs, unknown>>;
     return {
-      orb: j.orb !== false,
+      // Only a stored "on" turns Voice commands on (a browser that chose it before keeps it).
+      orb: j.orb === true,
       hotkey: j.hotkey !== false,
       voice: j.voice !== false,
     };
@@ -51,9 +55,8 @@ export function readJarvisPrefs(storage: PrefsStorage | undefined = browserStora
 }
 
 /**
- * Whether a JARVIS launcher shows in this browser: the floating orb and the
- * quick-launch dock's Start JARVIS button read the SAME switch (Settings >
- * JARVIS > floating orb). JARVIS has no server-side on/off.
+ * Whether Voice commands is turned on in this browser, so its top-bar button
+ * shows (Settings > Assistant > Advanced). It has no server-side on/off.
  */
 export function jarvisLauncherShown(storage: PrefsStorage | undefined = browserStorage()): boolean {
   return readJarvisPrefs(storage).orb;
@@ -70,6 +73,11 @@ export function writeJarvisPrefs(prefs: JarvisPrefs, storage: PrefsStorage | und
   }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(JARVIS_PREFS_EVENT));
   return ok;
+}
+
+/** The hotkey works only while Voice commands is on and its own switch is on. */
+export function jarvisHotkeyActive(prefs: JarvisPrefs): boolean {
+  return prefs.orb && prefs.hotkey;
 }
 
 /** Ctrl+Alt+J (the desktop agent's own hotkey), on the physical key so layouts and macOS Option do not matter. */
@@ -98,11 +106,14 @@ export function speechRecognition(w: unknown = typeof window !== "undefined" ? w
 
 export const VOICE_MISSING = "Voice needs Chrome, Edge or Safari: this browser has no speech recognition. Typing works everywhere.";
 
-/** Drop the wake word ("jarvis, open files" -> "open files"); null when the utterance does not start with it. */
+/**
+ * Drop the wake word ("studio, open files" -> "open files"); null when the utterance does not start with it.
+ * "studio" is the advertised word; the two older words are still accepted so a habit keeps working.
+ */
 export function stripWakeWord(text: string): string | null {
   const t = text.trim().toLowerCase();
-  if (!/^(javas|jarvis)\b/.test(t)) return null;
-  return t.replace(/^(javas|jarvis)[,\s]*/, "").trim();
+  if (!/^(studio|javas|jarvis)\b/.test(t)) return null;
+  return t.replace(/^(studio|javas|jarvis)[,\s]*/, "").trim();
 }
 
 /** Only http(s) links are opened by the browser (the server already refuses others; this is belt and braces). */
@@ -117,7 +128,7 @@ export function safeOpenUrl(url: string | undefined): string | null {
 }
 
 export const DESKTOP_ONLINE_TEXT = "Desktop agent online (Windows)";
-export const DESKTOP_OFFLINE_TEXT = "Desktop agent offline — launch/PowerShell intents need your Windows laptop";
+export const DESKTOP_OFFLINE_TEXT = "Desktop agent offline — launch/PowerShell intents need your Windows computer";
 
 /** True when an intent runs on the Windows desktop agent (mirrors server/jarvis.ts runsInStudio). */
 const DESKTOP_BUILTINS = new Set(["vpn_status", "start_shift", "start_workplace", "restart_crew", "add_task", "list_tasks", "complete_task", "clear_tasks"]);

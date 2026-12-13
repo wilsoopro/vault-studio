@@ -70,7 +70,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
         { label: "Set up", onClick: openProviderSetup },
         {
           label: "Refresh AWS sign-in",
-          onClick: () => void api.awsLogin().then(() => setMsg("A sign-in window opened. Finish there, then Test connection in Settings.")).catch((e: Error) => setMsg(e.message)),
+          onClick: () => void api.awsLogin().then(() => setMsg("A sign-in window opened. Finish there, then press Check it works in Settings.")).catch((e: Error) => setMsg(e.message)),
         },
       ],
     },
@@ -91,7 +91,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
               : []),
             {
               label: "Turn on for chat",
-              onClick: () => void api.saveCli(toolId, { chatEnabled: true }).then((c) => { setTool(c); void refreshConfig(); setMsg(`${c.label} is in the chat provider list now. Pick it in the dropdown above the composer.`); }).catch((e: Error) => setMsg(e.message)),
+              onClick: () => void api.saveCli(toolId, { chatEnabled: true }).then((c) => { setTool(c); void refreshConfig(); setMsg(`${c.label} is in the chat AI list now. Pick it in the dropdown above the composer.`); }).catch((e: Error) => setMsg(e.message)),
             },
           ]
         : [{ label: "How to install", onClick: openProviderSetup }],

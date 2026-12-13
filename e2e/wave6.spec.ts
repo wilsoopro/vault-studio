@@ -171,13 +171,17 @@ test.describe("wave 6", () => {
     await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
     await page.getByTestId("home-timezone").fill("Asia/Singapore");
+    // The daily brief and command panel fields sit in the More fold of Home and notes.
+    await expect(page.getByTestId("home-more-toggle")).toHaveText("More: daily brief, work hours, command panel, digests");
+    await page.getByTestId("home-more-toggle").click();
+    await expect(page.getByTestId("home-cli-settings").locator("legend")).toHaveText("Command panel");
     await page.getByTestId("brief-mail-server").fill("fake-mail");
     await page.getByTestId("brief-mail-tool").fill("list_messages");
     await page.getByTestId("brief-mail-args").fill('{"folder":"Inbox"}');
     await page.getByTestId("brief-mail-max").fill("12");
     await page.getByTestId("cli-timeout").fill("90");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("home-settings").getByRole("status")).toHaveText("Saved.");
+    await expect(page.getByTestId("home-settings").getByRole("status")).toHaveText("✓ Saved.");
     const cfg = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { displayName: string; timezone: string; brief: { mail: { args: unknown; maxMessages: number } }; cliPanel: { timeoutSec: number } };
     expect(cfg.displayName).toBe("Test User");
     expect(cfg.timezone).toBe("Asia/Singapore");
@@ -187,6 +191,30 @@ test.describe("wave 6", () => {
     await server.restart();
     await page.goto(appUrl(server, "intro=skip&view=home"));
     await expect(page.getByTestId("home-greeting")).toContainText("Test User.");
+  });
+
+  test("Settings → Home: a refused field in the More fold reopens a fold the user closed by hand", async ({ page, server }) => {
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    await openSettings(page);
+    await openSettingsSection(page, "notes");
+    // Open the fold, make work end before it starts, then close the fold by hand.
+    await page.getByTestId("home-more-toggle").click();
+    await page.getByTestId("schedule-start").fill("18:00");
+    await page.getByTestId("schedule-end").fill("09:00");
+    await page.getByTestId("home-more-toggle").click();
+    await expect(page.getByTestId("schedule-end")).toBeHidden();
+
+    await page.getByTestId("settings-save").click();
+
+    await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("Work hours");
+    await expect(page.getByTestId("schedule-end")).toBeVisible();
+    // A refusal about a field outside the fold leaves a closed fold closed.
+    await page.getByTestId("schedule-end").fill("19:00");
+    await page.getByTestId("home-more-toggle").click();
+    await page.getByTestId("home-timezone").fill("Mars/Olympus");
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
+    await expect(page.getByTestId("schedule-end")).toBeHidden();
   });
 });
 

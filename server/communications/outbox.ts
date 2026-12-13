@@ -38,6 +38,7 @@ import { singleLine } from "../brief/mail.js";
 import { redactString, secretList, type SecretSource } from "../redact.js";
 import type { ToolContext, ToolRegistry } from "../tools/registry.js";
 import { JsonListStore, StoreCorruptError } from "./store.js";
+import { SETTINGS_PATHS as SP } from "../../shared/settings-paths.js";
 
 export const SEND_TEXT_MAX = 4000;
 export const SEND_SUBJECT_MAX = 200;
@@ -127,7 +128,7 @@ export function createOutbox(deps: CreateOutboxDeps) {
   function liveTool(o: CommOutbox): { name: string } | { error: string } {
     const name = `mcp__${o.server}__${o.tool}`;
     const st = deps.serverState(o.server);
-    if (st.managed && !st.enabled) return { error: `the MCP server "${o.server}" is not enabled (Settings → MCP)` };
+    if (st.managed && !st.enabled) return { error: `the MCP server "${o.server}" is not enabled (${SP.apps})` };
     if (!st.connected || !deps.registry.has(name)) return { error: `the MCP server "${o.server}" is not connected or has no tool "${o.tool}"` };
     const p = commSendToolProblem(o.tool, deps.registry.get(name)?.annotations?.readOnlyHint);
     if (p) return { error: p };

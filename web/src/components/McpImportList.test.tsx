@@ -70,9 +70,9 @@ describe("ImportList", () => {
     expect(item("docs-mcp")).not.toContain('checked=""');
   });
 
-  it("ticks the selected server, names the values that go to the secrets store, and shows notes", () => {
+  it("ticks the selected server, names the values that go to the private file, and shows notes", () => {
     expect(item("playwright-mcp")).toContain('checked=""');
-    expect(item("playwright-mcp")).toContain("copied into this machine&#x27;s secrets store: UPLOAD_DIRS");
+    expect(item("playwright-mcp")).toContain("Its sign-in details are copied to a private file on this computer: UPLOAD_DIRS");
     expect(item("my_thing")).not.toContain('checked=""');
     expect(item("my_thing")).toContain("Note: an SSE server");
     expect(item("playwright-mcp")).toContain("~/.kiro/settings/mcp.json");
@@ -101,8 +101,8 @@ describe("plain-language helpers", () => {
     expect(serverStateWord(srv({ enabled: true })).text).toBe("On");
     expect(serverStateWord(srv({ enabled: true, status: { connected: true, tools: ["a"] } })).text).toBe("Working");
     expect(serverStateWord(srv({ missing: ["API_KEY", "REGION"] })).text).toBe("Needs a value: API_KEY, REGION");
-    expect(serverStateWord(srv({}), { ok: false, error: "spawn ENOENT", durationMs: 3 }).text).toBe("Test failed: spawn ENOENT");
-    expect(serverStateWord(srv({ enabled: true, status: { connected: false, tools: [], error: "timed out" } })).text).toBe("Test failed: timed out");
+    expect(serverStateWord(srv({}), { ok: false, error: "spawn ENOENT", durationMs: 3 }).text).toBe("Not working: spawn ENOENT");
+    expect(serverStateWord(srv({ enabled: true, status: { connected: false, tools: [], error: "timed out" } })).text).toBe("Not working: timed out");
     // A passed test does not switch a server on.
     expect(serverStateWord(srv({}), { ok: true, tools: [], durationMs: 3 }).text).toBe("Off");
     // A live connection outranks an older failed test.
@@ -110,7 +110,7 @@ describe("plain-language helpers", () => {
   });
 
   it("names how a server connects without jargon", () => {
-    expect(transportLabel("stdio")).toBe("Runs a program on this machine");
+    expect(transportLabel("stdio")).toBe("Runs a program on this computer");
     expect(transportLabel("http")).toBe("Web address");
   });
 

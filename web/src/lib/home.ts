@@ -11,6 +11,56 @@
 import type { Schedule } from "../../../shared/types";
 import { nextRun } from "../../../shared/cron";
 
+/** What Home's hero tells the user to do next: one line and the main button. */
+export interface HomeNextStep {
+  line: string;
+  /** "setup" opens the setup wizard; "chat" opens Chat. */
+  action: "setup" | "chat";
+  label: string;
+}
+
+/** Setup comes first; once all its steps are done the next thing is a chat. */
+export function homeNextStep(setupFinished: boolean): HomeNextStep {
+  return setupFinished
+    ? { line: "Start a chat, or open a project.", action: "chat", label: "Start a chat" }
+    : { line: "Finish setup, then start your first chat.", action: "setup", label: "Continue setup" };
+}
+
+/** The blocks Home can draw, in page order. */
+export type HomePart = "strip" | "hero" | "setupBar" | "pickUp" | "getStarted" | "flow" | "stats" | "intro" | "setupLinks" | "apps" | "today" | "dock";
+
+const SIMPLE_HOME: readonly HomePart[] = ["hero", "setupBar", "pickUp"];
+const FULL_HOME: readonly HomePart[] = ["strip", "hero", "setupBar", "getStarted", "flow", "stats", "intro", "setupLinks", "apps", "today", "dock"];
+
+/**
+ * What Home shows per menu mode. Simple view holds only what works with the
+ * six-entry menu: the hero, the Setup bar and the recent chats. "Show all
+ * tools" is the full workbench. A part listed here may still be empty (the
+ * Setup bar hides itself once setup is done).
+ */
+export function homeParts(showAll: boolean): readonly HomePart[] {
+  return showAll ? FULL_HOME : SIMPLE_HOME;
+}
+
+/** How many chats "Pick up where you left off" lists. */
+export const RECENT_CHATS_MAX = 5;
+
+/** The newest chats first. A locked chat is a record (a Daily brief run), not one to pick up. */
+export function recentChats<S extends { updatedAt: number; locked?: boolean | undefined }>(sessions: readonly S[], max = RECENT_CHATS_MAX): S[] {
+  return sessions
+    .filter((s) => !s.locked)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, max);
+}
+
+/** When a chat was last used: "14:05" for today, else "9 Oct", both in the zone. */
+export function chatTimeLabel(updatedAt: number, now: Date, tz: string | null | undefined): string {
+  const z = safeZone(tz);
+  const at = new Date(updatedAt);
+  if (todayIn(at, tz) === todayIn(now, tz)) return new Intl.DateTimeFormat("en-GB", { timeZone: z, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: z, day: "numeric", month: "short" }).format(at);
+}
+
 /** `tz` if this runtime knows it, else undefined (= the runtime's own zone). */
 export function safeZone(tz: string | null | undefined): string | undefined {
   if (!tz) return undefined;

@@ -24,6 +24,11 @@
  *    and Escape, the backdrop, the close button and choosing an item all
  *    close it and return focus to the Menu button.
  *
+ * Simple view (the default, lib/views.ts railEntries) is a flat list of six
+ * pages: Home, Chat, Projects, Vault Brain, Connections, Settings. A page
+ * opened another way shows as a seventh entry tagged "Not in menu".
+ * "Show all tools" switches to the destinations described next.
+ *
  * Phase B: the rail shows the EIGHT destinations (Home, Chat, Work, Inbox,
  * Knowledge, Activity, Connections, Settings; lib/views.ts DESTINATIONS; the
  * legacy Alt+1..0 shortcuts are unchanged).
@@ -72,12 +77,15 @@ import {
   Waveform,
   X,
 } from "@phosphor-icons/react";
-import { APP_VIEWS, DESTINATIONS, NAV_OVERLAYS, destinationOf, navShortcut, destinationTarget, persistShowAllTools, readDestLast, readShowAllTools, shortcutLabel, simpleModeHidden, viewHref, type AppView, type Destination, type NavOverlay } from "../lib/views";
+import { APP_VIEWS, DESTINATIONS, NAV_OVERLAYS, destinationOf, navShortcut, destinationTarget, railEntries, readDestLast, shortcutLabel, unavailableViews, viewHref, type AppView, type Destination, type NavOverlay } from "../lib/views";
 import { api, logOut } from "../api/client";
 import { appHref } from "../lib/apps";
+import { setShowAllTools, useShowAllTools } from "../lib/rail-mode";
+import { useToolFacts } from "../lib/tool-facts";
 import { useStore } from "../store";
 import { AppIcon, useApps } from "./Apps";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import { useJarvisPrefs } from "./useJarvisPrefs";
 
 const VIEW_ICONS: Record<AppView, ReactNode> = {
   home: <House />,
@@ -141,13 +149,14 @@ export function NavRail() {
   const { setView, openApp, setNavOpen, setNavCollapsed, setAutomations, setLessons, setUsage, setSettings } = useStore();
   const apps = useApps();
   const pluginCount = usePluginCount();
-  const [showAll, setShowAll] = useState(() => readShowAllTools(typeof window === "undefined" ? undefined : window.localStorage));
-  const hidden: AppView[] = [...(pluginCount ? [] : view === "panels" ? [] : ["panels" as AppView]), ...simpleModeHidden(showAll, view)];
-  function toggleShowAll() {
-    const next = !showAll;
-    setShowAll(next);
-    persistShowAllTools(typeof window === "undefined" ? undefined : window.localStorage, next);
-  }
+  const showAll = useShowAllTools();
+  const toolFacts = useToolFacts();
+  // Pages that cannot be used on this computer are not offered (lib/views.ts unavailableViews).
+  const voiceCommands = useJarvisPrefs().orb;
+  const unavailable = unavailableViews({ pluginCount, ...toolFacts, voiceCommands });
+  const entries = railEntries(showAll, view, unavailable);
+  // All tools: what a destination leaves out. Simple view draws `entries` flat instead.
+  const hidden: AppView[] = unavailable.filter((v) => !entries.some((e) => e.view === v));
   const shellRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
 
@@ -219,6 +228,40 @@ export function NavRail() {
 
   const labelOf = (id: AppView): string => APP_VIEWS.find((v) => v.id === id)?.label ?? id;
   const search = typeof window === "undefined" ? "" : window.location.search;
+
+  /** Simple view: one flat link per page. `extra` marks the open page that is not one of the six. */
+  function renderEntry(id: AppView, extra: boolean) {
+    const shortcut = navShortcut(id);
+    const label = labelOf(id);
+    return (
+      <li key={id} className="vs-nav-dest" data-active={view === id} data-extra={extra || undefined}>
+        <a
+          href={viewHref(search, id)}
+          className="vs-nav-item"
+          data-testid={`view-${id}`}
+          aria-current={view === id && !(id === "panels" && appView) ? "page" : undefined}
+          title={extra ? `${label}: open now, not in the Simple menu` : shortcut ? `${label} (${shortcut})` : label}
+          onClick={(e) => goTo(e, id)}
+        >
+          <span className="vs-nav-icon" aria-hidden="true">
+            {VIEW_ICONS[id]}
+          </span>
+          <span className="vs-nav-text">{label}</span>
+          {extra ? (
+            <span className="vs-nav-tag" data-testid="nav-extra-tag">
+              Not in menu
+            </span>
+          ) : (
+            shortcut && (
+              <kbd className="vs-nav-kbd" aria-hidden="true">
+                {shortcutLabel(shortcut)}
+              </kbd>
+            )
+          )}
+        </a>
+      </li>
+    );
+  }
 
   function renderDest(dest: Destination) {
     const active = destinationOf(view).id === dest.id;
@@ -316,7 +359,7 @@ export function NavRail() {
         <ProjectSwitcher />
         <nav className="vs-nav vs-scroll" aria-label="Main" data-testid="view-switch">
           <ul className="vs-nav-dests" aria-label="Destinations">
-            {DESTINATIONS.map((d) => renderDest(d))}
+            {showAll ? DESTINATIONS.map((d) => renderDest(d)) : entries.map((e) => renderEntry(e.view, e.extra))}
           </ul>
           {/* Wave 9: Apps (plugins that ask to be one), present only when some exist. */}
           {apps && apps.length > 0 && (
@@ -351,8 +394,8 @@ export function NavRail() {
           className="vs-nav-item vs-nav-showall"
           data-testid="nav-show-all"
           aria-pressed={showAll}
-          title={showAll ? "Hide expert tools (Simple view)" : "Show every tool, including expert ones"}
-          onClick={toggleShowAll}
+          title={showAll ? "Show only the six main pages" : "Show every page and tool"}
+          onClick={() => setShowAllTools(!showAll)}
         >
           <span className="vs-nav-icon" aria-hidden="true">
             <SquaresFour />

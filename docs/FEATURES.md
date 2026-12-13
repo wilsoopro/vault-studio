@@ -1,75 +1,110 @@
 # Vault Studio features
 
-Every view and feature, one paragraph each. For a short overview see the [README](../README.md).
+Every page and feature, one paragraph each. For a short overview see the [README](../README.md).
+
+## The menu
+
+The menu starts in **Simple view** with six pages: **Home**, **Chat**,
+**Projects**, **Vault Brain**, **Connections** and **Settings**. **Show all
+tools** at the bottom of the menu switches to eight destinations that hold every
+page; **Simple view** switches back.
+
+| Destination | Pages |
+|---|---|
+| Home | Home |
+| Chat | Chat |
+| Work | Command Centre, Desktop apps, Specs, Pipeline, Projects, CI Engine, Userscripts, Site Decoder, Voice commands, CLI, Health, Services, Panels, Automations |
+| Inbox | Inbox, Daily brief, Calendar, Calendar Hub |
+| Knowledge | Vault Brain, Memory, Files, Artifacts, Lessons |
+| Activity | Sessions, Insights, Usage |
+| Connections | Connections |
+| Settings | Settings |
+
+Four pages are left out of the menu until they can be used: **Panels** with no
+plugin installed, **Site Decoder** unless its separate program is set up,
+**Desktop apps** anywhere but Windows, and **Voice commands** until you turn it
+on in Settings. Everything below that is
+not one of the six Simple view pages is under **Show all tools**.
 
 ## Start here: connect, work, review
 
-Open **Connections** in the left navigation for Claude Code, Kiro CLI,
-Antigravity CLI, Codex CLI, AWS/Bedrock and reviewed context imports. Sign in
-with the official CLI on the same host and user as Studio, then enable it. No
-provider is configured on a fresh install; installation and saved settings never
-count as verified model access.
+Open **Connections** for Claude Code, Kiro CLI, Antigravity CLI, Codex CLI, AWS
+Bedrock and your apps. Sign in with the AI tool's own sign-in, on the same
+computer and user as Vault Studio. No AI is set up on a fresh install, and a
+saved setting is not proof that a chat will work: send one small chat to check.
 
 - [Account and connection setup](CONNECTIONS.md)
-- [Integration and security audit](AUDIT-2026-10-12.md)
+- [What is and is not protected](SECURITY.md)
 
-**Current release limit:** this is not a drop-in KiroCrew gateway or an ECC
-runtime. Crew sessions/approvals are not connected. Importing a skill does not
-install ECC hooks, rules or plugins. CLI-internal tools use their own permissions,
-not Studio approval cards. Read the audit before enabling tools or own-config mode.
+**Limits to know:** an AI tool (Claude Code, Codex CLI, Antigravity CLI, Kiro CLI)
+runs its own tools under its own permission settings, not Vault Studio's approval
+cards. Importing a skill imports its text only, not hooks, rules or plugins.
 
-**Native Windows is not release-ready:** UI/browser checks work, but built-in
-shell execution still expects `/bin/sh`; filesystem modes, symlinks and process
-isolation are not portable. Prefer a separately reviewed Linux environment
-(including WSL for local evaluation). OS-level shell/build isolation requires
-Linux with bubblewrap; a folder allowlist alone is not process isolation. No live
-provider login or inference was verified in this audit.
+**Windows and macOS:** Vault Studio is tested on Linux. Windows is a preview: the
+built-in shell tool is switched off there on purpose. macOS has not been tested.
+Boxing in shell commands and builds needs Linux with bubblewrap; a list of allowed
+folders alone does not isolate a program that is already running.
 
-- **Providers:** Amazon Bedrock (default), Anthropic, and any OpenAI-compatible
-  endpoint (OpenAI, Ollama, LM Studio, vLLM). A deterministic `mock` provider
-  powers the tests.
+- **Your AI:** Claude Code, Codex CLI, Antigravity CLI (Gemini) and Kiro CLI with
+  your own sign-in; AWS Bedrock (sign in with AWS, access keys or a Bedrock API
+  key); the Anthropic API; and any OpenAI-compatible endpoint, including local
+  models (Ollama, LM Studio). A built-in **Demo AI** only repeats your message;
+  the tests use it.
 - **Agents:** JSON specs with a system prompt, tool allowlist, and default
-  approval mode. Three example agents ship built in; create your own in the
-  Settings → Agent editor.
+  safety level. Three example agents ship built in; create your own in
+  Settings → Assistant → Agents.
 - **Tools:** read/write/edit files, list/glob/grep, a cwd-scoped shell, web
   fetch, a todo list, a note store, and `spawn_subagent`, plus any MCP stdio
   servers you configure. File tools are confined to your configured workspace
   roots.
-- **Approvals:** `ask`, `trust-reads`, `trust`, and timed `yolo` — with a
-  denylist that always blocks catastrophic commands even in YOLO. The
-  composer's approval menu says what each mode does; on an agent CLI it says
-  the CLI only reads and uses its own permissions.
+- **Safety level:** **Ask me**, **Ask before changes**, **Don't ask**, and
+  **No limits (timed)**, which sits behind **More** in the chat's safety menu.
+  A denylist blocks catastrophic commands at every level. The menu says what
+  each level does; on an agent CLI it says the CLI only reads and uses its own
+  permissions. In config files the four levels are `ask`, `trust-reads`,
+  `trust` and `yolo`.
 - **Model picker:** one chip for provider and model under the message box:
   search across providers, favourites and recent picks, models grouped by
   family with Kiro's credit rates, and each provider's list state (ready,
   signed out with the sign-in command, failed with Retry). A pick the provider
   no longer offers is kept and shown, never swapped.
 
-- **Home:** a landing view with a greeting (your `displayName`, in your
-  `timezone`), live ring stats (sessions today, builds to review, the next
-  automation, active lessons) and today's note from your notes vault. Every
-  view carries a one-line intro you can dismiss.
+- **Home:** a greeting (your `displayName`, in your `timezone`), one line that
+  says what to do next, and two buttons: **Continue setup** (**Start a chat**
+  once setup is done) and **Open Projects**. Until setup is done a **Setup X
+  of 5** bar opens the setup again. In Simple view the rest of the page is
+  **Pick up where you left off**: your five most recent chats and the active
+  project. With **Show all tools**, Home instead shows four counts (sessions
+  today, builds to review, the next automation, active lessons), a **Get
+  started** checklist, today's note from your notes vault and today's inbox,
+  and every page carries a one-line intro you can dismiss.
 - **Plugins:** private panels live in your data home
   (`$VAULT_STUDIO_HOME/plugins/<id>/plugin.mjs`), never in the repo, and render
   in a sandboxed frame in the **Panels** view.
 - **Morning brief:** an automation template that reads your unread mail through
   your own mail MCP server (read-only), sorts it into Needs action and FYI and
-  drafts replies. A draft is sent to Slack only after you approve its own card —
-  in every mode, YOLO included.
+  drafts replies. A draft is sent to Slack only after you approve its own card,
+  at every safety level, the timed one included.
 - **Inbox:** a Home card with today's follow-ups (email, Slack, tasks) from your
   daily note and the Morning brief, with filter chips, dismiss and undo.
 - **Email drafts and sending:** Inbox → Messages reads your mail through your own
-  mail server (Settings → MCP), lets you write a draft, and can send it through
+  mail server (Settings → Tools & connections → Apps), lets you write a draft, and can send it through
   that server's send tool. Sending is off until you set the tool, and each
   message goes only after you approve its own card. Nothing is sent
   automatically.
 - **Inbox set up:** Inbox → Set up makes a small notes vault and schedules the
   Daily brief, one click per step. Mail, calendar and Slack are added in
-  Settings → MCP and chosen in Settings → Home. See
+  Settings → Tools & connections → Apps and chosen in Settings → Workspace → Home and notes. See
   [docs/INBOX-SETUP.md](INBOX-SETUP.md).
 - **Vault Brain:** a map of your projects (built from each project's STATE.md,
   FEATURES.md, BACKLOG.md and journal/) with tag connections and full-text
   search.
+
+  ![Vault Brain with one project made from a starter note](screenshots/brain.png)
+- **Projects:** one list of your projects. An open project shows its folder,
+  notes, tasks and recent builds, with **Start a build**.
+
+  ![The Projects page with one project open: folder, notes, tasks and recent builds](screenshots/projects.png)
 - **CI Engine (learning from you):** an opt-in browser sensor (the bundled
   *Vault Capture* userscript) records which pages and known buttons you use —
   route patterns only, never page content — and the CI Engine mines them into
@@ -119,12 +154,12 @@ provider login or inference was verified in this audit.
   Site) from read-only sources: a calendar MCP server, a Google or other
   secret ICS address (kept in the secret store), a team roster CSV in your
   vault (birthdays and work anniversaries, consent only, day and month only),
-  the Daily brief's tasks and your site's shift rhythm. Rules set importance,
+  the Daily brief's tasks and your week's repeating pattern. Rules set importance,
   reminders (desktop, browser or your own Slack DM, never in quiet hours) and
   drafts written to your vault; a draft is sent only after you approve a card.
   See [docs/CALENDAR-HUB.md](CALENDAR-HUB.md).
 - **Money (optional):** a PIN-locked bank and budget dashboard for Australian
-  banks, in Apps → Money with a card on Home. **Excluded by default**: set
+  banks, under the **Apps** group the menu gains once it is on, with a card on Home. **Excluded by default**: set
   `"apps": { "money": true }` in config.json and restart to install it. Import
   OFX, QIF or CSV exports from any bank or sync Up Bank with a read-only token,
   add manual accounts for net worth, and set budgets; all analysis is worked
@@ -148,7 +183,8 @@ provider login or inference was verified in this audit.
   (for example "Windows only") instead of failing. Example files with the
   exact shape: `catalog/services/services.example.json` and
   `catalog/services/commands.example.json` (`quickLaunch: true` puts a saved
-  command on the quick-launch dock on Home and the Command Centre).
+  command on the quick-launch dock on the Command Centre and, with **Show all
+  tools**, on Home).
 - **Meeting notes from transcripts** (optional local script): turns transcripts
   you already have from Teams, Zoom or Meet (`.vtt`, `.srt`, `.txt`) into a
   notes file each: who spoke, how long, and the lines that look like actions,
@@ -168,28 +204,62 @@ provider login or inference was verified in this audit.
   with no shell, streams the output (capped and cleaned of secrets) and can
   save a run into your notes vault. Shell strings are off unless you turn them
   on, and even then each one runs only after you approve that exact text.
-- **JARVIS:** the J.A.R.V.I.S command HUD from the desktop agent, in Studio:
+- **Voice commands:** a command HUD in Studio:
   type or say a command (open a view, the time, build status, open a link).
-  Open it from the floating orb, **Ctrl+Alt+J** or the JARVIS view. Commands
+  It is off until you tick **Turn on Voice commands** in Settings → Assistant →
+  Advanced. That adds a Voice commands button to the top bar and makes
+  **Ctrl+Alt+J** open it, and puts the Voice commands page under Work. Until
+  then all of it is off, and a direct link to the page shows one line. Commands
   come from `<home>/jarvis/actions.json` (same schema as the desktop agent's;
-  import yours in Settings → JARVIS) or the generic example set. Voice uses the
+  import yours in Settings → Assistant → Advanced) or the generic example set. Voice uses the
   browser's speech service (Chrome, Edge or Safari; typing works everywhere).
-  When your words match no phrase and a model is configured, JARVIS asks it
+  When your words match no phrase and a model is configured, Voice commands asks it
   which of your commands you meant, shows how it read you, and waits for
-  Confirm before anything that opens a link or runs on the laptop.
+  Confirm before anything that opens a link or runs on your computer.
   Honest limits: launching desktop apps and PowerShell commands are Windows
-  only. They run only when the JARVIS desktop agent is online on
-  `127.0.0.1:8765` of the Studio host; otherwise JARVIS says so and runs
+  only. They run only when the desktop agent is online on
+  `127.0.0.1:8765` of the Studio host; otherwise Voice commands says so and runs
   nothing. Studio never spawns them itself.
-- **Settings → Home:** your name and timezone (with a greeting preview), work
-  hours, the whole Morning brief block and the CLI panel limits, checked with
-  the same validators the server uses before they are saved.
-- **Navigation:** a left rail grouped like the old Vault sidebar — Overview
-  (Home, Connections, Brief, Calendar, Brain), Workspace (Chat, Command Centre, JARVIS, Pipeline, CI
-  Engine, Projects, Userscripts, Panels) and System (Sessions, Insights, Memory,
-  Health, Services, CLI, then Automations, Lessons, Usage and Settings). It
-  collapses to icons on a narrow desktop and is a drawer behind **Menu** on a
-  phone. Every view is a `?view=` link, and Alt+1…0 still switch views.
+- **Settings:** four groups, each with an **Advanced** part that starts closed.
+  **Tools & connections**: Your AI and Apps; Advanced holds the board of every
+  tool, AI services and prices, AI tools on this computer and Skills.
+  **Workspace**: Folders, and Home and notes (your name and timezone, work
+  hours, the notes vault, the Morning brief block and the command panel
+  limits); Advanced holds the Command Centre's code projects, retention and
+  Data & privacy. **Assistant**: Safety level and Agents; Advanced holds the
+  timed "No limits" setting and Voice commands. **Look & devices**: Appearance
+  and Phone; Advanced holds Updates.
+
+  ![Settings, Tools & connections, Your AI: the AI for new chats and the AWS Bedrock sign-in card](screenshots/settings-your-ai.png)
+
+  ![Settings, Tools & connections, Apps: one Connect button per app](screenshots/settings-apps.png)
+- **Site Decoder:** not available yet. Site Decoder needs a separate program
+  that is not public yet. Its page stays hidden until that program is set up;
+  a direct link to it shows "This tool needs a program that is not installed."
+  with a **Set its location** button. Vault Studio does not search folders
+  for the program.
+
+  Setup is three questions in Settings → Tools & connections → Advanced →
+  Site Decoder, and each answer is saved as you give it:
+
+  1. **Where is the program?** **Find it for me** looks where programs are
+     normally installed. **Choose the file** lets you click the program file
+     in your home folder or an allowed folder.
+  2. **Which AI should it use?** You can leave this alone: **Let the program
+     choose** is already picked. Or pick a model from your own AWS Bedrock
+     service. Either way the program needs an AWS sign-in.
+  3. **Turn it on.** **Check it works** starts the program once and makes
+     sure it is the right one. You get a tick, the program's version and an
+     **Open Site Decoder** button, or one red line that says what is wrong
+     and what to press.
+
+  The typed-in boxes and the less common settings (where it keeps its files,
+  extra options, extra settings it reads) are under closed folds. On the
+  page you type a web address and what you want, press **Start decoding**,
+  and get a report, the screens, the data and the saved steps.
+- **Navigation:** the menu described at the top of this page. A page opened by
+  a link, a shortcut or the command palette while in Simple view shows as a
+  seventh entry tagged **Not in menu**. Every page is a `?view=` link.
 - **Digest templates:** five more automation templates — Daily overview,
   Session index, Email drafts, Slack digest and Task grooming. Each creates a
   **disabled** job; a run writes one markdown file into your vault

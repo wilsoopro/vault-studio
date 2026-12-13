@@ -30,6 +30,12 @@
 .vs-settings-section-panel[hidden] { display: none; }
 .vs-settings-section-link[aria-current="true"] { color: var(--text); font-weight: 600; }
 .vs-settings-pair .vs-btn { white-space: nowrap; }
+/* Which model?: the demo AI's one line sits where the dropdown would, and the typed box is in a closed fold. */
+.vs-model-demo { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 13px; color: var(--text-dim); }
+.vs-model-fold { margin-top: 0; font-size: 12px; line-height: 16px; }
+.vs-model-fold > summary { cursor: pointer; color: var(--text-faint); width: fit-content; }
+.vs-model-fold[open] > summary { margin-bottom: 4px; }
+.vs-model-fold label { display: block; }
 .vs-settings-group { margin-bottom: 0; }
 .vs-settings-advanced > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-dim); min-height: 32px; display: flex; align-items: center; width: fit-content; }
 .vs-settings-advanced > summary::before { content: "+"; display: inline-block; width: 16px; }

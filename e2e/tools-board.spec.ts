@@ -91,7 +91,7 @@ test("Install and Sign in only show commands; the one-prompt test asks first", a
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
   } else {
-    await expect(page.getByTestId(`provider-test-result-${name}`)).toContainText(/Pick a model first|Save first/);
+    await expect(page.getByTestId(`provider-test-result-${name}`)).toContainText(/Pick a model first|Press Save changes first/);
   }
   expect(sent).toEqual([]);
 });

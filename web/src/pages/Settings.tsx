@@ -10,7 +10,7 @@
  * ../lib/settings-layout.ts, the frame in ../components/SettingsChrome.tsx.
  *
  * Providers & defaults are fully EDITABLE here (ProvidersEditor): per-provider
- * connection fields, a 'Test connection' button, the default provider/model, and
+ * connection fields, a 'Check it works' button, the default provider/model, and
  * the default approval mode. Saves persist to $VAULT_STUDIO_HOME/config.json
  * (API keys to a separate 0600 secret file, never echoed back) and apply without
  * a restart. The agent editor creates/edits/duplicates agents, and the plugin
@@ -32,15 +32,15 @@ import type { AgentSpec, CliId, CliStatus, ModelPrice } from "@shared/types";
 import { CLI_CONFIG_DIR_VAR } from "@shared/cli-engines";
 import { SETTINGS_LEAVE_QUESTION, useStore } from "../store";
 import { useModalFocus } from "../lib/modalFocus";
-import { api, logOut, type CliSaveBody } from "../api/client";
+import { api, type CliSaveBody } from "../api/client";
 import { CliEngineRow } from "../components/CliEngineRow";
 import { ShellIsolationNote } from "../components/cards";
 import { McpSection } from "./McpSettings";
 import { ThemePicker } from "../components/ThemePicker";
 import { PhonePairSection } from "../components/PhonePairSection";
-import { LicenceSection } from "../components/LicenceSection";
+import { UpdateSection } from "../components/UpdateSection";
 import { HomeSettingsSection } from "../components/HomeSettingsSection";
-import { FoldersSection } from "../components/FoldersSection";
+import { CodeProjectsSection, FoldersSection } from "../components/FoldersSection";
 import { SkillsSection } from "../components/SkillsSection";
 import { DataPrivacySection, RetentionSection } from "../components/DataSettingsSection";
 import { JarvisSettingsSection } from "../components/JarvisSettingsSection";
@@ -51,12 +51,15 @@ import { BedrockSignInCard } from "../components/BedrockSignInCard";
 import { fillAwsProfiles, mainFormFromConfig, mergeMainForm, type MainFormValues } from "../lib/main-form";
 import { createSaveRegistry } from "../lib/settings-save";
 import { SettingsSaveContext, useSettingsSave } from "../components/useSettingsSave";
-import { SafetyLevelView, SafetyYoloView } from "../components/SafetyLevel";
+import { AgentSafetyView, SafetyLevelView, SafetyYoloView } from "../components/SafetyLevel";
 import { CliSignInRows } from "../components/CliSignInRows";
 import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
+import { modelLookAfter, type ModelLookState } from "../lib/settings-words";
+import { DefaultModelField } from "../components/DefaultModelField";
+import { aiServiceName, modelOptions } from "../lib/default-model";
 import {
   SETTINGS_TABS,
   SAVED_NOTE_MS,
@@ -72,9 +75,23 @@ import {
 } from "../lib/settings-layout";
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
+import { useToolFacts } from "../lib/tool-facts";
+import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, isDemoAi, providerTypeWord } from "../lib/demo-ai";
+import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
+import { AppsChoiceView, ToolsChoiceView, type AppChoice } from "../components/AgentAccess";
+import { ALL_APPS, appsModeOf, appsTextFor, idsText, parseIds, storedApps, storedTools, toolsModeOf, toolsTextFor, type AppsMode, type ToolsMode } from "../lib/agent-access";
+
+/** The one help line under a field (12 words at most; settings-words.test.ts checks every `data-help` line). */
+const helpLine = { fontSize: 12, color: "var(--text-faint)", marginTop: 2 } as const;
 
 function emptyAgent(): AgentSpec {
-  return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
+  // No `tools` list: a new agent starts on "All tools" (an empty list would mean none).
+  return { name: "", description: "", systemPrompt: "", mcpServers: [], approvalMode: "ask" };
+}
+
+/** The tools part of the form key: "All tools" and an empty list both show no text, and are not the same. */
+function toolsKey(mode: ToolsMode, text: string): string {
+  return mode === "all" ? "(all tools)" : text;
 }
 
 /** The agent form's values as one comparable string (the editable fields only). */
@@ -87,42 +104,97 @@ export function AgentEditor() {
   const saveAgent = useStore((s) => s.saveAgent);
   const deleteAgent = useStore((s) => s.deleteAgent);
   const [draft, setDraft] = useState<AgentSpec>(emptyAgent());
+  // Each list is a choice plus the ids as typed (lib/agent-access.ts); the
+  // text is what the "Type the names instead" box shows.
+  const [toolsMode, setToolsMode] = useState<ToolsMode>("all");
   const [toolsText, setToolsText] = useState("");
   // Item 8: the agent's MCP allow list (server ids), enforced by the server.
+  const [mcpMode, setMcpMode] = useState<AppsMode>("none");
   const [mcpText, setMcpText] = useState("");
+  // The user's connected apps, by name, for the tick list (undefined until read).
+  const [apps, setApps] = useState<AppChoice[] | undefined>();
+  useEffect(() => {
+    api.listMcpServers().then(
+      (servers) => setApps(servers.map((s) => ({ id: s.id, name: s.name }))),
+      // The list is a convenience: the typed box still works without it.
+      () => setApps([]),
+    );
+  }, []);
   const [err, setErr] = useState<string | undefined>();
+  // The line after "Save a copy" or a delete, so neither ends in silence.
+  const [done, setDone] = useState<string | undefined>();
+  // Deleting an agent cannot be undone: it asks once.
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // The composer's agent menu "Manage agents..." opens Settings here.
   const sectionRef = useRef<HTMLElement>(null);
   useSettingsFocus("agents", sectionRef);
 
   // What the form showed when it was last loaded or saved: "unsaved" is measured from here.
-  const [stored, setStored] = useState(() => agentFormKey(emptyAgent(), "", ""));
+  const [stored, setStored] = useState(() => agentFormKey(emptyAgent(), toolsKey("all", ""), ""));
 
   function load(a: AgentSpec) {
-    const tools = (a.tools ?? []).join(", ");
-    const mcp = (a.mcpServers ?? []).join(", ");
+    const mode = toolsModeOf(a.tools);
+    const tools = idsText(a.tools ?? []);
+    const mcp = idsText(a.mcpServers ?? []);
     setDraft({ ...a });
+    setToolsMode(mode);
     setToolsText(tools);
+    setMcpMode(appsModeOf(a.mcpServers));
     setMcpText(mcp);
     setErr(undefined);
-    setStored(agentFormKey(a, tools, mcp));
+    setDone(undefined);
+    setStored(agentFormKey(a, toolsKey(mode, tools), mcp));
+  }
+
+  function pickToolsMode(mode: ToolsMode): void {
+    setToolsMode(mode);
+    setToolsText(toolsTextFor(mode, toolsText));
+  }
+  /** A tick or a typed name: the list is now the user's own choice. */
+  function changeToolsText(text: string): void {
+    setToolsText(text);
+    setToolsMode("choose");
+  }
+  function pickMcpMode(mode: AppsMode): void {
+    setMcpMode(mode);
+    setMcpText(appsTextFor(mode, mcpText));
+  }
+  function changeMcpText(text: string): void {
+    setMcpText(text);
+    setMcpMode(parseIds(text).includes(ALL_APPS) ? "all" : "choose");
+  }
+
+  /** Delete the agent in the form (after the confirm), then show an empty form. */
+  async function remove(): Promise<void> {
+    const name = draft.name;
+    setConfirmDelete(false);
+    try {
+      await deleteAgent(name);
+      load(emptyAgent());
+      setDone(`Deleted ${name}.`);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
   }
 
   /** Save the form. Answers undefined when saved, else the reason (also shown under the form). */
   async function save(duplicate = false): Promise<string | undefined> {
     try {
-      const tools = toolsText.split(",").map((t) => t.trim()).filter(Boolean);
-      const mcpServers = mcpText.split(",").map((t) => t.trim()).filter(Boolean);
-      const spec: AgentSpec = { ...draft, name: duplicate ? `${draft.name}-copy` : draft.name, tools, mcpServers };
+      // "All tools" is stored as no `tools` list at all; an empty list would mean no tools.
+      const tools = storedTools(toolsMode, toolsText);
+      const mcpServers = storedApps(mcpMode, mcpText);
+      const { tools: _was, ...rest } = draft;
+      const spec: AgentSpec = { ...rest, name: duplicate ? `${draft.name}-copy` : draft.name, ...(tools ? { tools } : {}), mcpServers };
       if (!spec.name) {
-        setErr("name is required");
+        setErr("Give the agent a name first.");
         return "Agents: give the agent a name first.";
       }
       await saveAgent(spec);
       setErr(undefined);
+      setDone(duplicate ? `Saved a copy named ${spec.name}.` : undefined);
       if (duplicate) setDraft(spec);
       // The form now matches what is stored.
-      setStored(agentFormKey(duplicate ? spec : draft, toolsText, mcpText));
+      setStored(agentFormKey(duplicate ? spec : draft, toolsKey(toolsMode, toolsText), mcpText));
       return undefined;
     } catch (e) {
       setErr((e as Error).message);
@@ -132,7 +204,9 @@ export function AgentEditor() {
 
   // Inside Settings the sticky Save sends this form too (and the leave guard
   // sees its edits); on the Connections page it keeps its own Save button.
-  const dirty = agentFormKey(draft, toolsText, mcpText) !== stored;
+  const dirty = agentFormKey(draft, toolsKey(toolsMode, toolsText), mcpText) !== stored;
+  // Only an agent that exists can be deleted (a new, unsaved name has nothing to delete).
+  const saved = draft.name !== "" && agents.some((a) => a.name === draft.name);
   const hosted = useSettingsSave("agents", dirty, async () => {
     const problem = await save(false);
     if (problem) throw new Error(problem);
@@ -140,10 +214,12 @@ export function AgentEditor() {
 
   return (
     <section data-testid="agent-editor" style={{ marginTop: 18 }} ref={sectionRef}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Agent editor</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>Agents</h3>
+      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>An agent is a saved helper with its own instructions and tools.</p>
       <div style={{ display: "flex", gap: 16 }}>
         <div style={{ width: 180, flexShrink: 0 }}>
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 4 }}>Agents</div>
+          <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 4 }}>Your agents</div>
+          <div data-help style={helpLine}>Press a name to change that agent.</div>
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {agents.map((a) => (
               <li key={a.name} style={{ marginBottom: 4 }}>
@@ -151,37 +227,44 @@ export function AgentEditor() {
               </li>
             ))}
           </ul>
-          <button type="button" className="vs-btn-ghost vs-btn" style={{ marginTop: 8 }} data-testid="agent-new" onClick={() => load(emptyAgent())}>+ New</button>
+          <button type="button" className="vs-btn-ghost vs-btn" style={{ marginTop: 8 }} data-testid="agent-new" onClick={() => load(emptyAgent())}>New agent</button>
         </div>
         <div style={{ flex: 1 }}>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Name</label>
-          <input className="vs-input" data-testid="agent-name" placeholder="e.g. researcher" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Description (one line, for you)</label>
-          <input className="vs-input" data-testid="agent-description" placeholder="e.g. Reads my notes and answers questions" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
-          <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Instructions (system prompt)</label>
-          <textarea className="vs-textarea" rows={4} data-testid="agent-prompt" placeholder="e.g. You are a careful helper. Keep answers short." value={draft.systemPrompt} onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })} />
-          <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Tools it may use (comma-separated; blank = all built-in tools)</label>
-          <input className="vs-input" data-testid="agent-tools" placeholder="e.g. read_file, write_file" value={toolsText} onChange={(e) => setToolsText(e.target.value)} />
-          <label htmlFor="agent-mcp-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>
-            MCP servers it may use (add-ons with extra tools; comma-separated IDs; blank = none, * = all)
-          </label>
-          <input id="agent-mcp-input" className="vs-input mono" data-testid="agent-mcp" placeholder="e.g. ms365-outlook" value={mcpText} onChange={(e) => setMcpText(e.target.value)} />
-          <label style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Approval mode (how often Studio asks before this agent acts)</label>
-          <select className="vs-select" data-testid="agent-approval" value={draft.approvalMode} onChange={(e) => setDraft({ ...draft, approvalMode: e.target.value as AgentSpec["approvalMode"] })}>
-            {/* Plain words only: the raw mode id is not shown. */}
-            {([["ask", "Ask every time"], ["trust-reads", "Ask before changes; reading is free"], ["trust", "Ask only for shell commands"], ["yolo", "Never ask (risky)"]] as const).map(([m, words]) => (
-              <option key={m} value={m}>{words}</option>
-            ))}
-          </select>
-          {err && <div style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}
+          <label htmlFor="agent-name-input" style={{ fontSize: 12, color: "var(--text-dim)" }}>Agent name</label>
+          <input id="agent-name-input" className="vs-input" data-testid="agent-name" placeholder="e.g. researcher" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <div data-help style={helpLine}>The name you pick in chat.</div>
+          <label htmlFor="agent-description-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>What is it for?</label>
+          <input id="agent-description-input" className="vs-input" data-testid="agent-description" placeholder="e.g. Reads my notes and answers questions" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+          <div data-help style={helpLine}>One line that reminds you what this agent does.</div>
+          <label htmlFor="agent-prompt-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Instructions for the AI</label>
+          <textarea id="agent-prompt-input" className="vs-textarea" rows={4} data-testid="agent-prompt" placeholder="e.g. You are a careful helper. Keep answers short." value={draft.systemPrompt} onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })} />
+          <div data-help style={helpLine}>Say how it should behave. It reads this in every chat.</div>
+          {/* Picked, not typed: the raw lists are under "Type the names instead" (components/AgentAccess.tsx). */}
+          <ToolsChoiceView mode={toolsMode} text={toolsText} onMode={pickToolsMode} onText={changeToolsText} />
+          <AppsChoiceView mode={mcpMode} text={mcpText} apps={apps} onMode={pickMcpMode} onText={changeMcpText} />
+          {/* The select, and the chosen level's help line as visible text (components/SafetyLevel.tsx). */}
+          <AgentSafetyView value={draft.approvalMode} onChange={(approvalMode) => setDraft({ ...draft, approvalMode })} />
+          {err && <div role="alert" data-testid="agent-error" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}
+          {done && !err && <div role="status" data-testid="agent-done" style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 8 }}>✓ {done}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             {/* Inside Settings the one sticky Save sends this form. */}
-            {!hosted && <button type="button" className="vs-btn" data-testid="agent-save" onClick={() => void save(false)}>Save</button>}
-            <button type="button" className="vs-btn-ghost vs-btn" data-testid="agent-duplicate" onClick={() => void save(true)}>Duplicate</button>
-            <button type="button" className="vs-btn-danger vs-btn" data-testid="agent-delete" onClick={() => draft.name && void deleteAgent(draft.name)}>Delete</button>
+            {!hosted && <button type="button" className="vs-btn" data-testid="agent-save" onClick={() => void save(false)}>Save this agent</button>}
+            <button type="button" className="vs-btn-ghost vs-btn" data-testid="agent-duplicate" onClick={() => void save(true)}>Save a copy</button>
+            <button type="button" className="vs-btn-danger vs-btn" data-testid="agent-delete" disabled={!saved} onClick={() => setConfirmDelete(true)}>Delete this agent</button>
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        testId="agent-delete-confirm"
+        title={`Delete the agent ${draft.name}?`}
+        confirmLabel="Delete this agent"
+        tone="danger"
+        onConfirm={() => void remove()}
+        onCancel={() => setConfirmDelete(false)}
+      >
+        Its instructions and settings are removed for good. This cannot be undone.
+      </ConfirmDialog>
     </section>
   );
 }
@@ -194,7 +277,7 @@ export function AgentEditor() {
  * NEVER echoed back — the field shows a masked "set" placeholder). The default
  * provider + default model are chosen here and persisted to config.json
  * (validated server-side, atomic write) and applied without a restart. The
- * default model is picked from the provider's live model list (Load models) or
+ * default model is picked from the provider's live model list (Show my models) or
  * typed as a free-text override — no model id is hardcoded.
  */
 type ProviderDraft = {
@@ -217,7 +300,7 @@ const BEDROCK_FIELDS: { key: keyof ProviderDraft; label: string; placeholder: st
   { key: "region", label: "AWS region", placeholder: "e.g. us-east-1" },
   { key: "profile", label: "AWS profile name", placeholder: "e.g. my-aws-profile", hint: "The named login in your AWS settings. Blank uses your usual AWS login." },
   { key: "roleArn", label: "Role to switch to (optional, role ARN)", placeholder: "e.g. arn:aws:iam::<account-id>:role/BedrockUser", hint: "Leave blank unless your AWS admin gave you a role." },
-  { key: "endpoint", label: "Custom endpoint address (optional)", placeholder: "e.g. https://bedrock-runtime.us-east-1.amazonaws.com", hint: "Leave blank. Only needed for a private AWS network." },
+  { key: "endpoint", label: "Custom web address for Bedrock (its endpoint; optional)", placeholder: "e.g. https://bedrock-runtime.us-east-1.amazonaws.com", hint: "Leave blank. Only needed for a private AWS network." },
 ];
 
 /**
@@ -257,6 +340,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   const [priceImportMsg, setPriceImportMsg] = useState<string | undefined>();
   const priceFileRef = useRef<HTMLInputElement>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; text: string }>>({});
+  // What "Show my models" found: shown in the Model label, so it adds no row.
+  const [modelLook, setModelLook] = useState<ModelLookState>({ kind: "idle" });
   const [saveMsg, setSaveMsg] = useState<string | undefined>();
   // What "unsaved changes" is measured from: the stored config as this form
   // shows it (with the AWS profile autofill applied, see below).
@@ -311,6 +396,18 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
     setApprovalDefault(form.approvalDefault);
     setModelPrices(form.modelPrices);
     setBaseline(stored);
+  }
+
+  /** "Show my models": read the chosen AI's model list and say what came back. */
+  async function showModels(provider: string) {
+    setModelLook({ kind: "looking" });
+    try {
+      const count = (await reloadModels(provider)).length;
+      // reloadModels does not throw on a failed read: the list's status says so.
+      setModelLook(modelLookAfter(useStore.getState().modelLists[provider]?.status, count));
+    } catch {
+      setModelLook({ kind: "failed" });
+    }
   }
 
   function patch(name: string, field: keyof ProviderDraft, value: string) {
@@ -372,7 +469,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       }
       const r = await api.importPrices(parsed);
       setModelPrices((p) => ({ ...p, ...r.prices }));
-      setPriceImportMsg(`Imported ${r.imported} price${r.imported === 1 ? "" : "s"}; ${r.total} model${r.total === 1 ? "" : "s"} priced. Saved.`);
+      setPriceImportMsg(`✓ Imported ${r.imported} price${r.imported === 1 ? "" : "s"}; ${r.total} model${r.total === 1 ? "" : "s"} priced. Saved.`);
     } catch (e) {
       setPriceImportMsg(`Import failed: ${(e as Error).message}`);
     }
@@ -387,14 +484,14 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       const r = await api.importPrices(doc);
       setModelPrices((p) => ({ ...p, ...r.prices }));
       const asOf = doc.asOf ? ` (as of ${doc.asOf})` : "";
-      setPriceImportMsg(`Loaded ${r.imported} bundled price${r.imported === 1 ? "" : "s"}${asOf}; ${r.total} model${r.total === 1 ? "" : "s"} priced. Saved.`);
+      setPriceImportMsg(`✓ Added ${r.imported} built-in price${r.imported === 1 ? "" : "s"}${asOf}; ${r.total} model${r.total === 1 ? "" : "s"} priced. Saved.`);
     } catch (e) {
       setPriceImportMsg(`Load failed: ${(e as Error).message}`);
     }
   }
 
   async function doTest(name: string) {
-    setTestResult((r) => ({ ...r, [name]: { ok: false, text: "testing…" } }));
+    setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Checking…" } }));
     try {
       const res = await testProvider(name, drafts[name]);
       if (res.ok) {
@@ -402,7 +499,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         // A cli entry reports its own install + sign-in probe instead of a model count.
         const text = res.detail
           ? `${res.detail} This does not prove a working reply: send one short chat to be sure.`
-          : `Model list returned ${n} model${n === 1 ? "" : "s"}. This does not prove sign-in, inference permission, quota or a working reply.`;
+          : `The service listed ${n} model${n === 1 ? "" : "s"}. This does not prove your sign-in, your permission to use them, your quota or a working reply.`;
         setTestResult((r) => ({ ...r, [name]: { ok: true, text } }));
       } else {
         setTestResult((r) => ({ ...r, [name]: { ok: false, text: res.error ?? "connection failed" } }));
@@ -430,18 +527,18 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
   }
   function askChatTest(name: string) {
     if (unsavedChanges(name)) {
-      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Save first. The one-prompt test uses the saved settings." } }));
+      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Press Save changes first. The test message uses the saved settings." } }));
       return;
     }
     const model = chatModelFor(name);
     if (!model) {
-      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Pick a model first: press Load models, or make this the default provider with a default model." } }));
+      setTestResult((r) => ({ ...r, [name]: { ok: false, text: "Pick a model first: under Your AI choose this AI, press Show my models, pick one, then press Save changes." } }));
       return;
     }
     setChatAsk({ name, model });
   }
   async function runChatTest(name: string, model: string) {
-    setTestResult((r) => ({ ...r, [name]: { ok: false, text: `sending one short prompt to ${model}…` } }));
+    setTestResult((r) => ({ ...r, [name]: { ok: false, text: `Sending one short message to ${model}…` } }));
     try {
       const res = await api.testProviderChat(name, model);
       const secs = (res.ms / 1000).toFixed(1);
@@ -488,8 +585,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       // Not Windows: no window can be opened, so the line names the command to run.
       const text =
         r.opened === false && r.command
-          ? `Run "${r.command}" in your terminal, then press Test connection.`
-          : "A sign-in window opened. Finish there, close it, then press Test connection.";
+          ? `Run "${r.command}" in your terminal, then press Check it works.`
+          : "A sign-in window opened. Finish there, close it, then press Check it works.";
       setTestResult((prev) => ({ ...prev, [name]: { ok: true, text } }));
     } catch (e) {
       setTestResult((r) => ({ ...r, [name]: { ok: false, text: (e as Error).message } }));
@@ -571,43 +668,38 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         <h3 style={{ fontSize: 15, margin: 0 }}>Your AI</h3>
         {host && <CliSignInRows onOpen={host.onOpenCli} />}
       </div>
-      <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>The AI service and model new chats use.</p>
+      <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>Choose the AI that answers your chats.</p>
 
       {/* Global defaults */}
-      <div className="vs-settings-pair" style={{ marginBottom: 10 }}>
+      {/* A small bottom margin: the closed "Type the model's exact name instead" fold is the gap, so the first screen still fits. */}
+      <div className="vs-settings-pair" style={{ marginBottom: 2 }}>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>AI for new chats</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Which AI should new chats use?</label>
           <select
             className="vs-select"
             data-testid="default-provider"
             value={defaultProvider}
             onChange={(e) => {
               setDefaultProvider(e.target.value);
+              setModelLook({ kind: "idle" });
               void reloadModels(e.target.value);
             }}
           >
             {Object.keys(drafts).map((n) => (
-              <option key={n} value={n}>{n}</option>
+              <option key={n} value={n}>{demoAiName(n, drafts[n]) ?? aiServiceName(n, drafts[n]?.type)}</option>
             ))}
           </select>
         </div>
         <div>
-        <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          Model <span style={{ color: "var(--text-faint)" }}>(pick one, or type its ID)</span>
-        </label>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            className="vs-input"
-            data-testid="default-model"
-            list="vs-default-model-list"
-            placeholder="e.g. anthropic.claude-3-haiku-20240307-v1:0 (blank: pick in each chat)"
-            value={defaultModel}
-            onChange={(e) => setDefaultModel(e.target.value)}
-          />
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="default-model-load" onClick={() => void reloadModels(defaultProvider)}>
-            Load models
-          </button>
-        </div>
+        {/* Friendly names only: the demo AI gets one line, a real AI a dropdown; the raw id is typed under a closed fold. */}
+        <DefaultModelField
+          demo={isDemoAi(drafts[defaultProvider])}
+          value={defaultModel}
+          options={modelOptions({ models, current: defaultModel, bedrock: drafts[defaultProvider]?.type === "bedrock" })}
+          look={modelLook}
+          onChange={setDefaultModel}
+          onShowModels={() => void showModels(defaultProvider)}
+        />
         <datalist id="vs-default-model-list">
           {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label ?? m.id}</option>
@@ -621,8 +713,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         <ConfirmDialog
           open={Boolean(chatAsk)}
           testId="provider-chat-test-confirm"
-          title={chatAsk ? `Send one test prompt to ${chatAsk.model}?` : "Send one test prompt?"}
-          confirmLabel="Send it"
+          title={chatAsk ? `Send one test message to ${chatAsk.model}?` : "Send one test message?"}
+          confirmLabel="Send the test message"
           onConfirm={() => {
             const ask = chatAsk;
             setChatAsk(undefined);
@@ -630,7 +722,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
           }}
           onCancel={() => setChatAsk(undefined)}
         >
-          This sends one short real prompt (&quot;Reply with the single word OK.&quot;) through the saved {chatAsk?.name} settings. It may
+          This sends one short real message (&quot;Reply with the single word OK.&quot;) through the saved {chatAsk?.name} settings. It may
           cost a small amount on that account. It proves a reply works, not that every model or tool will.
         </ConfirmDialog>
         </div>
@@ -644,27 +736,27 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
 
       {/* Provider cards, add a provider, model prices: under Advanced when Settings hosts the editor. */}
       {place(host?.advancedSlot, (
-      <div data-testid="providers-advanced">
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Providers and prices</h3>
+      <div data-testid="providers-advanced" data-words="advanced">
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>AI services and prices</h3>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-        A provider is the service that runs the AI model. Changes work at once after Save, with no restart.
-        They are saved to <span className="mono">$VAULT_STUDIO_HOME/config.json</span>.
-        API keys go in a separate private file and are never shown again.
+        A provider is an AI service that answers your chats, such as AWS Bedrock. Changes work as soon as you press Save changes, with no restart.
+        They are kept in <span className="mono">$VAULT_STUDIO_HOME/config.json</span>.
+        API keys (the secret codes from your AI service) go in a separate private file and are never shown again.
       </p>
       {/* Per-provider editors */}
       {Object.entries(drafts).map(([name, d]) => (
         <div key={name} data-testid={`provider-edit-${name}`} className="vs-card" style={{ padding: 12, marginBottom: 10 }}>
           {awsFilled[name] && (
             <div data-testid={`provider-${name}-autofilled`} style={{ fontSize: 12, color: "var(--accent, var(--text-dim))", marginBottom: 6 }}>
-              Filled in the AWS profile and region from your AWS config. Press Save, then Test connection.
+              Filled in the AWS profile and region from your AWS settings. Press Save changes, then Check it works.
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <strong data-testid={`provider-chip-${name}`}>{name}</strong>
-            <span className="vs-chip">{d.type}</span>
+            <strong data-testid={`provider-chip-${name}`}>{demoAiName(name, d) ?? name}</strong>
+            <span className="vs-chip">{providerTypeWord(d.type)}</span>
             <div style={{ flex: 1 }} />
-            <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-test-${name}`} title="Asks the provider for its model list. No prompt is sent." onClick={() => void doTest(name)}>
-              Test connection
+            <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-test-${name}`} title="Asks this AI service for its list of models. No message is sent." onClick={() => void doTest(name)}>
+              Check it works
             </button>
             {d.type === "bedrock" && (
               <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-aws-login-${name}`} title="Opens your AWS sign-in (aws sso login, or aws configure) in a window. Use it when the test says expired." onClick={() => void refreshAwsLogin(name)}>
@@ -676,15 +768,15 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 type="button"
                 className="vs-btn-ghost vs-btn"
                 data-testid={`provider-chat-test-${name}`}
-                title="Sends one short real prompt. May cost a small amount."
+                title="Sends one short real message. May cost a small amount."
                 onClick={() => askChatTest(name)}
               >
-                Test with one prompt
+                Send one test message
               </button>
             )}
             {name !== config.defaultProvider && (
-              <button type="button" className="vs-btn-danger vs-btn" data-testid={`provider-remove-${name}`} onClick={() => removeProvider(name)}>
-                Remove
+              <button type="button" className="vs-btn-danger vs-btn" data-testid={`provider-remove-${name}`} title="Takes this card away. Nothing is removed until you press Save changes." onClick={() => removeProvider(name)}>
+                Remove this AI service
               </button>
             )}
           </div>
@@ -711,7 +803,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
 
           {d.type === "openai-compatible" && (
             <div style={{ marginBottom: 6 }}>
-              <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Server address (base URL)</label>
+              <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Web address of the AI service (its base URL)</label>
               <input
                 className="vs-input"
                 data-testid={`provider-${name}-baseURL`}
@@ -725,7 +817,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
           {(d.type === "anthropic" || d.type === "openai-compatible") && (
             <div style={{ marginBottom: 6 }}>
               <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                API key{" "}
+                API key (the secret code from your AI service){" "}
                 <span style={{ color: "var(--text-faint)" }}>
                   {config.providers[name]?.hasApiKey ? "(saved. Leave blank to keep it, or type a new one.)" : "(not set yet)"}
                 </span>
@@ -742,12 +834,12 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             </div>
           )}
 
-          {d.type === "mock" && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>Demo provider with no real model. Nothing to set up.</div>}
+          {d.type === "mock" && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>{DEMO_AI_HELP}</div>}
 
           {d.type === "cli" && (
             <div style={{ marginBottom: 6 }}>
               <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                Agent CLI <span style={{ color: "var(--text-faint)" }}>(your own signed-in CLI. It runs read-only, in your first allowed folder.)</span>
+                Agent CLI (an AI program on this computer that you signed in to) <span style={{ color: "var(--text-faint)" }}>It only reads, in the first of your folders.</span>
               </label>
               <select className="vs-select" data-testid={`provider-${name}-cli`} value={d.cli ?? "claude"} onChange={(e) => patch(name, "cli", e.target.value)}>
                 {CLI_CHOICES.map((c) => (
@@ -762,9 +854,9 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 <p style={{ margin: "6px 0", fontSize: 12, color: "var(--text-faint)" }}>
                   To run this entry as a separate sign-in, give it its own config folder: sign in once with the CLI itself with
                   that folder set ({CLI_CONFIG_DIR_VAR[(d.cli ?? "claude") as CliId] ?? "its config variable"}), then enter the same folder here.
-                  Easier: Settings → Agent CLIs → <em>Add a second account</em> does these steps for you.
+                  Easier: {SP.agentClis} &gt; <em>Add a second account</em> does these steps for you.
                   A separate program path is only needed when the second account uses a different install of the CLI.
-                  Studio never performs the sign-in. Keep work and personal content apart: a personal account must not see work data.
+                  Studio never performs the sign-in. Each sign-in sees only what you send it.
                 </p>
                 <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Config folder (optional)</label>
                 <input
@@ -778,7 +870,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 <input
                   className="vs-input"
                   data-testid={`provider-${name}-binaryPath`}
-                  placeholder="absolute path to the CLI program for this entry; blank = the shared Agent CLIs setting"
+                  placeholder="absolute path to the CLI program for this entry; blank = the shared setting under AI tools on this computer"
                   value={d.binaryPath ?? ""}
                   onChange={(e) => patch(name, "binaryPath", e.target.value)}
                 />
@@ -800,24 +892,24 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
 
       {/* Add a provider (any type, by name): folded away, the Bedrock card above covers the common case. */}
       <details data-testid="add-provider-advanced" style={{ marginBottom: 12 }}>
-      <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-dim)", marginBottom: 8 }}>Advanced: add another provider</summary>
+      <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-dim)", marginBottom: 8 }}>Add another AI service (provider)</summary>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>New provider name (your own label)</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>A name for it (your own label)</label>
           <input className="vs-input" data-testid="add-provider-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. work-bedrock" />
         </div>
         <div>
-          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Provider type</label>
+          <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Which kind of AI service?</label>
           <select className="vs-select" data-testid="add-provider-type" value={newType} onChange={(e) => setNewType(e.target.value)}>
-            {([["bedrock", "AWS Bedrock"], ["anthropic", "Anthropic API key"], ["openai-compatible", "OpenAI-compatible server"], ["mock", "Demo (no real model)"], ["cli", "Agent CLI"]] as const).map(([t, words]) => (
+            {([["bedrock", "AWS Bedrock"], ["anthropic", "Anthropic API key"], ["openai-compatible", "OpenAI-compatible server"], ["mock", DEMO_AI_NAME], ["cli", "Agent CLI"]] as const).map(([t, words]) => (
               <option key={t} value={t}>{words}</option>
             ))}
           </select>
         </div>
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="add-provider" onClick={addProvider}>Add</button>
+        <button type="button" className="vs-btn-ghost vs-btn" data-testid="add-provider" disabled={!newName.trim() || Boolean(drafts[newName.trim()])} onClick={addProvider}>Add this AI service</button>
       </div>
       <p style={{ color: "var(--text-faint)", fontSize: 12, marginTop: -6 }}>
-        Add puts a new provider card above. Fill it in, then press Save.
+        This puts a new card above. Fill it in, then press Save changes.
       </p>
       </details>
 
@@ -825,8 +917,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       <section data-testid="model-prices-section" style={{ marginTop: 6, marginBottom: 16 }}>
         <h4 style={{ fontSize: 14, marginBottom: 4 }}>Model prices (optional)</h4>
         <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-          Set a price per model to see a cost estimate in the Usage report. Prices are US dollars per 1,000,000 tokens.
-          Nothing is filled in for you. Load bundled prices adds public AWS Bedrock prices. Leave this empty to show token counts only.
+          Set a price per model to see a cost estimate in the Usage report. Prices are US dollars per 1,000,000 tokens (a token is a piece of a word; AI services charge by them).
+          Nothing is filled in for you. Use the built-in price list adds public AWS Bedrock prices. Leave this empty to show token counts only.
         </p>
         {Object.entries(modelPrices).map(([model, price]) => (
           <div key={model} data-testid={`model-price-${model}`} style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 6 }}>
@@ -858,12 +950,12 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 onChange={(e) => patchPrice(model, "outputPerMTok", e.target.value)}
               />
             </div>
-            <button type="button" className="vs-btn-danger vs-btn" data-testid={`model-price-${model}-remove`} onClick={() => removePrice(model)}>Remove</button>
+            <button type="button" className="vs-btn-danger vs-btn" data-testid={`model-price-${model}-remove`} title="Takes this price away. Nothing is removed until you press Save changes." onClick={() => removePrice(model)}>Remove this price</button>
           </div>
         ))}
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
           <div style={{ flex: 1 }}>
-            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Model ID to add a price for</label>
+            <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Model to price (its ID: the name your AI service uses for it)</label>
             <input
               className="vs-input"
               data-testid="add-model-price"
@@ -873,22 +965,22 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
               onChange={(e) => setNewPriceModel(e.target.value)}
             />
           </div>
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="add-model-price-btn" onClick={addPrice}>Add price</button>
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid="add-model-price-btn" onClick={addPrice}>Add a price for this model</button>
         </div>
         {/* Overhaul W1-A: bulk import from a JSON file (saved on import). */}
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="import-prices-btn" onClick={() => priceFileRef.current?.click()}>
-            Import prices (JSON)
+            Import prices from a file (JSON)
           </button>
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="load-bundled-prices-btn" title="Public AWS Bedrock list prices shipped with Studio" onClick={() => void loadBundledPrices()}>
-            Load bundled prices
+          <button type="button" className="vs-btn-ghost vs-btn" data-testid="load-bundled-prices-btn" title="Public AWS Bedrock list prices that come with Studio" onClick={() => void loadBundledPrices()}>
+            Use the built-in price list
           </button>
           <input
             ref={priceFileRef}
             type="file"
             accept="application/json,.json"
             data-testid="import-prices-file"
-            aria-label="Import prices (JSON)"
+            aria-label="Import prices from a file (JSON)"
             tabIndex={-1}
             hidden
             onChange={(e) => {
@@ -928,7 +1020,7 @@ const CLI_CHOICES = [
  * version / login state, the CLI's OWN login command when it is not logged in,
  * a binary override for installs outside PATH, and the CI build-engine toggle.
  * W1-B: plus "Use for chat" (adds / removes its provider), the opt-in "Use my
- * own agents & plugins", a "How to log in" expander and the honest capability
+ * own agents & plugins", a "How to sign in by hand" expander and the honest capability
  * label — one CliEngineRow per CLI.
  * S7: exported for the tests. The setup wizard's Sign in step signs in to
  * the same tools and shares makeCliDefault with this section.
@@ -1054,14 +1146,14 @@ export function CliToolsSection() {
 
   return (
     <section data-testid="cli-tools-section" style={{ marginTop: 6, marginBottom: 16 }}>
-      <h4 style={{ fontSize: 14, marginBottom: 4 }}>Agent CLIs</h4>
+      <h4 style={{ fontSize: 14, marginBottom: 4 }}>AI tools on this computer</h4>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-        Your AI tools and whether each is signed in. Press <strong>Sign in</strong> and finish in the window that opens; Studio checks again when
-        you come back. <strong>Make default</strong> makes a tool the one chat uses. Signing in happens in the tool&apos;s own window: Studio never
-        sees your password.
+        These are AI programs installed on this computer, such as Claude Code (agent CLIs). This list shows whether each is signed in. Press{" "}
+        <strong>Sign in</strong> and finish in the window that opens; Studio checks again when you come back. <strong>Make default</strong> makes
+        a tool the one new chats use. Signing in happens in the tool&apos;s own window: Studio never sees your password.
       </p>
-      {loadErr && <div style={{ color: "var(--danger)", fontSize: 13 }}>Could not read CLI status: {loadErr}</div>}
-      {!clis && !loadErr && <div style={{ color: "var(--text-faint)", fontSize: 13 }}>Checking installed CLIs…</div>}
+      {loadErr && <div role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>Could not check your AI programs: {loadErr}</div>}
+      {!clis && !loadErr && <div role="status" style={{ color: "var(--text-faint)", fontSize: 13 }}>Checking which AI programs are installed…</div>}
       {clis && orderedClis(clis).map((c) => (
         <CliEngineRow
           key={c.id}
@@ -1079,7 +1171,7 @@ export function CliToolsSection() {
         />
       ))}
       <button type="button" className="vs-btn-ghost vs-btn" data-testid="cli-refresh" onClick={() => void load()}>
-        Check again
+        Check all tools again
       </button>
     </section>
   );
@@ -1160,9 +1252,14 @@ function SettingsBody({ page }: { page: boolean }) {
   // Adjusted while rendering (not in an effect) so the target is on screen
   // before its own section scrolls to itself.
   const [seenFocus, setSeenFocus] = useState(settingsFocus);
+  // The Site Decoder section is hidden while its program is missing, unless
+  // the user asked for it ("Set its location" on the not-installed page): it
+  // then stays for as long as this Settings is open, so the path can be typed.
+  const [decoderAsked, setDecoderAsked] = useState(settingsFocus === "slacker");
   if (settingsFocus !== seenFocus) {
     setSeenFocus(settingsFocus);
     if (settingsFocus) show(focusPlace(settingsFocus));
+    if (settingsFocus === "slacker") setDecoderAsked(true);
   }
   const [seenPair, setSeenPair] = useState(phonePairPending);
   if (phonePairPending !== seenPair) {
@@ -1172,6 +1269,7 @@ function SettingsBody({ page }: { page: boolean }) {
 
   // Ticks in the left list, from real state.
   const { facts, refresh: refreshFacts } = useSetupFacts();
+  const { siteDecoder } = useToolFacts();
   const done = sectionsDone(facts);
 
   // The main form (ProvidersEditor) draws three of its blocks in these slots.
@@ -1267,9 +1365,8 @@ function SettingsBody({ page }: { page: boolean }) {
         {page ? <h1 style={{ margin: 0, flex: 1, fontSize: 20 }}>Settings</h1> : <h2 style={{ margin: 0, flex: 1, fontSize: 18 }}>Settings</h2>}
         {/* S7: the first-run setup wizard, again (each step shows what is set now). */}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-run-setup" onClick={openSetup}>Run setup again</button>
-        {/* S5: sign this browser out (a paired phone is also revoked). */}
-        <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-logout" onClick={() => void logOut()}>Log out</button>
-        {!page && <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-close" onClick={() => setSettings(false)}>Close</button>}
+        {/* Log out is in the left rail's footer (NavRail nav-logout), once, not repeated here. */}
+        {!page && <button type="button" className="vs-btn-ghost vs-btn" data-testid="settings-close" onClick={() => setSettings(false)}>Close Settings</button>}
       </div>
 
       {config?.needsSetup && (
@@ -1311,7 +1408,8 @@ function SettingsBody({ page }: { page: boolean }) {
             <div ref={setAdvancedSlot} />
             <CliToolsSection />
             {/* Edition 3 (package A): the Slacker tab's CLI (env values go to secrets.json). */}
-            <SlackerSettingsSection />
+            {/* Shown when the Site Decoder program is on this computer (lib/tool-facts.ts), or when the user came here to say where it is. */}
+            {(siteDecoder === true || decoderAsked) && <SlackerSettingsSection />}
             {/* Import my skills: accepted skills (list, enable, delete) and the import review. */}
             <SkillsSection />
           </>
@@ -1338,6 +1436,8 @@ function SettingsBody({ page }: { page: boolean }) {
         }
         advanced={
           <>
+            {/* For people who write code: the Command Centre's code projects. */}
+            <CodeProjectsSection />
             {/* Overhaul W3-H: session + capture retention, and where data lives. */}
             <RetentionSection />
             <DataPrivacySection />
@@ -1356,7 +1456,8 @@ function SettingsBody({ page }: { page: boolean }) {
             {/* Safety level (the default approval mode), drawn here by ProvidersEditor; the sticky Save sends it. */}
             <SettingsSectionPanel id="safety" current={sections.assistant}>
               <section data-testid="safety-host">
-                <h3 style={{ fontSize: 15, marginTop: 0, marginBottom: 8 }}>Safety level</h3>
+                <h3 style={{ fontSize: 15, marginTop: 0, marginBottom: 4 }}>Safety level</h3>
+                <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>Choose how much your AI may do without asking you first.</p>
                 <div ref={setSafetySlot} />
               </section>
             </SettingsSectionPanel>
@@ -1382,24 +1483,25 @@ function SettingsBody({ page }: { page: boolean }) {
         active={tab === "look"}
         advancedOpen={advancedOpen.look}
         onAdvancedToggle={toggleAdvanced("look")}
-        advanced={<LicenceSection />}
+        advanced={<UpdateSection />}
         basics={
           <>
         <SettingsSectionPanel id="appearance" current={sections.look}>
         {/* ui-themes: Appearance. Applies instantly and is remembered by this
             browser (localStorage), not saved to config.json. */}
         <section data-testid="appearance-section" style={{ marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, marginBottom: 8 }}>Appearance</h3>
+          <h3 style={{ fontSize: 15, marginBottom: 4 }}>Appearance</h3>
+          <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>Choose how Studio looks on this device.</p>
           <ThemePicker value={theme} onChange={setTheme} />
           {/* Overhaul W3-H: the Matrix rain can be switched off (per browser). */}
           {theme === "matrix" && (
             <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 13 }}>
               <input type="checkbox" data-testid="matrix-rain-toggle" checked={rainEnabled} onChange={(e) => setRainEnabled(e.target.checked)} />
-              Background animation (digital rain). It already stops with reduced motion and while the tab is hidden.
+              Show the falling-code background animation
             </label>
           )}
-          <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
-            Stored in this browser only. First visit follows your system light/dark setting.
+          <p data-help style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
+            A press applies it at once. Remembered in this browser only.
           </p>
         </section>
         </SettingsSectionPanel>

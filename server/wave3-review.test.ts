@@ -364,7 +364,7 @@ describe("m4: retention streams; the cap holds on append", () => {
     expect(kept).toHaveLength(10);
     expect(kept[0]).toBe(now - 10 * 86_400_000);
     expect(fs.readFileSync(file, "utf8")).not.toContain("torn");
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600); // NTFS has no POSIX mode bits
   });
 
   it("an append past maxEvents compacts to the newest ~90% of maxEvents (review 2: headroom)", () => {

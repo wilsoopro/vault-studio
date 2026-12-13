@@ -4,6 +4,7 @@
  * auto-expires in the store, which hides this banner and reverts the mode.
  */
 import { useStore } from "../store";
+import { TIMED_MODE_SHORT } from "../lib/approval-modes";
 
 function fmt(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -30,7 +31,7 @@ export function YoloBanner() {
         fontWeight: 600,
       }}
     >
-      <span>⚡ YOLO — auto-approving all tools (denylist still blocks)</span>
+      <span>{TIMED_MODE_SHORT}: auto-approving all tools (denylist still blocks)</span>
       <span className="mono" data-testid="yolo-countdown">{fmt(yolo.remainingSec)}</span>
       <button
         type="button"

@@ -39,6 +39,7 @@ import { DeckPresetSchema, type Config, type DeckPreset, type RunRecord, type Se
 import { isWithin, realpathOrUndefined } from "./fs-guard.js";
 import { todayInZone, vaultRootProblem } from "./notes.js";
 import { redactString, secretList, type SecretSource } from "./redact.js";
+import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
 
 const MAX_PRESETS_BYTES = 128 * 1024;
 const MAX_PRESETS = 50;
@@ -252,7 +253,7 @@ export type ExportTarget = { ok: true; abs: string; rel: string } | { ok: false;
  */
 export function resolveExportTarget(opts: { config: Config; dataHome: string; wanted?: string; defaultName: string }): ExportTarget {
   const { config } = opts;
-  if (!config.vault) return { ok: false, status: 400, error: "vault.root is not set (Settings → Home), so there is nowhere to export to" };
+  if (!config.vault) return { ok: false, status: 400, error: `vault.root is not set (${SP.notes}), so there is nowhere to export to` };
   const problem = vaultRootProblem(config.vault, config.workspaceRoots);
   if (problem) return { ok: false, status: 400, error: problem };
   const root = path.resolve(config.vault.root);

@@ -36,9 +36,9 @@ export interface ToolTile {
 
 export const CLI_TILES: { id: CliId; name: string; blurb: string }[] = [
   { id: "claude", name: "Claude Code", blurb: "Claude in your terminal" },
-  { id: "antigravity", name: "Antigravity CLI", blurb: "Google's agent CLI, with your Google account" },
+  { id: "antigravity", name: "Antigravity CLI", blurb: "Google's coding tool, with your Google account" },
   { id: "kiro", name: "Kiro CLI", blurb: "Kiro in your terminal" },
-  { id: "codex", name: "Codex CLI", blurb: "OpenAI's agent CLI" },
+  { id: "codex", name: "Codex CLI", blurb: "OpenAI's coding tool" },
 ];
 
 /** A CLI tile. `checked` = a check has finished this visit. */
@@ -115,7 +115,8 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
   }
   return {
     id: "mcp",
-    name: "MCP tools",
+    // The same word the Connections list and Settings > Apps use.
+    name: "Apps",
     blurb: "Outlook, Google, Slack, AWS, GitHub",
     status,
     facts,
@@ -125,8 +126,48 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
   };
 }
 
+/* ------------------------- the Connections page's list ------------------------- */
+
+/** The group names, one source for the Connections list and the Settings board (only the last differs there). */
+export const PLAIN_GROUPS = { clis: "AI tools on this computer", models: "AI services with a key", extras: "Other tools" } as const;
+
+/** The longer status words, said the short way the Connections list uses. Words not listed are already plain. */
+const PLAIN_STATUS: Record<string, string> = {
+  "Signed in": "Ready",
+  "Model list loads": "Ready",
+  "Sign-in needed": "Needs sign-in",
+  "Installed, sign-in not checked": "Not tested yet",
+  "Saved · not tested": "Not tested yet",
+};
+
+/** A tile's status in the Connections list's words. The tone (and so the evidence rule) is unchanged. */
+export function plainStatus(state: ConnectionState): ConnectionState {
+  return { ...state, label: PLAIN_STATUS[state.label] ?? state.label };
+}
+
+export interface RowAction {
+  kind: "install" | "signin" | "open";
+  label: string;
+}
+
+/**
+ * The ONE button a Connections row shows: the next step for that tool.
+ * Install when it is missing, Sign in when it is installed but not signed
+ * in, else Set up (Open for a page that only opens).
+ */
+export function rowAction(tile: Pick<ToolTile, "install" | "signIn" | "target">): RowAction {
+  if (tile.install) return { kind: "install", label: "Install" };
+  if (tile.signIn) return { kind: "signin", label: "Sign in" };
+  return { kind: "open", label: tile.target.kind === "userscripts" ? "Open" : "Set up" };
+}
+
+/** The extras to show: the Site Decoder tile only when its program is on this computer. */
+export function extraTiles(siteDecoder: boolean): ToolTile[] {
+  return EXTRA_TILES.filter((t) => siteDecoder || t.id !== "slacker");
+}
+
 export const EXTRA_TILES: ToolTile[] = [
   { id: "skills", name: "Skills", blurb: "Reviewed SKILL.md folders", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "skills" } },
-  { id: "slacker", name: "Slacker CLI", blurb: "The Site Decoder tab's CLI", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "slacker" } },
+  { id: "slacker", name: "Site Decoder", blurb: "Maps a website's screens and data", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "slacker" } },
   { id: "userscripts", name: "Userscripts", blurb: "Tampermonkey scripts and capture", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "userscripts" } },
 ];
