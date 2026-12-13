@@ -168,6 +168,6 @@ export function extraTiles(siteDecoder: boolean): ToolTile[] {
 
 export const EXTRA_TILES: ToolTile[] = [
   { id: "skills", name: "Skills", blurb: "Reviewed SKILL.md folders", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "skills" } },
-  { id: "slacker", name: "Site Decoder CLI", blurb: "The Site Decoder tab's CLI", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "slacker" } },
+  { id: "slacker", name: "Site Decoder", blurb: "Maps a website's screens and data", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "slacker" } },
   { id: "userscripts", name: "Userscripts", blurb: "Tampermonkey scripts and capture", status: { label: "Open to manage", tone: "neutral" }, facts: [], target: { kind: "userscripts" } },
 ];

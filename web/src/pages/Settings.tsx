@@ -59,7 +59,7 @@ import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
 import type { ModelLookState } from "../lib/settings-words";
 import { DefaultModelField } from "../components/DefaultModelField";
-import { modelOptions } from "../lib/default-model";
+import { aiServiceName, modelOptions } from "../lib/default-model";
 import {
   SETTINGS_TABS,
   SAVED_NOTE_MS,
@@ -684,7 +684,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             }}
           >
             {Object.keys(drafts).map((n) => (
-              <option key={n} value={n}>{demoAiName(n, drafts[n]) ?? n}</option>
+              <option key={n} value={n}>{demoAiName(n, drafts[n]) ?? aiServiceName(n, drafts[n]?.type)}</option>
             ))}
           </select>
         </div>

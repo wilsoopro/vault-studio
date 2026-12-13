@@ -11,6 +11,15 @@ export interface ModelOption {
   label: string;
 }
 
+/**
+ * The name "Which AI should new chats use?" shows for a saved AI service. The
+ * stock AWS Bedrock entry is saved under the id "bedrock"; a reader sees
+ * "AWS Bedrock". An entry the user named keeps the user's name.
+ */
+export function aiServiceName(name: string, type: string | undefined): string {
+  return name === "bedrock" && type === "bedrock" ? "AWS Bedrock" : name;
+}
+
 /** The first choice: no model saved, so each chat picks its own. */
 export const NO_DEFAULT_MODEL_LABEL = "Choose in each chat";
 

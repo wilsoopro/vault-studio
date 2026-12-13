@@ -3,10 +3,22 @@
  * friendly names as labels, the raw id only as the saved value.
  */
 import { describe, expect, it } from "vitest";
-import { NO_DEFAULT_MODEL_LABEL, modelOptions } from "./default-model";
+import { NO_DEFAULT_MODEL_LABEL, aiServiceName, modelOptions } from "./default-model";
 
 const SONNET = { id: "us.anthropic.claude-sonnet-4-5-v1:0", label: "US Anthropic Claude Sonnet 4.5" };
 const NOVA = { id: "amazon.nova-pro-v1:0", label: "Amazon Nova Pro" };
+
+describe("aiServiceName", () => {
+  it.each([
+    ["bedrock", "bedrock", "AWS Bedrock"],
+    ["work-aws", "bedrock", "work-aws"],
+    ["bedrock", "openai-compatible", "bedrock"],
+    ["anthropic", "anthropic", "anthropic"],
+    ["bedrock", undefined, "bedrock"],
+  ] as const)("%s of type %s reads %s", (name, type, shown) => {
+    expect(aiServiceName(name, type)).toBe(shown);
+  });
+});
 
 describe("modelOptions", () => {
   it("starts with Choose in each chat, saved as no model", () => {

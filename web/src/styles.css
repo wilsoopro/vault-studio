@@ -6655,6 +6655,12 @@ div.vs-approval-item {
   min-width: 0;
   max-width: 100%;
 }
+/* Phone width: the first choice, "Let the program choose (recommended)", must not be cut off. */
+@media (max-width: 640px) {
+  .vs-sd-select {
+    font-size: 14px;
+  }
+}
 .vs-sd-line {
   margin: 6px 0 0;
   font-size: 13px;
