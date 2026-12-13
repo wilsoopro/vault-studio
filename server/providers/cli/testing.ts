@@ -6,9 +6,9 @@
  * collects *.test.ts).
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { realTmpdir } from "../../tmp-testing.js";
 import type { CliId } from "../../../shared/types.js";
 
 export const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
@@ -38,7 +38,7 @@ export function npmShim(rel: string): string {
 }
 
 export function makeFakeBins(prefix = "vs-fakecli-"): FakeBins {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(realTmpdir(), prefix)));
   const isWin = process.platform === "win32";
   if (isWin) {
     // Windows: the stock npm cmd-shim layout (shim + node_modules/<pkg>/<entry>.mjs) that

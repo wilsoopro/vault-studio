@@ -266,7 +266,7 @@ describe("Slacker runs", () => {
     const file = path.join(h!.home, "slacker-runs", `${id}.json`);
     const rec = JSON.parse(fs.readFileSync(file, "utf8")) as SlackerRunRecord;
     expect(rec).toMatchObject({ id, site: "https://example.test/reports", goal: "read the capacity table", recipeName: "demo_capacity", exitCode: 0, stage: "freeze", recipeBefore: [], recipeAfter: ["demo_capacity"] });
-    expect(fs.statSync(file).mode & 0o077).toBe(0);
+    if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o077).toBe(0); // NTFS has no POSIX mode bits
     const runs = (await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs;
     expect(runs.map((x) => x.id)).toEqual([id]);
     expect((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.lastRun?.id).toBe(id);

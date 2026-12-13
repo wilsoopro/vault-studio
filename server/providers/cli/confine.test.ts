@@ -35,6 +35,7 @@ import { runArgv } from "../../builds/verify.js";
 import { BuildStore } from "../../builds/store.js";
 import { BuildRunner } from "../../builds/runner.js";
 import { makeFixtureRepo, VERIFY_OK_TXT, type FixtureRepo } from "../../builds/testing.js";
+import { realTmpdir } from "../../tmp-testing.js";
 import type { CliId, SseEvent } from "../../../shared/types.js";
 
 let fake: FakeBins;
@@ -217,7 +218,7 @@ describe("M5: kiro chat is confined to the workspace roots and every event is re
   let root: string;
   let dataHome: string;
   beforeEach(() => {
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vs-confine-chat-")));
+    root = fs.realpathSync(fs.mkdtempSync(path.join(realTmpdir(), "vs-confine-chat-")));
     dataHome = path.join(root, "vs-home");
     fs.mkdirSync(dataHome);
   });
@@ -377,7 +378,7 @@ describe("M5: kiro chat is confined to the workspace roots and every event is re
 
 describe("m6: claude chat always runs with --strict-mcp-config", () => {
   it("even when the agent was offered no MCP tools", async () => {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vs-confine-m6-")));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(realTmpdir(), "vs-confine-m6-")));
     try {
       const p = new CliProvider(CLI_ADAPTERS.claude, {
         binary: () => fake.bin("claude"),
@@ -401,7 +402,7 @@ describe("m6: claude chat always runs with --strict-mcp-config", () => {
 describe("m7 / M4: process groups never outlive a run", () => {
   let dir: string;
   beforeEach(() => {
-    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vs-confine-pg-")));
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(realTmpdir(), "vs-confine-pg-")));
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 

@@ -467,7 +467,16 @@ describe("files: raw bytes (S4)", () => {
     // An unknown type is always an attachment; download=1 makes any type one.
     expect((await getRaw(`root=${R}&path=docs/blob.bin`)).headers.get("content-disposition")).toMatch(/^attachment; filename="blob.bin"/);
     expect((await getRaw(`root=${R}&path=docs/a.md&download=1`)).headers.get("content-disposition")).toMatch(/^attachment/);
-    // A quote in the name cannot break the header; the UTF-8 form is fully percent-encoded.
+    // A name with spaces and brackets: the UTF-8 form is fully percent-encoded.
+    fs.writeFileSync(path.join(h.fx.root, "docs", "odd (1).bin"), "");
+    const odd = await getRaw(`root=${R}&path=${encodeURIComponent("docs/odd (1).bin")}`);
+    expect(odd.status).toBe(200);
+    expect(odd.headers.get("content-disposition")).toBe(`attachment; filename="odd (1).bin"; filename*=UTF-8''odd%20%281%29.bin`);
+    expect(await odd.text()).toBe("");
+  });
+
+  // Windows does not allow a double quote in a file name.
+  it.skipIf(process.platform === "win32")("a quote in the name cannot break the download header", async () => {
     fs.writeFileSync(path.join(h.fx.root, "docs", 'we"ird (1).bin'), "");
     const odd = await getRaw(`root=${R}&path=${encodeURIComponent('docs/we"ird (1).bin')}`);
     expect(odd.status).toBe(200);

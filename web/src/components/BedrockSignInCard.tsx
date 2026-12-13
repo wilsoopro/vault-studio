@@ -301,9 +301,10 @@ export function BedrockSignInCardView(p: BedrockSignInCardViewProps) {
         {p.choice === "signin" ? <SignInChoice {...p} /> : <PasteChoice {...p} />}
       </div>
 
-      <label style={{ display: "block", marginBottom: 10, maxWidth: 260 }}>
+      {/* Only the list is narrow: the help line gets the card's width, so it stays on one line. */}
+      <label style={{ display: "block", marginBottom: 10 }}>
         <span className="vs-field-label" style={{ fontSize: 12, color: "var(--text-dim)" }}>AWS region</span>
-        <select className="vs-select" data-testid="bedrock-region" value={p.region} disabled={p.busy} onChange={(e) => p.onRegion(e.target.value)}>
+        <select className="vs-select" data-testid="bedrock-region" style={{ maxWidth: 260 }} value={p.region} disabled={p.busy} onChange={(e) => p.onRegion(e.target.value)}>
           {regions.map((r) => (
             <option key={r} value={r}>{r}</option>
           ))}

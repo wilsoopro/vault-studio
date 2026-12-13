@@ -85,10 +85,11 @@ export interface Builds {
  */
 export function projectRootUsable(root: string, dataHome: string | undefined): boolean {
   try {
-    const real = fs.realpathSync(root);
+    // Native realpath on both sides, as validateRepoPath does (Windows short names).
+    const real = fs.realpathSync.native(root);
     if (!fs.statSync(real).isDirectory()) return false;
     if (!dataHome) return true;
-    const home = fs.existsSync(dataHome) ? fs.realpathSync(dataHome) : path.resolve(dataHome);
+    const home = fs.existsSync(dataHome) ? fs.realpathSync.native(dataHome) : path.resolve(dataHome);
     const within = (parent: string, child: string): boolean => {
       const rel = path.relative(parent, child);
       return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));

@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUILD_STAMP_FILE, buildStamp, MIN_NODE_MAJOR, needsBuild, needsInstall, nodeTooOld, nodeTooOldMessage, npmCliCandidates, parseBuildStamp, parseStartArgs, START_HELP } from "../scripts/start-lib.mjs";
 import { defaultOpenerArgv } from "./desktop-browser.js";
-import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { readCurrentStamp, sameFolder } from "../scripts/build-stamp.mjs";
+import { realTmpdir } from "./tmp-testing.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -99,7 +99,7 @@ describe("readCurrentStamp and the git top level", () => {
   const git = (cwd: string, ...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
   /** A git repository with one commit and a package.json; returns its folder. */
   function makeRepo(): string {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vs-stamp-"));
+    tmp = fs.mkdtempSync(path.join(realTmpdir(), "vs-stamp-"));
     fs.writeFileSync(path.join(tmp, "package.json"), JSON.stringify({ version: "9.9.9" }));
     git(tmp, "init", "-q");
     git(tmp, "add", "package.json");

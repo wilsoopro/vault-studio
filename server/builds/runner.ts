@@ -264,12 +264,14 @@ export class BuildRunner {
   async validateRepoPath(repoPath: string): Promise<string> {
     if (!path.isAbsolute(repoPath)) throw new BadRequestError("repoPath must be an absolute path");
     if (!fs.existsSync(repoPath) || !fs.statSync(repoPath).isDirectory()) throw new BadRequestError("repoPath does not exist");
-    const real = fs.realpathSync(repoPath);
+    // Native realpath on every side: it also expands a Windows short name, so
+    // one folder given by two spellings is still compared as the same folder.
+    const real = fs.realpathSync.native(repoPath);
     const roots = this.opts.allowedRoots?.();
-    if (roots && !roots.some((r) => fs.existsSync(r) && isWithin(fs.realpathSync(r), real))) {
+    if (roots && !roots.some((r) => fs.existsSync(r) && isWithin(fs.realpathSync.native(r), real))) {
       throw new BadRequestError("repoPath is outside every configured workspace root");
     }
-    const home = this.opts.dataHome && fs.existsSync(this.opts.dataHome) ? fs.realpathSync(this.opts.dataHome) : this.opts.dataHome;
+    const home = this.opts.dataHome && fs.existsSync(this.opts.dataHome) ? fs.realpathSync.native(this.opts.dataHome) : this.opts.dataHome;
     if (home && (isWithin(home, real) || isWithin(real, home))) {
       throw new BadRequestError("repoPath may not be inside the Vault Studio data home, or a folder that holds it");
     }

@@ -31,6 +31,9 @@ export default defineConfig({
     // include list above already scopes vitest, but exclude e2e/ explicitly so
     // a stray *.test.ts there (or Playwright's expect) can never collide.
     exclude: [...configDefaults.exclude, "e2e/**", "**/*.spec.ts"],
+    // Windows only: makes os.tmpdir() give the long folder name, not the
+    // short one (RUNNER~1), so temp paths compare equal to resolved ones.
+    setupFiles: ["server/vitest-setup.ts"],
     // Keep tests hermetic: each file gets a fresh module registry.
     isolate: true,
     // Fail fast if a test accidentally hangs waiting on real I/O.

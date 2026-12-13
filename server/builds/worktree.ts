@@ -40,12 +40,17 @@ export function isWithin(parent: string, child: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
-/** Realpath of the deepest existing ancestor of `p` (p itself when it exists). */
+/**
+ * Realpath of the deepest existing ancestor of `p` (p itself when it exists).
+ * Path checks in this file use the NATIVE realpath on both sides: it also
+ * expands a Windows short name (RUNNER~1), which the plain one keeps, so one
+ * folder reached by two spellings still compares as the same folder.
+ */
 function realpathOfExisting(p: string): string {
   let cur = p;
   for (;;) {
     try {
-      const real = fs.realpathSync(cur);
+      const real = fs.realpathSync.native(cur);
       // Re-append the not-yet-existing tail so the result names the same target.
       return path.join(real, path.relative(cur, p));
     } catch (err) {
@@ -88,7 +93,7 @@ export function resolveContained(root: string, rel: string, allowedPaths?: reado
 
   // Symlink check: compare REAL locations, so a link (dir or file) that points
   // outside the root is refused even though its lexical path looks contained.
-  const realRoot = fs.realpathSync(root);
+  const realRoot = fs.realpathSync.native(root);
   const realTarget = realpathOfExisting(abs);
   if (!isWithin(realRoot, realTarget)) throw new ContainmentError(`path resolves outside the worktree (symlink): ${rel}`);
 
@@ -647,8 +652,8 @@ export async function checkEngineGit(opts: {
  * pruned; the branch itself is kept.
  */
 export async function removeWorktree(repo: string, wtPath: string, container: string): Promise<void> {
-  const realContainer = fs.existsSync(container) ? fs.realpathSync(container) : path.resolve(container);
-  const target = fs.existsSync(wtPath) ? fs.realpathSync(wtPath) : path.resolve(wtPath);
+  const realContainer = fs.existsSync(container) ? fs.realpathSync.native(container) : path.resolve(container);
+  const target = fs.existsSync(wtPath) ? fs.realpathSync.native(wtPath) : path.resolve(wtPath);
   if (target === realContainer || !isWithin(realContainer, target)) {
     throw new ContainmentError(`refusing to remove a worktree outside the builds dir: ${wtPath}`);
   }

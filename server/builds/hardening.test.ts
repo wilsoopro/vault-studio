@@ -502,7 +502,8 @@ describe("M3: private HOME / XDG / TMPDIR / npm cache per build", () => {
     expect(seen && seen.startsWith(store.buildDir(build.id))).toBe(true);
   });
 
-  it("bwrapArgv: whole fs read-only, worktree + scratch writable, data home and real HOME masked, network per step", () => {
+  // bubblewrap is Linux only: the argv is built from POSIX paths and a ':' PATH.
+  it.skipIf(process.platform === "win32")("bwrapArgv: whole fs read-only, worktree + scratch writable, data home and real HOME masked, network per step", () => {
     const realHome = path.join(fx.root, "realhome");
     const binDir = path.join(realHome, ".local", "bin");
     fs.mkdirSync(binDir, { recursive: true });
@@ -542,7 +543,8 @@ describe("M3: private HOME / XDG / TMPDIR / npm cache per build", () => {
     expect(shell.indexOf("--unshare-pid")).toBeLessThan(shell.indexOf("--"));
   });
 
-  it("with bwrap present, setup runs with network and verify without, through bwrap; the mode is on the timeline", async () => {
+  // bubblewrap is Linux only: the stand-in here is a /bin/sh script.
+  it.skipIf(process.platform === "win32")("with bwrap present, setup runs with network and verify without, through bwrap; the mode is on the timeline", async () => {
     // A fake bwrap that records its argv, then runs the command after `--`.
     const log = path.join(fx.root, "bwrap.log");
     const fake = path.join(fx.root, "fake-bwrap.mjs");
