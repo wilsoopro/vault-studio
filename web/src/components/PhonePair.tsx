@@ -52,11 +52,18 @@ function originOf(url: string): string {
   }
 }
 
+/** Pairing in three steps, shown above the button and the code. */
+export const PAIR_STEPS: readonly string[] = [
+  "On this screen, press Show a sign-in code.",
+  "Open your phone's camera and point it at the code.",
+  "Tap the link that appears. Your phone opens Studio, signed in.",
+];
+
 export function PairPanelView({ state, onNew }: { state: PairState; onNew: () => void }) {
   if (state.kind === "idle") {
     return (
       <button type="button" className="vs-btn" data-testid="pair-start" onClick={onNew}>
-        Log in my phone
+        Show a sign-in code
       </button>
     );
   }
@@ -67,7 +74,7 @@ export function PairPanelView({ state, onNew }: { state: PairState; onNew: () =>
     return (
       <div>
         <div role="alert" style={{ color: "var(--danger)", fontSize: 13, marginBottom: 8 }}>Could not make a code: {state.message}</div>
-        <button type="button" className="vs-btn" data-testid="pair-new" onClick={onNew}>Try again</button>
+        <button type="button" className="vs-btn" data-testid="pair-new" onClick={onNew}>Try to make a code again</button>
       </div>
     );
   }
@@ -77,16 +84,13 @@ export function PairPanelView({ state, onNew }: { state: PairState; onNew: () =>
     <div className="vs-pair-body">
       {expired ? (
         <div className="vs-pair-expired" data-testid="pair-expired" role="status">
-          This code has expired. Make a new one.
+          This code has expired. Press Show a new code.
         </div>
       ) : (
         <QrCode text={state.url} />
       )}
       <div className="vs-pair-side">
-        <ol style={{ margin: "0 0 8px", paddingLeft: 18, fontSize: 13, color: "var(--text-dim)", listStyle: "decimal" }}>
-          <li>Open your phone&apos;s camera and point it at the code.</li>
-          <li>Tap the link. Your phone signs in and opens Vault Studio.</li>
-        </ol>
+        {/* The three steps are listed above the code by the section (PAIR_STEPS). */}
         <div style={{ fontSize: 13 }}>
           {expired ? (
             <span data-testid="pair-countdown" style={{ color: "var(--text-dim)" }}>Expired</span>
@@ -102,13 +106,12 @@ export function PairPanelView({ state, onNew }: { state: PairState; onNew: () =>
         </div>
         {unreachable && (
           <div data-testid="pair-loopback-warning" role="alert" className="vs-pair-warning">
-            A phone can&apos;t reach this address — it only works on this computer. Set{" "}
-            <span className="mono">VAULT_STUDIO_PUBLIC_URL</span> to the address your phone uses (for example your HTTPS
-            tunnel) and restart Vault Studio.
+            A phone cannot open this address: it only works on this computer. Whoever set up Studio needs to set{" "}
+            <span className="mono">VAULT_STUDIO_PUBLIC_URL</span> to an address your phone can open, then restart Studio.
           </div>
         )}
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="pair-new" style={{ marginTop: 10 }} onClick={onNew}>
-          New code
+          Show a new code
         </button>
       </div>
     </div>

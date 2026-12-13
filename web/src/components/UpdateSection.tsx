@@ -23,7 +23,8 @@ export function UpdateSection() {
 
   return (
     <section data-testid="update-section" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Updates</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>Updates</h3>
+      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>See whether a newer version of Studio is out. Nothing installs by itself.</p>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="vs-btn-ghost vs-btn" data-testid="update-check" disabled={checking} onClick={() => void checkUpdate()}>
           {checking ? "Checking…" : "Check for updates"}

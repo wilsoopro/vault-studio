@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useStore } from "../store";
-import { PairPanelView, type PairState } from "./PhonePair";
+import { PAIR_STEPS, PairPanelView, type PairState } from "./PhonePair";
 import { PairedDevices } from "./PairedDevices";
 
 export function PhonePairSection() {
@@ -69,10 +69,13 @@ export function PhonePairSection() {
   return (
     <section ref={sectionRef} data-testid="phone-pair-section" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 4 }}>Log in my phone</h3>
-      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>
-        Shows a QR code your phone can scan to sign in without typing the token. Each code works once and only for two
-        minutes.
-      </p>
+      <p style={{ margin: "0 0 4px", fontSize: 13, color: "var(--text-dim)" }}>Use Studio on your phone without typing a password.</p>
+      <ol data-testid="pair-steps" style={{ margin: "0 0 4px", paddingLeft: 18, fontSize: 13, color: "var(--text-dim)", listStyle: "decimal" }}>
+        {PAIR_STEPS.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <p data-help style={{ margin: "0 0 8px", fontSize: 12, color: "var(--text-faint)" }}>Each code works once, and only for two minutes.</p>
       <PairPanelView state={state} onNew={() => void generate()} />
       {/* S5: each paired phone has its own sign-in; list them with Revoke. */}
       <PairedDevices refreshKey={pairedRefresh} />
