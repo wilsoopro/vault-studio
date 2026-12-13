@@ -162,6 +162,34 @@ export const test = base.extend<{ server: ServerHandle }>({
 export { expect };
 
 /**
+ * Watch a page's own data requests so a spec can wait until they are done,
+ * instead of sleeping for a fixed time. Call it BEFORE the navigation. The
+ * returned function resolves once no fetch is in flight and none started or
+ * ended for `quietMs`. The event stream is left out: it never ends, which is
+ * why "networkidle" cannot be used here.
+ */
+export function trackLoads(page: import("@playwright/test").Page, quietMs = 400): () => Promise<void> {
+  const pending = new Set<import("@playwright/test").Request>();
+  let lastChange = Date.now();
+  const counted = (r: import("@playwright/test").Request): boolean => r.resourceType() === "fetch" || r.resourceType() === "xhr";
+  const done = (r: import("@playwright/test").Request): void => {
+    if (pending.delete(r)) lastChange = Date.now();
+  };
+  page.on("request", (r) => {
+    if (!counted(r)) return;
+    pending.add(r);
+    lastChange = Date.now();
+  });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return async () => {
+    await expect
+      .poll(() => pending.size === 0 && Date.now() - lastChange >= quietMs, { message: "the page's data requests did not finish", timeout: 20_000 })
+      .toBe(true);
+  };
+}
+
+/**
  * The app URL with the ?token= bootstrap. Wave 1: a fresh tab now lands on
  * Home behind the opening intro, so by default this opens the CHAT view with
  * the intro skipped (what every pre-wave-1 spec drives); home.spec.ts passes

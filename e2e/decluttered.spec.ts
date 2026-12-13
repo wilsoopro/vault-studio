@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { test, expect, appUrl } from "./fixtures";
+import { test, expect, appUrl, trackLoads } from "./fixtures";
 
 const MEASURE_ONLY = process.env["VS_MEASURE_ONLY"] === "1";
 const OUT = process.env["VS_MEASURE_OUT"];
@@ -67,11 +67,12 @@ async function borderedContainers(page: Page, testId: string): Promise<Reading> 
 
 async function open(page: Page, server: { baseURL: string; token: string }, view: string, testId: string, theme = "dark"): Promise<void> {
   await page.addInitScript((t) => window.localStorage.setItem("vault-studio.theme", t), theme);
+  // Each card loads its own API: wait until those reads are done (SSE keeps
+  // the network busy, so networkidle never fires).
+  const loaded = trackLoads(page);
   await page.goto(appUrl(server, `intro=skip&view=${view}`));
   await page.getByTestId(testId).waitFor({ state: "visible" });
-  // Each card loads its own API; give them a beat to settle (SSE keeps the
-  // network busy, so networkidle never fires).
-  await page.waitForTimeout(1500);
+  await loaded();
 }
 
 test.describe("decluttered Home and Command Centre (package F)", () => {
@@ -85,9 +86,10 @@ test.describe("decluttered Home and Command Centre (package F)", () => {
     const heads = await page.locator("[data-testid=home-view] .vs-home-head .vs-eyebrow:first-child").allTextContents();
     readings["homeHeads"] = heads;
 
+    const loaded = trackLoads(page);
     await page.goto(appUrl(server, "intro=skip&view=command-centre"));
     await page.getByTestId("command-centre-view").waitFor({ state: "visible" });
-    await page.waitForTimeout(1500);
+    await loaded();
     readings["commandCentre"] = await borderedContainers(page, "command-centre-view");
     await ctx.close();
 

@@ -3,6 +3,7 @@
  * the unchanged Alt+1..0 shortcuts, chat staying mounted, dialog focus and narrow-screen overflow.
  */
 import { test, expect, gotoApp, appUrl, showAllTools } from "./navigation-server";
+import { trackLoads } from "./fixtures";
 
 import { APP_VIEWS, destinationOf } from "../web/src/lib/views";
 
@@ -213,8 +214,9 @@ test.describe("narrow screens", () => {
   test.use({ viewport: { width: 390, height: 800 } });
   for (const view of APP_VIEWS.map((v) => v.id)) {
     test(`no horizontal overflow: ${view}`, async ({ page, server }) => {
+      const loaded = trackLoads(page);
       await page.goto(appUrl(server, `intro=skip&view=${view}`));
-      await page.waitForTimeout(800);
+      await loaded();
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(over).toBeLessThanOrEqual(0);
       const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && getComputedStyle(e).position !== "fixed" && !e.closest("[style*='overflow']")).length);

@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings } from "./fixtures";
+import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings, trackLoads } from "./fixtures";
 
 /** Type a model id in Your AI: the raw box is under the closed fold "Type the model's exact name instead". */
 async function typeModel(page: import("@playwright/test").Page, id: string): Promise<void> {
@@ -221,6 +221,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
 
   for (const size of [{ width: 1280, height: 800 }, { width: 1366, height: 850 }]) test(`the default screen fits ${size.width}x${size.height} without scrolling`, async ({ page, server }) => {
     await page.setViewportSize(size);
+    const loaded = trackLoads(page);
     await gotoApp(page, server);
     await openSettings(page);
     await expect(page.getByTestId("bedrock-card")).toBeVisible();
@@ -234,7 +235,8 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await expect
       .poll(() => page.getByTestId("settings-page").evaluate((el) => el.scrollHeight - el.clientHeight), { timeout: 5_000 })
       .toBe(0);
-    await page.waitForTimeout(1500);
+    // Measure again once every section's own read is done: a late one must not add height.
+    await loaded();
     const over = await page.getByTestId("settings-page").evaluate((el) => ({ y: el.scrollHeight - el.clientHeight, x: el.scrollWidth - el.clientWidth }));
     expect(over).toEqual({ y: 0, x: 0 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
