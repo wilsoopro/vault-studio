@@ -5303,13 +5303,21 @@ div.vs-approval-item {
   flex-shrink: 0;
   font-size: 16px;
 }
+/*
+ * The label starts at its own width and the shortcut hint gives way first
+ * (shrink 1000 to 1), so a wider system font clips the hint, never the label.
+ * A label wider than the whole row still ends in an ellipsis.
+ */
 .vs-nav-text {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .vs-nav-kbd {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   color: var(--text-faint);
