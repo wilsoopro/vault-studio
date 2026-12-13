@@ -33,6 +33,13 @@ describe("DefaultModelField", () => {
     expect(firstView(html).replace(/value="[^"]*"/g, "")).not.toContain(NOVA.id);
   });
 
+  it("a typed value with a space around it still shows its model as chosen", () => {
+    const html = real(` ${NOVA.id} `, [NOVA]);
+
+    expect(html).toMatch(/<option value="amazon\.nova-pro-v1:0" selected="">Nova Pro<\/option>/);
+    expect(html).not.toMatch(/<option value="" selected="">/);
+  });
+
   it("says what Show my models is doing, and turns the button off while it looks", () => {
     expect(real("", [])).toContain("(press Show my models, then pick one)");
     expect(real("", [], { kind: "looking" })).toMatch(/disabled=""[^>]*>Show my models/);

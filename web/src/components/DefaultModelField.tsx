@@ -46,7 +46,8 @@ export function DefaultModelField(props: DefaultModelFieldProps) {
             </span>
           </label>
           <div style={{ display: "flex", gap: 8 }}>
-            <select id="default-model-select" className="vs-select" data-testid="default-model-select" value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+            {/* Trimmed like the option ids (lib/default-model.ts), so a typed value with a stray space still shows as chosen. */}
+            <select id="default-model-select" className="vs-select" data-testid="default-model-select" value={props.value.trim()} onChange={(e) => props.onChange(e.target.value)}>
               {props.options.map((m) => (
                 <option key={m.id} value={m.id}>{m.label}</option>
               ))}
