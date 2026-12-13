@@ -14,10 +14,15 @@ function git(root, args) {
   return r.status === 0 ? String(r.stdout).trim() : undefined;
 }
 
-/** The folder with links resolved; the text itself when it cannot be read. */
+/**
+ * The folder with links resolved; the text itself when it cannot be read.
+ * The native realpath also expands a Windows short name (C:\Users\RUNNER~1):
+ * git prints the long name, so the plain one made a copy reached through its
+ * short name look like it was not its own top level.
+ */
 function realFolder(folder) {
   try {
-    return fs.realpathSync(folder);
+    return fs.realpathSync.native(folder);
   } catch {
     return path.resolve(folder);
   }
