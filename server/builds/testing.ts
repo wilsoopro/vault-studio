@@ -5,8 +5,8 @@
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { realTmpdir } from "../tmp-testing.js";
 
 /** Identity + signing flags so fixture commits work on any host git config. */
 const FIXTURE_GIT = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"];
@@ -31,7 +31,8 @@ export interface FixtureRepo {
 /** Create a repo on branch `main` with README.md committed. */
 export function makeFixtureRepo(prefix = "vs-builds-"): FixtureRepo {
   // realpath: on macOS tmpdir is a symlink, and containment checks compare realpaths.
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  // realTmpdir: on Windows it also turns a short folder name into the long one.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(realTmpdir(), prefix)));
   const repo = path.join(root, "repo");
   fs.mkdirSync(repo);
   gitSync(repo, ["init", "-q", "-b", "main"]);
