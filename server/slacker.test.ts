@@ -112,16 +112,25 @@ describe("Slacker status and settings", () => {
     await boot();
     let st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
     expect(st).toMatchObject({ configured: false, installed: false, ready: false, running: false });
-    expect(st.reason).toContain("no command");
+    expect(st.reason).toBe("Site Decoder is not set up: it does not know where its program is.");
     const r = await run({ site: "https://example.test/", goal: "read it" });
     expect(r.status).toBe(503);
-    expect(r.json).toMatchObject({ fix: "Set the Site Decoder command in Settings > Tools & connections > Advanced > Site Decoder." });
+    expect(r.json).toMatchObject({ fix: 'Answer "Where is the program?" in Settings > Tools & connections > Advanced > Site Decoder.' });
 
-    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
+    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope") });
+    st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
+    expect(st).toMatchObject({ hasCommand: true, hasModel: false, installed: false });
+    expect(st.reason).toBe("Site Decoder is not set up: no AI is chosen.");
+    expect(st.fix).toBe('Answer "Which AI should it use?" in Settings > Tools & connections > Advanced > Site Decoder.');
+
+    await h!.api("PUT", "/slacker/settings", { model: "m" });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
     expect(st).toMatchObject({ configured: true, installed: false });
-    expect(st.reason).toContain("not installed");
-    expect(st.fix).toBe("Site Decoder needs a separate program. Set its command in Settings.");
+    expect(st.reason).toContain("cannot find its program");
+    expect(st.reason).toContain("was not found, or is not a program");
+    expect(st.fix).toBe("Site Decoder needs a separate program. Choose its file in Settings.");
+    // The reader's words only: none of the developer's.
+    expect(`${st.reason} ${st.fix}`).not.toMatch(/\bCLI\b|command|executable|configured/);
 
     await configure({}, { enabled: false });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
@@ -309,7 +318,7 @@ describe("Slacker runs", () => {
     for (const recipeName of ["--help", "-x", "--no-browser"]) {
       const r = await run({ site: "https://x.test/", goal: "g", recipeName });
       expect(r.status, recipeName).toBe(400);
-      expect(String(r.json?.["error"])).toContain("not starting with -");
+      expect(String(r.json?.["error"])).toContain("not start with -");
     }
   });
 
