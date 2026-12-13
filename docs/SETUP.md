@@ -178,7 +178,9 @@ See [docs/CONFIG.md](CONFIG.md) for every field. The key choices:
   provider reports and asks you to pick one. No model id is ever hardcoded.
 - `approvalDefault` — the safety level: `ask` (Ask me) | `trust-reads` (Ask
   before changes) | `trust` (Don't ask) | `yolo` (No limits, timed).
-- `workspaceRoots` — directories the file tools and shell are confined to.
+- `workspaceRoots` — directories the file tools are confined to, and where a
+  shell command starts (a command can open files outside them; see
+  [SECURITY.md](SECURITY.md)).
   Edit them in Settings → Workspace → Folders (applied without a restart).
 - `bindHost` / `port` — default `127.0.0.1:5480`.
 - `displayName`, `timezone`, `vault.root` (+ `vault.dailyDir`) — optional, all
