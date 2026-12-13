@@ -22,9 +22,24 @@ export interface FilePickerViewProps {
   listing: FsDirsResponse | undefined;
   error: string | undefined;
   loading: boolean;
-  onOpen: (path: string) => void;
+  /** Places to jump to: the home folder and the allowed folders (the only places the server walks). */
+  places: readonly FilePlace[];
+  /** `undefined` opens the home folder. */
+  onOpen: (path: string | undefined) => void;
   onPick: (path: string) => void;
   onClose: () => void;
+}
+
+export interface FilePlace {
+  label: string;
+  /** Absolute; unset = the user's home folder. */
+  path?: string | undefined;
+}
+
+/** "Home" plus each allowed folder by its own name, for the picker's jump buttons. */
+export function filePlaces(allowedFolders: readonly string[]): FilePlace[] {
+  const name = (p: string): string => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+  return [{ label: "Home" }, ...allowedFolders.map((p) => ({ label: name(p), path: p }))];
 }
 
 export function FilePickerView(props: FilePickerViewProps) {
@@ -58,6 +73,14 @@ export function FilePickerView(props: FilePickerViewProps) {
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="file-picker-close" autoFocus onClick={props.onClose}>Cancel</button>
         </div>
         <p style={{ margin: 0, fontSize: 12, color: "var(--text-dim)" }}>{FILE_PICKER_HELP}</p>
+        {props.places.length > 1 && (
+          <div className="vs-sd-controls" role="group" aria-label="Start from" data-testid="file-picker-places">
+            <span style={{ fontSize: 12, color: "var(--text-dim)" }}>Start from:</span>
+            {props.places.map((p, i) => (
+              <button key={p.path ?? "home"} type="button" className="vs-btn-ghost vs-btn" data-testid={`file-picker-place-${i}`} onClick={() => props.onOpen(p.path)}>{p.label}</button>
+            ))}
+          </div>
+        )}
         {listing && (
           <nav aria-label="Folder you are in" className="vs-folder-crumbs mono" data-testid="file-picker-crumbs">
             {crumbs(listing.path).map((c, i, all) => (
@@ -118,6 +141,8 @@ export interface FilePickerProps {
   title: string;
   /** Where to open first (absolute); the user's home when unset or refused. */
   start?: string;
+  /** The allowed folders, offered as places to jump to beside Home. */
+  allowedFolders?: readonly string[];
   onPick: (path: string) => void;
   onClose: () => void;
 }
@@ -161,6 +186,7 @@ export function FilePicker(props: FilePickerProps) {
       listing={listing}
       error={error}
       loading={loading}
+      places={filePlaces(props.allowedFolders ?? [])}
       onOpen={(p) => void open(p)}
       onPick={(p) => {
         onPick(p);

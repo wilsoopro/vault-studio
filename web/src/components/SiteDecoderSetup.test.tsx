@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { FsDirsResponse } from "@shared/types";
 import { SETUP_LINES, SETUP_QUESTIONS, causeText, type SetupRow, type SetupRowId } from "@shared/slacker-setup";
 import { aiChoices } from "../lib/site-decoder-models";
-import { FILE_PICKER_HELP, FilePickerView } from "./FilePicker";
+import { FILE_PICKER_HELP, FilePickerView, filePlaces } from "./FilePicker";
 import { AdvancedFold, AiRowControl, SETUP_HELP, SETUP_HOW, SETUP_INTRO, SetupRowView, TypeItIn } from "./SiteDecoderSetup";
 
 const noop = () => {};
@@ -132,7 +132,13 @@ describe("the folds", () => {
 
 describe("FilePickerView", () => {
   const listing: FsDirsResponse = { path: "/home/me", parent: null, insideRoot: false, gitTop: false, entries: [{ name: "tools", git: false }], hidden: 2, truncated: false, files: [{ name: "decoder" }] };
-  const view = (l: FsDirsResponse | undefined, loading = false) => renderToStaticMarkup(<FilePickerView title="Choose the program file" listing={l} error={undefined} loading={loading} onOpen={noop} onPick={noop} onClose={noop} />);
+  const view = (l: FsDirsResponse | undefined, loading = false) =>
+    renderToStaticMarkup(<FilePickerView title="Choose the program file" listing={l} error={undefined} loading={loading} places={filePlaces(["/work/projects/", "C:\\Users\\me\\tools"])} onOpen={noop} onPick={noop} onClose={noop} />);
+
+  it("offers Home and each allowed folder, by its own name, as places to start from", () => {
+    expect(filePlaces(["/work/projects/", "C:\\Users\\me\\tools"])).toEqual([{ label: "Home" }, { label: "projects", path: "/work/projects/" }, { label: "tools", path: "C:\\Users\\me\\tools" }]);
+    expect(view(undefined)).toMatch(/Start from:.*>Home<.*>projects<.*>tools</);
+  });
 
   it("lists folders to open and files to choose, and says how", () => {
     const html = view(listing);

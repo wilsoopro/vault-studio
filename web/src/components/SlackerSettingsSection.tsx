@@ -241,6 +241,7 @@ export function SlackerSettingsSection() {
     return line ? { state: "problem", line } : judged[id];
   };
   const rows = { program: row("program"), ai: row("ai"), check: row("check") };
+  const answered = rows.program.state === "done" && rows.ai.state === "done";
   const presets = (view?.presets ?? []).filter((p) => p.id !== DETECTED);
   const working = busy !== null;
   const isWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
@@ -320,9 +321,11 @@ export function SlackerSettingsSection() {
             <SetupRowView n={3} id="check" row={rows.check}>
               <div className="vs-sd-controls">
                 {rows.check.state === "done" && <button type="button" className="vs-btn" data-testid="slacker-open-page" onClick={openPage}>Open Site Decoder</button>}
-                <button type="button" className={rows.check.state === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} disabled={working} data-testid="slacker-check" onClick={() => void runCheck()}>
+                {/* One thing at a time: the check waits for the two answers above it. */}
+                <button type="button" className={rows.check.state === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} disabled={working || !answered} data-testid="slacker-check" onClick={() => void runCheck()}>
                   {busy === "check" ? "Checking…" : "Check it works"}
                 </button>
+                {!answered && <span className="vs-sd-help" data-testid="slacker-check-wait">Answer the two questions above first.</span>}
                 {view.enabled && <button type="button" className="vs-btn-ghost vs-btn" disabled={working} data-testid="slacker-turn-off" onClick={() => void saveRow("check", { enabled: false })}>Turn off</button>}
               </div>
             </SetupRowView>
@@ -342,7 +345,7 @@ export function SlackerSettingsSection() {
           />
         </>
       )}
-      {picking && <FilePicker title="Choose the program file" onPick={(p) => void saveRow("program", { command: p })} onClose={() => setPicking(false)} />}
+      {picking && <FilePicker title="Choose the program file" allowedFolders={config?.workspaceRoots ?? []} onPick={(p) => void saveRow("program", { command: p })} onClose={() => setPicking(false)} />}
     </section>
   );
 }
