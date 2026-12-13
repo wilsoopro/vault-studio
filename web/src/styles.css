@@ -6669,6 +6669,10 @@ div.vs-approval-item {
   color: var(--danger);
   font-size: 13px;
 }
+/* A row not done yet that has something to say: grey, not red. */
+.vs-sd-line-todo {
+  color: var(--text-dim);
+}
 .vs-sd-outcome {
   display: flex;
   flex-wrap: wrap;

@@ -55,7 +55,19 @@ export const SETUP_LINES = {
   aiDefault: "The program will choose.",
   ownSignIn: "It will use the AWS sign-in on this computer.",
   ready: "Ready. Open Site Decoder.",
+  programChanged: "The program changed. Press Check it works.",
+  couldNotCheck: "Could not check. Press Check it works again.",
 } as const;
+
+/**
+ * A save that names a different program location while Site Decoder is on.
+ * Such a save also switches Site Decoder off (the page sends that, and the
+ * server stores it whatever was sent), so a new program is never on before
+ * its own check has passed.
+ */
+export function programChanges(saved: { enabled: boolean; command: string }, body: { command?: string | undefined }): boolean {
+  return saved.enabled && body.command !== undefined && body.command.trim() !== saved.command.trim();
+}
 
 export type RowState = "todo" | "done" | "problem";
 export interface SetupRow {
@@ -82,12 +94,14 @@ export interface SetupFacts {
   ready: boolean;
   /** The last "Check it works" answer on this page, if any. */
   check?: SlackerCheckResult | undefined;
+  /** A save on this page changed the program and switched Site Decoder off; no check has run since. */
+  programChanged?: boolean;
 }
 
 /**
  * The state of the three rows. A failed check always shows, even when an
- * earlier setup was ready; a tick on row 3 needs the switch on and either a
- * passed check or the server's own "ready".
+ * earlier setup was ready; a tick on row 3 needs the program to be there,
+ * the switch on and either a passed check or the server's own "ready".
  */
 export function setupRows(f: SetupFacts): Record<SetupRowId, SetupRow> {
   const program: SetupRow = f.hasCommand
@@ -101,7 +115,8 @@ export function setupRows(f: SetupFacts): Record<SetupRowId, SetupRow> {
   const ai: SetupRow = { state: "done", line: f.hasModel ? SETUP_LINES.aiChosen : SETUP_LINES.aiDefault };
   let check: SetupRow = { state: "todo" };
   if (f.check && !f.check.ok) check = { state: "problem", line: causeText(f.check.cause ?? "will-not-start") };
-  else if (f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready, ...(f.check?.ok && f.check.version ? { note: versionText(f.check.version) } : {}) };
+  else if (f.installed && f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready, ...(f.check?.ok && f.check.version ? { note: versionText(f.check.version) } : {}) };
+  else if (f.programChanged) check = { state: "todo", line: SETUP_LINES.programChanged };
   return { program, ai, check };
 }
 

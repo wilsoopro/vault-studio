@@ -322,6 +322,50 @@ test("a wrong file shows one red line and one fix", async ({ page, server }) => 
   expect(((await saved.json()) as { enabled: boolean }).enabled).toBe(false);
 });
 
+test("changing the program while it is on switches it off until the check passes again", async ({ page, server }) => {
+  installProgram(server, "bin/slacker", { copyOf: FAKE });
+  const second = installProgram(server, "bin2/slacker", { copyOf: FAKE });
+  await asNewUser(page, server);
+  const section = await openSetup(page, server);
+  const enabled = async (): Promise<boolean> => {
+    const saved = await fetch(`${server.baseURL}/api/slacker/settings`, { headers: { "x-vault-token": server.token } });
+    return ((await saved.json()) as { enabled: boolean }).enabled;
+  };
+  await chooseFile(page, ["bin"], "slacker");
+  await page.getByTestId("slacker-check").click();
+  await expect(page.getByTestId("slacker-row-check-line")).toHaveText("Ready. Open Site Decoder.");
+  expect(await enabled()).toBe(true);
+
+  // A different program file: the same save switches Site Decoder off.
+  await page.getByTestId("slacker-command-fold").locator("summary").click();
+  await page.getByTestId("slacker-command").fill(second);
+  await page.getByTestId("slacker-command-use").click();
+
+  await expect(page.getByTestId("slacker-row-check")).toHaveAttribute("data-state", "todo");
+  await expect(page.getByTestId("slacker-row-check-line")).toHaveText("The program changed. Press Check it works.");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("slacker-open-page")).toHaveCount(0);
+  await expect(page.getByTestId("slacker-turn-off")).toHaveCount(0);
+  expect(await enabled()).toBe(false);
+
+  await page.getByTestId("slacker-check").click();
+  await expect(page.getByTestId("slacker-row-check-line")).toHaveText("Ready. Open Site Decoder.");
+  expect(await enabled()).toBe(true);
+});
+
+test("a check request that fails says to press it again, not to install again", async ({ page, server }) => {
+  installProgram(server, "bin/slacker", { copyOf: FAKE });
+  await asNewUser(page, server);
+  await page.route("**/api/slacker/check", (route) => route.fulfill({ status: 429, json: { error: "a check is already running" } }));
+  const section = await openSetup(page, server);
+
+  await chooseFile(page, ["bin"], "slacker");
+  await page.getByTestId("slacker-check").click();
+
+  await expect(section.getByRole("alert")).toHaveText(["Could not check. Press Check it works again."]);
+  await expect(page.getByTestId("slacker-turn-off")).toHaveCount(0);
+});
+
 test("a check that passes but cannot be switched on says it did not save", async ({ page, server }) => {
   installProgram(server, "bin/slacker", { copyOf: FAKE });
   await asNewUser(page, server);

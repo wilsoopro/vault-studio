@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SlackerPreset, SlackerSettingsView, SlackerStatus } from "@shared/types";
-import { SETUP_LINES, setupRows, type SetupRow, type SetupRowId, type SlackerCheckResult } from "@shared/slacker-setup";
+import { SETUP_LINES, programChanges, setupRows, type SetupRow, type SetupRowId, type SlackerCheckResult } from "@shared/slacker-setup";
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { aiChoices, usableServices } from "../lib/site-decoder-models";
@@ -67,6 +67,7 @@ export function SlackerSettingsSection() {
   // What happened on this page.
   const [searchedNotFound, setSearchedNotFound] = useState(false);
   const [check, setCheck] = useState<SlackerCheckResult | undefined>();
+  const [programChanged, setProgramChanged] = useState(false);
   const [rowError, setRowError] = useState<Partial<Record<SetupRowId, string | undefined>>>({});
   const [busy, setBusy] = useState<Busy>(null);
   const [picking, setPicking] = useState(false);
@@ -115,13 +116,21 @@ export function SlackerSettingsSection() {
     [config, modelLists],
   );
 
-  /** Save one row's answer. An old check result no longer describes what is saved, so it is dropped. */
+  /**
+   * Save one row's answer. An old check result no longer describes what is
+   * saved, so it is dropped; a new program location while Site Decoder is on
+   * also switches it off, and row 3 asks for the check again.
+   */
   async function saveRow(row: SetupRowId, body: Parameters<typeof api.patchSlackerSettings>[0]): Promise<boolean> {
     setBusy(row);
     setRowError((e) => ({ ...e, [row]: undefined }));
     try {
-      applyRows(await api.patchSlackerSettings(body));
+      // A different program has not passed its check: the same save switches Site Decoder off.
+      const off = view !== null && programChanges(view, body);
+      const saved = await api.patchSlackerSettings(off ? { ...body, enabled: false } : body);
+      applyRows(saved);
       setCheck(undefined);
+      if (off && !saved.enabled) setProgramChanged(true);
       await readStatus();
       return true;
     } catch {
@@ -161,8 +170,13 @@ export function SlackerSettingsSection() {
     try {
       result = await api.slackerCheck();
     } catch {
-      result = { ok: false, cause: "will-not-start" };
+      // The request itself failed (busy, or the server could not run it): that says nothing about the program.
+      setRowError((e) => ({ ...e, check: SETUP_LINES.couldNotCheck }));
+      setCheck(undefined);
+      setBusy(null);
+      return;
     }
+    setProgramChanged(false);
     if (result.ok && !view.enabled) {
       try {
         applyRows(await api.patchSlackerSettings({ enabled: true }));
@@ -185,8 +199,12 @@ export function SlackerSettingsSection() {
     setBusy("preset");
     setPresetMsg("");
     try {
-      const saved = await api.patchSlackerSettings(presetBody(p, view.env, MASK));
+      const body = presetBody(p, view.env, MASK);
+      // A preset that names a different program switches Site Decoder off, as a typed or chosen one does.
+      const off = programChanges(view, body);
+      const saved = await api.patchSlackerSettings(off ? { ...body, enabled: false } : body);
       applyRows(saved);
+      if (off && !saved.enabled) setProgramChanged(true);
       // Only the fields the preset named follow the save; other drafts stay as typed.
       if (p.home !== undefined) setHome(saved.home);
       if (p.extraArgs !== undefined) setArgs(saved.extraArgs.join("\n"));
@@ -242,6 +260,7 @@ export function SlackerSettingsSection() {
     enabled: view?.enabled ?? false,
     ready: status?.ready ?? false,
     check,
+    programChanged,
   });
   // A save the server refused shows on its own row, over what the row would otherwise say.
   const row = (id: SetupRowId): SetupRow => {

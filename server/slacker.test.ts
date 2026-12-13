@@ -21,7 +21,7 @@ import { npmShim } from "./providers/cli/testing.js";
 import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
 import { readAudit } from "./approval/audit.js";
 import { studioPaths } from "./config.js";
-import { detectSlackerInstall, slackerEnvRef, versionOf } from "./slacker.js";
+import { detectSlackerInstall, slackerEnvRef, startsWithProgramName, versionOf } from "./slacker.js";
 import { checkSlacker } from "../scripts/doctor.mjs";
 import type { SlackerCheckResult } from "../shared/slacker-setup.js";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
@@ -448,6 +448,51 @@ describe("versionOf", () => {
   });
 });
 
+describe("startsWithProgramName", () => {
+  it.each([["slacker 1.2.3 (build 6a247218)"], ["slacker: no sign-in\nmore"], ["slacker"]])("accepts %j", (out) => {
+    expect(startsWithProgramName(out)).toBe(true);
+  });
+
+  it.each([[""], ["slackerx 1.0"], ["Slacker 1.2.3"], ["other-tool: token expired"], ["note\nslacker 1.2.3 (build 6a247218)"]])("refuses %j", (out) => {
+    expect(startsWithProgramName(out)).toBe(false);
+  });
+});
+
+describe("a changed program switches Site Decoder off (PUT /api/slacker/settings)", () => {
+  const settings = async () => (await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body;
+
+  it.skipIf(IS_WIN)("a save that changes the program while on is stored off, even when it asks for on", async () => {
+    await boot();
+    await configure({});
+    const other = installScript(h!.fx.root, "other", `console.log("${VERSION_LINE}");`);
+
+    const saved = await h!.api<SlackerSettingsView>("PUT", "/slacker/settings", { command: other, enabled: true });
+
+    expect(saved.body).toMatchObject({ command: other, enabled: false });
+    expect(await settings()).toMatchObject({ command: other, enabled: false });
+    expect((await h!.api<SlackerStatus>("GET", "/slacker/status")).body.ready).toBe(false);
+  });
+
+  it("a save that leaves the program as it was keeps Site Decoder on", async () => {
+    await boot();
+    await configure({});
+
+    await h!.api("PUT", "/slacker/settings", { model: "other-model" });
+    await h!.api("PUT", "/slacker/settings", { command: slackerBin(h!.fx.root) });
+
+    expect((await settings()).enabled).toBe(true);
+  });
+
+  it("clearing the program while on switches it off too", async () => {
+    await boot();
+    await configure({});
+
+    await h!.api("PUT", "/slacker/settings", { command: "" });
+
+    expect(await settings()).toMatchObject({ command: "", enabled: false });
+  });
+});
+
 describe("Check it works (POST /api/slacker/check)", () => {
   it("refuses without the token", async () => {
     await boot();
@@ -498,12 +543,24 @@ describe("Check it works (POST /api/slacker/check)", () => {
     expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
   });
 
-  it.skipIf(IS_WIN)("a program that ends with an error is the wrong file, or no sign-in when it says so", async () => {
+  it.skipIf(IS_WIN)("a program that ends with an error is the wrong file, whatever words it prints", async () => {
     await boot();
     await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "bad", "process.exit(3);"), model: "m" });
     expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    // Sign-in words from a file that never named itself as the program do not count.
     await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "signin", 'console.error("Your credentials have expired"); process.exit(1);') });
-    expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "signin-out", 'console.log("other-tool: your token expired"); process.exit(1);') });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+  });
+
+  it.skipIf(IS_WIN)("the program itself ending with a sign-in error is no sign-in", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "own", `console.log("${VERSION_LINE}"); console.error("Your credentials have expired"); process.exit(1);`) });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: false, cause: "no-sign-in" });
   });
 
   it.skipIf(IS_WIN).each([

@@ -77,7 +77,7 @@ import { redactString, secretList, type SecretSource } from "./redact.js";
 import { SECRET_MASK, SECRET_REF_PREFIX, readSecretRefs, setSecretRefs } from "./secrets.js";
 import { RECIPE_NAME_RE, StageTracker, analyseRun, buildSlackerPrompt, checkSite, deriveRecipeName, findRecipe, listRecipes } from "./slacker-analysis.js";
 import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
-import { SETUP_QUESTIONS, type SetupCause, type SlackerCheckResult } from "../shared/slacker-setup.js";
+import { SETUP_QUESTIONS, programChanges, type SetupCause, type SlackerCheckResult } from "../shared/slacker-setup.js";
 
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const STOP_GRACE_MS = 3000;
@@ -102,6 +102,12 @@ const VERSION_LINE_RE = new RegExp(`^${PROGRAM_NAME} ([0-9]+(?:\\.[0-9]+){1,3}) 
 export function versionOf(stdout: string): string | undefined {
   const first = stdout.split("\n", 1)[0]?.replace(/\r$/, "") ?? "";
   return VERSION_LINE_RE.exec(first)?.[1];
+}
+
+/** Whether the first line a program printed starts with this program's own name, as its version line does. */
+export function startsWithProgramName(stdout: string): boolean {
+  const first = stdout.split("\n", 1)[0] ?? "";
+  return first === PROGRAM_NAME || first.startsWith(`${PROGRAM_NAME} `) || first.startsWith(`${PROGRAM_NAME}:`);
 }
 
 /** Words a program prints when it stops for want of a sign-in. */
@@ -767,7 +773,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
     }
     if (ran.spawnError !== undefined) return failed(ran.spawnError === "ENOENT" ? "not-found" : "will-not-start");
     if (ran.timedOut) return failed("will-not-start");
-    if (ran.code !== 0) return failed(SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
+    // Sign-in words count only from this program: any other file that fails is the wrong file, whatever it prints.
+    if (ran.code !== 0) return failed(startsWithProgramName(ran.stdout) && SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
     // A file that runs but does not answer with this program's version line is not the program.
     const version = versionOf(ran.stdout);
     if (version === undefined) return failed("wrong-file");
@@ -859,6 +866,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
    * removed (and its stored value deleted); a value equal to the mask keeps
    * the stored one; "" or null clears it (the key stays, and a run refuses
    * until it is filled in). Values go to secrets.json, names to config.json.
+   * A changed `command` while switched on is saved switched off (shared/slacker-setup.ts programChanges).
    */
   function saveSettings(body: Record<string, unknown>): SlackerSettingsView {
     const c = cfg();
@@ -876,6 +884,9 @@ export function createSlacker(deps: CreateSlackerDeps) {
     });
     if (!parsed.success) throw new SlackerError(400, parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
     const next = parsed.data;
+    // A different program has not passed "Check it works": while Site Decoder
+    // is on, such a save is stored switched off, whatever the body asked for.
+    if (programChanges({ enabled: c.enabled, command: c.command ?? "" }, { command: next.command ?? "" })) next.enabled = false;
     if (next.command) {
       // "~/..." is expanded first, so it is checked as the absolute path it names.
       const bad = slackerCommandProblem(expand(next.command));

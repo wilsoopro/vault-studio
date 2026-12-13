@@ -4,7 +4,7 @@
  * known causes a failed check may show.
  */
 import { describe, expect, it } from "vitest";
-import { SETUP_CAUSES, SETUP_LINES, SETUP_QUESTIONS, causeText, rowsDone, setupRows, type SetupCause, type SetupFacts } from "@shared/slacker-setup";
+import { SETUP_CAUSES, SETUP_LINES, SETUP_QUESTIONS, causeText, programChanges, rowsDone, setupRows, type SetupCause, type SetupFacts } from "@shared/slacker-setup";
 
 const words = (s: string): number => s.trim().split(/\s+/).length;
 /** Words the reader does not know; none may appear in a line they see. */
@@ -31,6 +31,24 @@ describe("the known causes", () => {
   it("every fix names a control the setup really has", () => {
     const controls = ["Choose the file", "Check it works", "Advanced"];
     for (const cause of causes) expect(controls.some((c) => SETUP_CAUSES[cause].fix.includes(c))).toBe(true);
+  });
+});
+
+describe("programChanges", () => {
+  const ON = { enabled: true, command: "/tools/decoder" };
+
+  it.each([
+    ["a different location", { command: "/tools/other" }, true],
+    ["a cleared location", { command: "" }, true],
+    ["the same location", { command: "/tools/decoder" }, false],
+    ["the same location with spaces around it", { command: " /tools/decoder " }, false],
+    ["a save that names no location", {}, false],
+  ] as const)("while on, %s", (_what, body, changes) => {
+    expect(programChanges(ON, body)).toBe(changes);
+  });
+
+  it("while off, a new location changes nothing: the check switches it on later", () => {
+    expect(programChanges({ ...ON, enabled: false }, { command: "/tools/other" })).toBe(false);
   });
 });
 
@@ -71,6 +89,17 @@ describe("setupRows", () => {
     expect(setupRows({ ...ALL, check: { ok: false, cause: "wrong-file" } }).check).toEqual({ state: "problem", line: causeText("wrong-file") });
     // A failure with no cause still says something useful.
     expect(setupRows({ ...ALL, check: { ok: false } }).check.line).toBe(causeText("will-not-start"));
+  });
+
+  it("row 3: no tick when the program is no longer there, even after a passed check", () => {
+    expect(setupRows({ ...ALL, installed: false }).check.state).toBe("todo");
+    expect(setupRows({ ...ALL, installed: false, check: { ok: true, version: "1.2.3" } }).check).toEqual({ state: "todo" });
+  });
+
+  it("row 3: a changed program asks for the check again, in one line that is not red", () => {
+    expect(setupRows({ ...ALL, enabled: false, programChanged: true }).check).toEqual({ state: "todo", line: "The program changed. Press Check it works." });
+    // A failed check since then shows its own red line instead.
+    expect(setupRows({ ...ALL, enabled: false, programChanged: true, check: { ok: false, cause: "wrong-file" } }).check.state).toBe("problem");
   });
 
   it("every line the rows can show is 12 words or fewer and in plain words", () => {
