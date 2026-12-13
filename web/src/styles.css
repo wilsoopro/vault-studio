@@ -6312,10 +6312,6 @@ div.vs-approval-item {
   margin: 0;
   font-size: 15px;
 }
-.vs-slk-lede {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
 .vs-slk-status {
   display: inline-flex;
   align-items: center;
@@ -6339,9 +6335,8 @@ div.vs-approval-item {
   font-size: 12px;
 }
 .vs-slk-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding: 0;
   border: none;
@@ -6350,7 +6345,11 @@ div.vs-approval-item {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 28px;
+}
+/* Each tick box keeps its help line directly under it, indented to the label. */
+.vs-slk-toggle .vs-slk-help {
+  margin: 0 0 0 24px;
 }
 .vs-slk-free summary {
   cursor: pointer;
@@ -6360,41 +6359,54 @@ div.vs-approval-item {
   display: grid;
   gap: 8px;
 }
+/* The four stages are one row of steps joined by a line (a stepper), not four boxes. */
 .vs-slk-stages {
   list-style: none;
-  margin: 10px 0;
+  margin: 14px 0 10px;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
 }
 .vs-slk-stage {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 8px;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-inset);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 20px 12px 0 0;
   color: var(--text-dim);
 }
 .vs-slk-stage-dot {
-  width: 10px;
-  height: 10px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid var(--border);
-  grid-row: span 2;
+  background: var(--bg-elevated);
+}
+/* The line from this step's dot to the next one. */
+.vs-slk-stage:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 18px;
+  right: 6px;
+  height: 2px;
+  background: var(--border);
+}
+.vs-slk-stage[data-state="done"]:not(:last-child)::before {
+  background: color-mix(in srgb, var(--ok) 60%, var(--border));
 }
 .vs-slk-stage-name {
+  display: block;
   font-weight: 600;
 }
 .vs-slk-stage-hint {
+  display: block;
   font-size: 12px;
 }
 .vs-slk-stage[data-state="active"] {
   color: var(--text);
-  border-color: var(--accent);
 }
 .vs-slk-stage[data-state="active"] .vs-slk-stage-dot {
   border-color: var(--accent);
@@ -6402,7 +6414,6 @@ div.vs-approval-item {
 }
 .vs-slk-stage[data-state="done"] {
   color: var(--text);
-  border-color: color-mix(in srgb, var(--ok) 60%, var(--border));
 }
 .vs-slk-stage[data-state="done"] .vs-slk-stage-dot {
   border-color: var(--ok);
@@ -6450,6 +6461,23 @@ div.vs-approval-item {
 }
 .vs-slk-recipe:last-child {
   border-bottom: none;
+}
+.vs-slk-recipe-name {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.vs-slk-where {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.vs-slk-where summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  width: fit-content;
+}
+.vs-slk-where p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
 }
 .vs-slk-steps {
   margin: 8px 0;
@@ -6511,8 +6539,24 @@ div.vs-approval-item {
   overflow-wrap: anywhere;
 }
 @media (max-width: 640px) {
+  /* Narrow screens: the same steps, top to bottom, joined by a line down the side. */
   .vs-slk-stages {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-direction: column;
+    gap: 10px;
+  }
+  .vs-slk-stage {
+    padding: 0 0 0 22px;
+  }
+  .vs-slk-stage-dot {
+    top: 3px;
+  }
+  .vs-slk-stage:not(:last-child)::before {
+    top: 17px;
+    bottom: -11px;
+    left: 5px;
+    right: auto;
+    width: 2px;
+    height: auto;
   }
   .vs-slk-tabs {
     display: flex;

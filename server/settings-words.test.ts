@@ -8,6 +8,8 @@
  *  - every help line (`data-help`, or the <Help> element) is 12 words or fewer.
  * A fold (<details>), an element marked data-words="advanced", and the
  * functions listed per file below are Advanced: technical words may show there.
+ * The Site Decoder setup section, its file picker and the Site Decoder page are
+ * held to the same two rules.
  * (It lives with the server tests, next to settings-paths.test.ts, because it
  * reads source files; web/src/lib/settings-words.test.ts checks the words
  * that come from constants.)
@@ -51,6 +53,12 @@ const BASICS_FILES: readonly BasicsFile[] = [
   { file: "components/PhonePairSection.tsx" },
   { file: "components/PhonePair.tsx" },
   { file: "components/PairedDevices.tsx" },
+  // Site Decoder: its setup section, the file picker it opens, and its page.
+  // The typed-in boxes and the less common settings open from folds.
+  { file: "components/SlackerSettingsSection.tsx" },
+  { file: "components/SiteDecoderSetup.tsx", advanced: ["TypeItIn", "AdvancedFold"] },
+  { file: "components/FilePicker.tsx" },
+  { file: "pages/Slacker.tsx" },
 ];
 
 /** Attributes whose value is never read by a person. */

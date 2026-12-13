@@ -72,7 +72,7 @@ export function FilePickerView(props: FilePickerViewProps) {
           {/* A modal moves focus into itself; focus goes back to the opener on close. */}
           <button type="button" className="vs-btn-ghost vs-btn" data-testid="file-picker-close" autoFocus onClick={props.onClose}>Cancel</button>
         </div>
-        <p style={{ margin: 0, fontSize: 12, color: "var(--text-dim)" }}>{FILE_PICKER_HELP}</p>
+        <p data-help style={{ margin: 0, fontSize: 12, color: "var(--text-dim)" }}>{FILE_PICKER_HELP}</p>
         {props.places.length > 1 && (
           <div className="vs-sd-controls" role="group" aria-label="Start from" data-testid="file-picker-places">
             <span style={{ fontSize: 12, color: "var(--text-dim)" }}>Start from:</span>

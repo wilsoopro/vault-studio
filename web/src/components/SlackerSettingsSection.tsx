@@ -276,7 +276,9 @@ export function SlackerSettingsSection() {
                 </button>
                 <button type="button" className="vs-btn-ghost vs-btn" disabled={working} data-testid="slacker-choose" onClick={() => setPicking(true)}>Choose the file</button>
               </div>
+              {/* A closed fold: the words scan reads it as Advanced, like any other fold. */}
               <TypeItIn
+                data-words="advanced"
                 summary="Type it in instead"
                 label="Where the program file is"
                 help="Paste the program file's full location (its path)."
@@ -301,6 +303,7 @@ export function SlackerSettingsSection() {
                 }}
               />
               <TypeItIn
+                data-words="advanced"
                 summary="Type a model ID instead"
                 label="Model ID"
                 help="The exact name your AI service gives this model."

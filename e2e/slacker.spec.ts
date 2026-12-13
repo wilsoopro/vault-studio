@@ -346,7 +346,9 @@ test("Start decoding runs the fake program through four stages and shows the rep
   await expect(page.getByTestId("slacker-status")).toHaveText("Ready");
   // Review m7: cookie import is off by default and says what it really imports.
   await expect(page.getByTestId("slacker-cookies")).not.toBeChecked();
-  await expect(page.getByTestId("slacker-cookies-note")).toHaveText("Copies your sign-ins for every site from Firefox into this run.");
+  await expect(page.getByTestId("slacker-cookies-note")).toHaveText("For pages behind a sign-in. Copies every site's sign-ins from Firefox.");
+  // What the page does is said once (the intro is skipped here), so no second card repeats it.
+  await expect(page.getByTestId("slacker-header")).toHaveCount(0);
   await expect(page.getByTestId("slacker-build")).toHaveText("Start decoding");
 
   await page.getByTestId("slacker-site").fill("https://example.test/reports");
@@ -358,6 +360,10 @@ test("Start decoding runs the fake program through four stages and shows the rep
     await expect(page.getByTestId(`slacker-stage-${s}`)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
   }
   await expect(page.getByTestId("slacker-end")).toHaveText("Finished.");
+  // The program's raw output is under a closed fold.
+  await expect(page.getByTestId("slacker-log")).toBeHidden();
+  await expect(page.getByTestId("slacker-log-toggle")).toHaveText("Technical details");
+  await page.getByTestId("slacker-log-toggle").click();
   await expect(page.getByTestId("slacker-log")).toContainText("## CAPTURE");
 
   await expect(page.getByTestId("slacker-impact")).toContainText("writes nothing");
@@ -370,6 +376,11 @@ test("Start decoding runs the fake program through four stages and shows the rep
   await page.getByTestId("slacker-results").getByTestId("slacker-add-mcp").click();
   await expect(page.getByTestId("slacker-results").getByTestId("slacker-added")).toContainText("off until you turn it on");
 
-  await expect(page.locator('[data-testid="slacker-recipe"][data-name="example_read_the_capacity_table"]')).toBeVisible();
+  // Saved steps: what it does is the title; the program's name for it is small, under it.
+  const saved = page.locator('[data-testid="slacker-recipe"][data-name="example_read_the_capacity_table"]');
+  await expect(saved).toBeVisible();
+  await expect(saved.getByTestId("slacker-recipe-title")).toHaveText("Reads the capacity table for a date.");
+  await expect(saved.getByTestId("slacker-recipe-name")).toHaveText("example_read_the_capacity_table");
+  await expect(page.getByTestId("slacker-recipes-where")).not.toHaveAttribute("open", "");
   await expect(page.getByTestId("slacker-history-run")).toHaveCount(1);
 });

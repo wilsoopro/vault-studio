@@ -57,7 +57,7 @@ const stepCount = (n: number): string => (n === 1 ? "1 step" : `${n} steps`);
 /** How a run ended, in one short line. */
 export function endLine(code: number | null | undefined, aborted: boolean | undefined): string {
   if (aborted) return "Stopped.";
-  return code === 0 ? "Finished." : "Stopped with a problem. Open the full log.";
+  return code === 0 ? "Finished." : "Stopped with a problem. Open Technical details.";
 }
 const LOG_LIMIT = 4000; // chunks kept in the page (the server keeps the full capped log)
 const POLL_MS = 1500;
@@ -198,6 +198,23 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
   );
 }
 
+/** One row of Saved steps: what it does as the title, the name the program gave it small and grey under that. */
+export function SavedStepsItem({ recipe: r, running, onUseAgain }: { recipe: SlackerRecipeSummary; running: boolean; onUseAgain: () => void }) {
+  return (
+    <li className="vs-slk-recipe" data-testid="slacker-recipe" data-name={r.name}>
+      <div className="vs-slk-row">
+        <strong data-testid="slacker-recipe-title">{r.description || r.name}</strong>
+        <span className={r.exportable ? "vs-chip vs-chip-ok" : "vs-chip"}>{stepsKind(r.type)}</span>
+        <span className="vs-home-dim">{stepCount(r.steps)}{r.createdAt ? ` · ${r.createdAt.slice(0, 10)}` : ""}</span>
+        <span className="vs-topbar-spacer" />
+        <button type="button" className="vs-btn-ghost vs-btn" disabled={running} title="Fills the form above with this site and request" onClick={onUseAgain}>Use again</button>
+      </div>
+      {r.description && <p className="vs-home-dim vs-slk-recipe-name mono" data-testid="slacker-recipe-name">{r.name}</p>}
+      {r.exportable && <ExportFlow recipe={r} />}
+    </li>
+  );
+}
+
 function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTab: (t: ResultTab) => void }) {
   const tabId = useId();
   return (
@@ -308,7 +325,8 @@ export function Slacker() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [log, setLog] = useState<{ s: "o" | "e"; t: string }[]>([]);
-  const [logOpen, setLogOpen] = useState(true);
+  // The program's raw output: closed until the reader asks for it.
+  const [logOpen, setLogOpen] = useState(false);
   const [runMsg, setRunMsg] = useState<{ text: string; fix?: string } | null>(null);
   const [endText, setEndText] = useState("");
   // Results.
@@ -509,22 +527,24 @@ export function Slacker() {
       </header>
       <SectionIntro view="slacker" />
 
-      <section className="vs-card vs-slk-card" aria-label="About" data-testid="slacker-header">
-        <p className="vs-slk-lede">Type a web address and what you want. Site Decoder maps the screens and data, then writes a report.</p>
-        {status && !status.ready && <SetupChecklist status={status} onSettings={() => openSettingsAt("slacker")} />}
-        {loadErr && <p className="vs-health-err" role="alert">This page did not load. Refresh it to try again.</p>}
-      </section>
+      {/* What the page does is said once, by the intro above; this card shows only when there is something to do. */}
+      {((status && !status.ready) || loadErr) && (
+        <section className="vs-card vs-slk-card" aria-label="Setup" data-testid="slacker-header">
+          {status && !status.ready && <SetupChecklist status={status} onSettings={() => openSettingsAt("slacker")} />}
+          {loadErr && <p className="vs-health-err" role="alert">This page did not load. Refresh it to try again.</p>}
+        </section>
+      )}
 
       <form className="vs-card vs-slk-card vs-slk-form" aria-label="Decode a site" data-testid="slacker-form" onSubmit={build}>
         <div>
           <label htmlFor={ids.site} className="vs-field-label">Web address</label>
           <input id={ids.site} className="vs-input" inputMode="url" autoComplete="url" placeholder="https://example.com/reports" aria-describedby={`${ids.site}-help`} data-testid="slacker-site" value={site} onChange={(e) => setSite(e.target.value)} />
-          <p id={`${ids.site}-help`} className="vs-home-dim vs-slk-help">The page to start from. Copy it from your browser.</p>
+          <p id={`${ids.site}-help`} className="vs-home-dim vs-slk-help" data-help>The page to start from. Copy it from your browser.</p>
         </div>
         <div>
           <label htmlFor={ids.goal} className="vs-field-label">What do you want from it?</label>
           <textarea id={ids.goal} className="vs-input" rows={3} placeholder="e.g. read the capacity table for today" aria-describedby={`${ids.goal}-help`} data-testid="slacker-goal" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          <p id={`${ids.goal}-help`} className="vs-home-dim vs-slk-help">Say it in your own words. One thing works best.</p>
+          <p id={`${ids.goal}-help`} className="vs-home-dim vs-slk-help" data-help>Say it in your own words. One thing works best.</p>
           {!goal.trim() && runs.length === 0 && (
             <div className="vs-slk-row" role="group" aria-label="Examples to try" data-testid="slacker-examples">
               <span className="vs-home-dim">Try:</span>
@@ -543,13 +563,20 @@ export function Slacker() {
         </div>
         <fieldset className="vs-slk-toggles">
           <legend className="vs-field-label">How it opens the site</legend>
-          <label><input type="checkbox" checked={browser} data-testid="slacker-browser" aria-describedby="slacker-browser-note" onChange={(e) => { setBrowser(e.target.checked); if (!e.target.checked) setImportCookies(false); }} /> Open pages in a browser</label>
-          <label><input type="checkbox" checked={incognito} data-testid="slacker-incognito" onChange={(e) => setIncognito(e.target.checked)} /> Private window</label>
-          <label><input type="checkbox" checked={importCookies} disabled={!browser} data-testid="slacker-cookies" aria-describedby="slacker-cookies-note" onChange={(e) => setImportCookies(e.target.checked)} /> Use my Firefox sign-ins</label>
+          <div className="vs-slk-toggle">
+            <label><input type="checkbox" checked={browser} data-testid="slacker-browser" aria-describedby="slacker-browser-note" onChange={(e) => { setBrowser(e.target.checked); if (!e.target.checked) setImportCookies(false); }} /> Open pages in a browser</label>
+            <p className="vs-home-dim vs-slk-help" data-help id="slacker-browser-note" data-testid="slacker-browser-note">The browser stays hidden while it works.</p>
+          </div>
+          <div className="vs-slk-toggle">
+            <label><input type="checkbox" checked={incognito} data-testid="slacker-incognito" aria-describedby="slacker-incognito-note" onChange={(e) => setIncognito(e.target.checked)} /> Private window</label>
+            <p className="vs-home-dim vs-slk-help" data-help id="slacker-incognito-note" data-testid="slacker-incognito-note">Uses a fresh window with nothing saved in it.</p>
+          </div>
+          <div className="vs-slk-toggle">
+            <label><input type="checkbox" checked={importCookies} disabled={!browser} data-testid="slacker-cookies" aria-describedby="slacker-cookies-note" onChange={(e) => setImportCookies(e.target.checked)} /> Use my Firefox sign-ins</label>
+            {/* The honest scope of the option (the program is told to import every Firefox cookie). Off by default. */}
+            <p className="vs-home-dim vs-slk-help" data-help id="slacker-cookies-note" data-testid="slacker-cookies-note">For pages behind a sign-in. Copies every site's sign-ins from Firefox.</p>
+          </div>
         </fieldset>
-        {browser && <p className="vs-home-dim vs-slk-help" id="slacker-browser-note" data-testid="slacker-browser-note">The browser stays hidden. Pages behind a sign-in need your Firefox sign-ins.</p>}
-        {/* The honest scope of the option (the program is told to import every Firefox cookie). Off by default. */}
-        <p className="vs-home-dim vs-slk-help" id="slacker-cookies-note" data-testid="slacker-cookies-note">Copies your sign-ins for every site from Firefox into this run.</p>
         <div className="vs-slk-row">
           <button type="submit" className="vs-btn" disabled={!canBuild} data-testid="slacker-build">{running ? "Decoding…" : "Start decoding"}</button>
           {!ready && status && <span className="vs-home-dim">Finish setup first.</span>}
@@ -592,7 +619,7 @@ export function Slacker() {
             ))}
           </ol>
           <details className="vs-slk-log-box" open={logOpen} onToggle={(e) => setLogOpen((e.target as HTMLDetailsElement).open)}>
-            <summary data-testid="slacker-log-toggle">Full log</summary>
+            <summary data-testid="slacker-log-toggle">Technical details</summary>
             <pre
               ref={logRef}
               className="vs-svc-log vs-slk-log mono"
@@ -612,28 +639,21 @@ export function Slacker() {
       {analysis && <Results a={analysis} tab={tab} setTab={setTab} />}
 
       <section className="vs-card vs-slk-card" aria-label="Saved steps" data-testid="slacker-recipes">
-        <div className="vs-slk-row">
-          <h3>Saved steps</h3>
-          {status?.recipesDir && <span className="vs-home-dim">Kept in <span className="mono">{status.recipesDir}</span></span>}
-        </div>
+        <h3>Saved steps</h3>
         {recipes.length === 0 ? (
           <p className="vs-home-dim">Nothing saved yet. Decode a site above.</p>
         ) : (
           <ul className="vs-slk-list">
             {recipes.map((r) => (
-              <li key={r.file} className="vs-slk-recipe" data-testid="slacker-recipe" data-name={r.name}>
-                <div className="vs-slk-row">
-                  <strong className="mono">{r.name}</strong>
-                  <span className={r.exportable ? "vs-chip vs-chip-ok" : "vs-chip"}>{stepsKind(r.type)}</span>
-                  <span className="vs-home-dim">{stepCount(r.steps)}{r.createdAt ? ` · ${r.createdAt.slice(0, 10)}` : ""}</span>
-                  <span className="vs-topbar-spacer" />
-                  <button type="button" className="vs-btn-ghost vs-btn" disabled={running} title="Fills the form above with this site and request" onClick={() => prefill(r)}>Use again</button>
-                </div>
-                {r.description && <p className="vs-home-dim">{r.description}</p>}
-                {r.exportable && <ExportFlow recipe={r} />}
-              </li>
+              <SavedStepsItem key={r.file} recipe={r} running={running} onUseAgain={() => prefill(r)} />
             ))}
           </ul>
+        )}
+        {status?.recipesDir && (
+          <details className="vs-slk-where" data-testid="slacker-recipes-where">
+            <summary>Where these are kept</summary>
+            <p className="vs-home-dim">Kept in <span className="mono">{status.recipesDir}</span></p>
+          </details>
         )}
       </section>
 

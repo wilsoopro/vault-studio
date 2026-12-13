@@ -270,7 +270,7 @@ export function outlineText(a: SlackerAnalysis, rec: SlackerRunSummary): string 
     lines.push(a.recipe.exportable ? "Exportable: yes (Site Decoder page > Recipe > Export to MCP server)." : "Exportable: no (agentic recipe; needs a model each run).");
   } else lines.push("No recipe was saved.");
   lines.push("", "## Impact", a.impact ?? "No impact summary was written.");
-  lines.push("", "Full log and results: open the Site Decoder page and pick this run under History.");
+  lines.push("", "Technical details and results: open the Site Decoder page and pick this run under History.");
   return lines.join("\n");
 }
 

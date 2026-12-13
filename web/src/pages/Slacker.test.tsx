@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { SlackerStatus } from "@shared/types";
+import type { SlackerRecipeSummary, SlackerStatus } from "@shared/types";
 import { SETUP_QUESTIONS } from "@shared/slacker-setup";
-import { SetupChecklist, endLine, pageSetupRows, runOutcome, stepsKind } from "./Slacker";
+import { SavedStepsItem, SetupChecklist, endLine, pageSetupRows, runOutcome, stepsKind } from "./Slacker";
 
 const NEW: SlackerStatus = { configured: false, hasCommand: false, hasModel: false, detected: true, installed: false, enabled: false, ready: false, recipesDir: "~/x/recipes", running: false, missingEnv: [] };
 const checklist = (s: SlackerStatus): string => renderToStaticMarkup(<SetupChecklist status={s} onSettings={() => {}} />);
@@ -47,8 +47,8 @@ describe("plain endings", () => {
   it.each([
     [0, false, "Finished."],
     [0, true, "Stopped."],
-    [3, false, "Stopped with a problem. Open the full log."],
-    [null, undefined, "Stopped with a problem. Open the full log."],
+    [3, false, "Stopped with a problem. Open Technical details."],
+    [null, undefined, "Stopped with a problem. Open Technical details."],
   ] as const)("endLine(%s, %s) is %s", (code, aborted, text) => {
     expect(endLine(code, aborted)).toBe(text);
   });
@@ -67,5 +67,24 @@ describe("plain endings", () => {
     expect(stepsKind("programmatic")).toBe("Runs by itself");
     expect(stepsKind("agentic")).toBe("Needs an AI each time");
     expect(stepsKind("other")).toBe("other");
+  });
+});
+
+describe("SavedStepsItem", () => {
+  const RECIPE: SlackerRecipeSummary = { name: "example_read_table", file: "example_read_table.json", type: "agentic", description: "Reads the capacity table for a date.", exportable: false, steps: 2 };
+  const item = (r: SlackerRecipeSummary): string => renderToStaticMarkup(<SavedStepsItem recipe={r} running={false} onUseAgain={() => {}} />);
+
+  it("shows what the steps do as the title, and the raw name small and grey under it", () => {
+    const html = item(RECIPE);
+
+    expect(html).toMatch(/<strong data-testid="slacker-recipe-title">Reads the capacity table for a date\.<\/strong>/);
+    expect(html).toMatch(/<p class="vs-home-dim vs-slk-recipe-name mono" data-testid="slacker-recipe-name">example_read_table<\/p>/);
+  });
+
+  it("with no description the name is the title and is not said twice", () => {
+    const html = item({ ...RECIPE, description: "" });
+
+    expect(html).toMatch(/<strong data-testid="slacker-recipe-title">example_read_table<\/strong>/);
+    expect(html).not.toContain("slacker-recipe-name");
   });
 });
