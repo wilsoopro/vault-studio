@@ -1214,8 +1214,8 @@ export const api = {
   /** Replace sync.repos (each a git top level inside a root). */
   saveSyncRepos: (repos: string[]) => req<FoldersSaveResult & { config: PublicConfig }>("/api/config/sync", { method: "PUT", body: JSON.stringify({ repos }) }),
   /** One level of sub-folders for the picker (scope "roots" stays inside the workspace roots). */
-  listDirs: (path: string | undefined, scope: "home" | "roots" = "home") =>
-    req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
+  listDirs: (path: string | undefined, scope: "home" | "roots" = "home", files = false) =>
+    req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${files ? "&files=1" : ""}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
   /** Whether a folder is already an allowed folder or inside one; `path` comes back resolved. */
   folderInside: (path: string) => req<FsInsideResponse>(`/api/fs/inside?path=${encodeURIComponent(path)}`),
   /* ---------------- S4: Artifacts view ---------------- */
