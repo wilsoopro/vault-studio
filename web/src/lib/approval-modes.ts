@@ -54,7 +54,8 @@ export const UNTIMED_MODE_NOTE = `${SAFETY_WORDS[TIMED_MODE].help} No timer runs
  * The timed mode's warning in the chat menu, kept in full: it changes every
  * chat, not just this one, and the denylist is the only thing left.
  */
-export const TIMED_MODE_WARNING = "Every chat in Vault Studio runs every tool without asking, for the time you pick. The denylist still blocks.";
+// Engine step 2b: a send still asks in this mode, so "every tool" would be false.
+export const TIMED_MODE_WARNING = "Every chat in Vault Studio runs tools without asking, for the time you pick. A send still asks. The denylist still blocks.";
 
 /**
  * What the approval chip and menu say for a chat on an agent CLI. Every CLI's
