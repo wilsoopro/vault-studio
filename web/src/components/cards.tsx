@@ -11,6 +11,7 @@ import { renderMarkdown, highlightCodeBlocks, markdownBlocks } from "../lib/mark
 import type { ThemeId } from "../lib/theme";
 import { copyText } from "../lib/clipboard";
 import { SHELL_UNCONFINED_NOTE } from "@shared/types";
+import { SAFETY_WORDS, TIMED_MODE_SHORT } from "../lib/approval-modes";
 
 /**
  * ui-themes: the code-block Copy button lives inside the markdown HTML string,
@@ -119,8 +120,8 @@ function argsPreview(args: Record<string, unknown>): string {
 export function ShellIsolationNote({ mode, approval }: { mode: "bwrap" | "none" | undefined; approval?: string }) {
   if (mode === undefined) return null;
   // Not boxed in is normal on Windows, so it reads grey. It turns red only
-  // when the chosen approval mode would also run a shell command without asking.
-  const risky = mode === "none" && shellRunsUnasked(approval);
+  // at the two loosest approval modes (see shellNoteIsUrgent).
+  const risky = mode === "none" && shellNoteIsUrgent(approval);
   return (
     <div role="note" data-testid="shell-isolation-note" data-tone={risky ? "danger" : "neutral"} style={{ marginTop: 4, fontSize: 12, color: risky ? "var(--danger)" : "var(--text-dim)" }}>
       {mode === "none" ? SHELL_NOT_BOXED_LINE : "Commands are boxed in."}
@@ -129,7 +130,7 @@ export function ShellIsolationNote({ mode, approval }: { mode: "bwrap" | "none" 
         <summary className="vs-link" style={{ cursor: "pointer", width: "fit-content" }}>Learn more</summary>
         <p style={{ margin: "4px 0 0" }}>
           {mode === "none"
-            ? `Shell isolation: bwrap missing, so commands run unconfined. ${SHELL_UNCONFINED_NOTE} In trust and yolo a shell command runs without asking.`
+            ? `Shell isolation: bwrap missing, so commands run unconfined. ${SHELL_UNCONFINED_NOTE} ${SHELL_ASK_LINE}`
             : "Shell isolation: bwrap. A shell command runs read-only outside your roots, with the credential folders and the data home hidden and its own process view; the network stays on."}
           {" "}More in docs/SECURITY.md.
         </p>
@@ -141,8 +142,18 @@ export function ShellIsolationNote({ mode, approval }: { mode: "bwrap" | "none" 
 /** The plain line shown when shell commands have no OS sandbox on this computer. */
 export const SHELL_NOT_BOXED_LINE = "Commands are not boxed in. On Windows this is normal. Keep Ask before changes on.";
 
-/** The approval modes in which a shell command can run without a question first. */
-export function shellRunsUnasked(approval: string | undefined): boolean {
+/**
+ * Which levels ask before a shell command (server/approval/engine.ts): only
+ * the timed mode runs it unasked; "trust" asks, until the shell is approved
+ * for the chat.
+ */
+export const SHELL_ASK_LINE = `In ${TIMED_MODE_SHORT} a command runs without asking. In ${SAFETY_WORDS.trust.label}, Studio asks first. After Approve for this chat, later commands in that chat run without asking.`;
+
+/**
+ * The approval modes in which the not-boxed-in note turns red.
+ * Red at "trust" is an owner ruling: one "Approve for this chat" there lets later commands run unasked.
+ */
+export function shellNoteIsUrgent(approval: string | undefined): boolean {
   return approval === "trust" || approval === "yolo";
 }
 

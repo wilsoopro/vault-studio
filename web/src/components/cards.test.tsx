@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProviderMessageSchema, SHELL_UNCONFINED_NOTE, SseEventSchema } from "@shared/types";
 import type { ToolItem } from "../store";
-import { SHELL_NOT_BOXED_LINE, ShellIsolationNote, shellRunsUnasked, ToolCallCard } from "./cards";
+import { SHELL_ASK_LINE, SHELL_NOT_BOXED_LINE, ShellIsolationNote, shellNoteIsUrgent, ToolCallCard } from "./cards";
 
 const shell = (extra: Partial<ToolItem> = {}): ToolItem => ({ kind: "tool", id: "t1", name: "shell", args: { command: "ls" }, result: "[exit 0]\nok", isError: false, ...extra });
 
@@ -46,7 +46,18 @@ describe("Fix3: the Settings approval-mode shell isolation line", () => {
     expect(renderToStaticMarkup(<ShellIsolationNote mode={undefined} />)).toBe("");
   });
 
-  it("is grey by default and red only when the approval mode runs shell commands without asking", () => {
+  it("names No limits as the level that runs commands unasked, and does not say that of Don't ask", () => {
+    const fold = renderToStaticMarkup(<ShellIsolationNote mode="none" approval="trust" />).split("<details")[1]!.replace(/&#x27;/g, "'");
+    expect(fold).toContain(SHELL_ASK_LINE);
+    expect(fold).toContain("In No limits a command runs without asking.");
+    expect(fold).toContain("In Don't ask, Studio asks first.");
+    expect(fold).not.toMatch(/In Don't ask[^.]*(without asking|unasked)/);
+    expect(fold).not.toMatch(/trust and yolo/);
+    // The one way a command runs unasked below No limits: approval for the chat.
+    expect(fold).toContain("After Approve for this chat, later commands in that chat run without asking.");
+  });
+
+  it("is grey by default and red only at the two loosest approval modes", () => {
     for (const approval of [undefined, "ask", "trust-reads"]) {
       expect(renderToStaticMarkup(<ShellIsolationNote mode="none" approval={approval} />)).toContain('data-tone="neutral"');
     }
@@ -57,7 +68,7 @@ describe("Fix3: the Settings approval-mode shell isolation line", () => {
     }
     // Boxed in is never red, whatever the mode.
     expect(renderToStaticMarkup(<ShellIsolationNote mode="bwrap" approval="yolo" />)).toContain('data-tone="neutral"');
-    expect(shellRunsUnasked("trust")).toBe(true);
-    expect(shellRunsUnasked("trust-reads")).toBe(false);
+    expect(shellNoteIsUrgent("trust")).toBe(true);
+    expect(shellNoteIsUrgent("trust-reads")).toBe(false);
   });
 });
