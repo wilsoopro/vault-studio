@@ -23,6 +23,11 @@ describe("ToolsBoard", () => {
     expect(html).not.toContain('data-testid="tool-tile-slacker"');
     expect(html).toContain('data-testid="tools-check-all"');
     expect(html).toContain("Not checked yet. Click Check all to start.");
+    // The same plain words as the Connections list: one source for both.
+    expect(html).toContain(">AI tools on this computer<");
+    expect(html).toContain(">AI services with a key<");
+    expect(html).toContain("<strong>Apps</strong>");
+    expect(html).not.toMatch(/MCP tools|Model access|>Agent CLIs</);
     expect(html).not.toMatch(/<input|type="password"/);
     // Nothing offers an Install or Sign in before a check has said what is true.
     expect(html).not.toContain('data-testid="tool-install-');

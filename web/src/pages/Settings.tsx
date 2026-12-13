@@ -40,7 +40,7 @@ import { ThemePicker } from "../components/ThemePicker";
 import { PhonePairSection } from "../components/PhonePairSection";
 import { UpdateSection } from "../components/UpdateSection";
 import { HomeSettingsSection } from "../components/HomeSettingsSection";
-import { FoldersSection } from "../components/FoldersSection";
+import { CodeProjectsSection, FoldersSection } from "../components/FoldersSection";
 import { SkillsSection } from "../components/SkillsSection";
 import { DataPrivacySection, RetentionSection } from "../components/DataSettingsSection";
 import { JarvisSettingsSection } from "../components/JarvisSettingsSection";
@@ -735,7 +735,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       {/* Provider cards, add a provider, model prices: under Advanced when Settings hosts the editor. */}
       {place(host?.advancedSlot, (
       <div data-testid="providers-advanced" data-words="advanced">
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Providers and prices</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 8 }}>AI services and prices</h3>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
         A provider is an AI service that answers your chats, such as AWS Bedrock. Changes work as soon as you press Save changes, with no restart.
         They are kept in <span className="mono">$VAULT_STUDIO_HOME/config.json</span>.
@@ -868,7 +868,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
                 <input
                   className="vs-input"
                   data-testid={`provider-${name}-binaryPath`}
-                  placeholder="absolute path to the CLI program for this entry; blank = the shared Agent CLIs setting"
+                  placeholder="absolute path to the CLI program for this entry; blank = the shared setting under AI tools on this computer"
                   value={d.binaryPath ?? ""}
                   onChange={(e) => patch(name, "binaryPath", e.target.value)}
                 />
@@ -1144,9 +1144,9 @@ export function CliToolsSection() {
 
   return (
     <section data-testid="cli-tools-section" style={{ marginTop: 6, marginBottom: 16 }}>
-      <h4 style={{ fontSize: 14, marginBottom: 4 }}>Agent CLIs</h4>
+      <h4 style={{ fontSize: 14, marginBottom: 4 }}>AI tools on this computer</h4>
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0 }}>
-        Agent CLIs are AI programs installed on this computer, such as Claude Code. This list shows whether each is signed in. Press{" "}
+        These are AI programs installed on this computer, such as Claude Code (agent CLIs). This list shows whether each is signed in. Press{" "}
         <strong>Sign in</strong> and finish in the window that opens; Studio checks again when you come back. <strong>Make default</strong> makes
         a tool the one new chats use. Signing in happens in the tool&apos;s own window: Studio never sees your password.
       </p>
@@ -1434,6 +1434,8 @@ function SettingsBody({ page }: { page: boolean }) {
         }
         advanced={
           <>
+            {/* For people who write code: the Command Centre's code projects. */}
+            <CodeProjectsSection />
             {/* Overhaul W3-H: session + capture retention, and where data lives. */}
             <RetentionSection />
             <DataPrivacySection />

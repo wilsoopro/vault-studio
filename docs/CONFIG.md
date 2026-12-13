@@ -83,7 +83,7 @@ Three things to know when reading this page:
 ## Provider config
 
 Each entry in `providers` has a `type` and type-specific fields. **Everything is
-editable in the UI** (Settings → Tools & connections → Advanced → Providers and prices) as well as in this file; the UI
+editable in the UI** (Settings → Tools & connections → Advanced → AI services and prices) as well as in this file; the UI
 writes the same config.json (and routes API keys to a separate 0600 secret
 file — see below).
 
@@ -141,7 +141,7 @@ file — see below).
   settings for this entry only; blank removes them. Studio never performs the
   sign-in. Each sign-in sees only what you send it.
 
-  The self-serve route writes the same entry: Settings → Tools & connections → Advanced → Agent CLIs → the row's
+  The self-serve route writes the same entry: Settings → Tools & connections → Advanced → AI tools on this computer → the row's
   **Add a second account** (`POST /api/cli/<id>/accounts/sign-in` makes
   `~/.<id>-<label>` and opens the CLI's sign-in with its variable set;
   `POST /api/cli/<id>/accounts` probes that folder and adds
@@ -151,7 +151,7 @@ file — see below).
 
 ### Agent CLIs: chat, builds and "use my own agents & plugins" (W1-B)
 
-Settings → Tools & connections → Advanced → Agent CLIs has four rows, in this order: Claude Code, Kiro CLI,
+Settings → Tools & connections → Advanced → AI tools on this computer has four rows, in this order: Claude Code, Kiro CLI,
 Antigravity CLI, Codex CLI. Each shows its status (Not installed / Installed,
 sign-in not checked / Sign-in needed / Signed in, the same words as the Tools
 board), a one-line next step and a **Chat default** chip on the default tool.
@@ -442,7 +442,7 @@ paths or skill text.
 All of these are **unset by default**; nothing personal ships in the repo.
 They are editable in **Settings → Workspace → Home and notes** (saved through `POST
 /api/config/home`, which changes only these keys) as well as in config.json.
-A Settings → Tools & connections → Advanced → Providers and prices save that does not mention them leaves them as they
+A Settings → Tools & connections → Advanced → AI services and prices save that does not mention them leaves them as they
 are; sending a key as `null` clears it.
 
 ```jsonc
@@ -2075,7 +2075,7 @@ and lessons in their own views.
 returns it with your home directory written as `~`) and where each export and
 import lives: Files (upload, Import knowledge), Userscripts (Export / Import
 pack), Lessons (Export / Import), CI Engine (Export / Import events) and
-Settings → Tools & connections → Advanced → Providers and prices (Import prices).
+Settings → Tools & connections → Advanced → AI services and prices (Import prices).
 
 **Automation time zone.** Cron schedules fire in the **server's** local time
 zone. The job form's "next 3 runs" preview is drawn in your browser's zone,

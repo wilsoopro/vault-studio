@@ -98,7 +98,7 @@ const RULES: Rule[] = [
     test: /home directory not found/i,
     result: {
       title: "Kiro CLI couldn't start",
-      hint: "Kiro CLI could not start in the private folder Studio gives it for a chat. Open Settings, find Kiro CLI under Agent CLIs, turn on \"Use my own agents & plugins\", then send again.",
+      hint: "Kiro CLI could not start in the private folder Studio gives it for a chat. Open Settings, find Kiro CLI under AI tools on this computer, turn on \"Use my own agents & plugins\", then send again.",
       action: { kind: "open-providers", label: "Open Settings" },
     },
   },

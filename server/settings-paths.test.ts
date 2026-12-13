@@ -105,13 +105,13 @@ describe("Settings paths", () => {
   it.each([
     ["dailyBrief", "web/src/components/HomeSettingsSection.tsx", ">Daily brief</legend>"],
     ["calendar", "web/src/components/HomeSettingsSection.tsx", ">Work hours and calendar</legend>"],
-    ["cliPanel", "web/src/components/HomeSettingsSection.tsx", ">CLI panel</legend>"],
+    ["cliPanel", "web/src/components/HomeSettingsSection.tsx", ">Command panel</legend>"],
     ["digests", "web/src/components/HomeSettingsSection.tsx", ">Digests</legend>"],
     ["voice", "web/src/components/JarvisSettingsSection.tsx", ">Voice commands</h3>"],
     ["siteDecoder", "web/src/components/SlackerSettingsSection.tsx", ">Site Decoder</h3>"],
     ["skills", "web/src/components/SkillsSection.tsx", ">Skills</h3>"],
-    ["agentClis", "web/src/pages/Settings.tsx", ">Agent CLIs</h4>"],
-    ["providersAndPrices", "web/src/pages/Settings.tsx", ">Providers and prices</h3>"],
+    ["agentClis", "web/src/pages/Settings.tsx", ">AI tools on this computer</h4>"],
+    ["providersAndPrices", "web/src/pages/Settings.tsx", ">AI services and prices</h3>"],
   ] as const)("%s ends in a heading that the section draws", (key, file, heading) => {
     const last = SETTINGS_PATHS[key].split(" > ").at(-1)!;
 

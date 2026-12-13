@@ -65,7 +65,7 @@ npm run start:api
 ### Agent CLIs
 
 Each CLI runs with your own sign-in. In **Settings → Tools & connections →
-Advanced → Agent CLIs**, each row
+Advanced → AI tools on this computer**, each row
 shows **Not installed**, **Installed, sign-in not checked**, **Sign-in needed** or
 **Signed in**, plus a one-line next step. **Sign in** opens the tool's own
 sign-in window on Windows, from loopback only. Studio never sees your password

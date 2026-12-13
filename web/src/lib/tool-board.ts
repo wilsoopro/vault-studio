@@ -115,7 +115,8 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
   }
   return {
     id: "mcp",
-    name: "MCP tools",
+    // The same word the Connections list and Settings > Apps use.
+    name: "Apps",
     blurb: "Outlook, Google, Slack, AWS, GitHub",
     status,
     facts,
@@ -127,7 +128,7 @@ export function mcpTile(servers: McpServerPublic[] | undefined, failed: boolean)
 
 /* ------------------------- the Connections page's list ------------------------- */
 
-/** The group names on the Connections page (Settings keeps its own board titles). */
+/** The group names, one source for the Connections list and the Settings board (only the last differs there). */
 export const PLAIN_GROUPS = { clis: "AI tools on this computer", models: "AI services with a key", extras: "Other tools" } as const;
 
 /** The longer status words, said the short way the Connections list uses. Words not listed are already plain. */
@@ -138,14 +139,6 @@ const PLAIN_STATUS: Record<string, string> = {
   "Installed, sign-in not checked": "Not tested yet",
   "Saved · not tested": "Not tested yet",
 };
-
-/** Tile names said the way the Connections list and Settings say them. Names not listed are already plain. */
-const PLAIN_NAMES: Record<string, string> = { "MCP tools": "Apps" };
-
-/** A tile's name in the Connections list's words. */
-export function plainName(name: string): string {
-  return PLAIN_NAMES[name] ?? name;
-}
 
 /** A tile's status in the Connections list's words. The tone (and so the evidence rule) is unchanged. */
 export function plainStatus(state: ConnectionState): ConnectionState {

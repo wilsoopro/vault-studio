@@ -48,6 +48,10 @@ describe("the Connections list's words", () => {
     expect(PLAIN_GROUPS.models).toBe("AI services with a key");
   });
 
+  it("the connected-apps tile is named Apps, as Settings names the page it opens", () => {
+    expect(mcpTile(undefined, false).name).toBe("Apps");
+  });
+
   it.each([
     ["Not checked", "Not checked"],
     ["Not installed", "Not installed"],

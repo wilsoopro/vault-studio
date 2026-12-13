@@ -60,7 +60,17 @@ export function removeRoot(roots: readonly string[], remove: string): string[] |
   return next.length === 0 ? { error: "Keep at least one folder: the agent tools need a workspace root." } : next;
 }
 
-/** The Brain roots textarea (one folder per line) with `add` appended unless it is already a line. */
+/** The Brain roots (kept as one folder per line) as a list, for the rows Settings shows. */
+export function brainLines(text: string): string[] {
+  return text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+}
+
+/** The Brain roots without `remove`. */
+export function removeBrainLine(text: string, remove: string): string {
+  return brainLines(text).filter((l) => l !== remove).join("\n");
+}
+
+/** The Brain roots (one folder per line) with `add` appended unless it is already a line. */
 export function addBrainLine(text: string, add: string): string {
   const lines = text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   return lines.includes(add) ? lines.join("\n") : [...lines, add].join("\n");

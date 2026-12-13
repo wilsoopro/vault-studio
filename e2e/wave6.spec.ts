@@ -171,8 +171,10 @@ test.describe("wave 6", () => {
     await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
     await page.getByTestId("home-timezone").fill("Asia/Singapore");
-    // The daily brief and CLI panel fields sit in the More fold of Home and notes.
+    // The daily brief and command panel fields sit in the More fold of Home and notes.
+    await expect(page.getByTestId("home-more-toggle")).toHaveText("More: daily brief, work hours, command panel, digests");
     await page.getByTestId("home-more-toggle").click();
+    await expect(page.getByTestId("home-cli-settings").locator("legend")).toHaveText("Command panel");
     await page.getByTestId("brief-mail-server").fill("fake-mail");
     await page.getByTestId("brief-mail-tool").fill("list_messages");
     await page.getByTestId("brief-mail-args").fill('{"folder":"Inbox"}');

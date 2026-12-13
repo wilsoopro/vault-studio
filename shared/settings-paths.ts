@@ -27,9 +27,9 @@ export const SETTINGS_PATHS = {
   /** Apps (MCP servers): add, turn on, test. */
   apps: path(TOOLS, "Apps"),
   /** Provider cards and model prices. */
-  providersAndPrices: path(TOOLS, ADVANCED, "Providers and prices"),
+  providersAndPrices: path(TOOLS, ADVANCED, "AI services and prices"),
   /** AI tools on this computer (agent CLIs). */
-  agentClis: path(TOOLS, ADVANCED, "Agent CLIs"),
+  agentClis: path(TOOLS, ADVANCED, "AI tools on this computer"),
   siteDecoder: path(TOOLS, ADVANCED, "Site Decoder"),
   skills: path(TOOLS, ADVANCED, "Skills"),
   /** The saved agents: instructions, tools, apps, safety level. */
@@ -40,7 +40,8 @@ export const SETTINGS_PATHS = {
   notes: path(WORKSPACE, NOTES),
   dailyBrief: path(WORKSPACE, NOTES, "Daily brief"),
   calendar: path(WORKSPACE, NOTES, "Work hours and calendar"),
-  cliPanel: path(WORKSPACE, NOTES, "CLI panel"),
+  /** The limits of the page that runs programs by name (the CLI panel). */
+  cliPanel: path(WORKSPACE, NOTES, "Command panel"),
   digests: path(WORKSPACE, NOTES, "Digests"),
   voice: path(ASSISTANT, ADVANCED, "Voice commands"),
 } as const;

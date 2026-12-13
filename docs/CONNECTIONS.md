@@ -31,7 +31,7 @@ up**. Use the provider's own browser/terminal login.
 
 In Simple view the page shows only this list. Under **Show all tools** it also has one **Guides** fold with the
 sign-in guides. In **Guides > Set up AI tools on this computer**, or in
-**Settings → Tools & connections → Advanced → Agent CLIs**, **Sign in** on an installed
+**Settings → Tools & connections → Advanced → AI tools on this computer**, **Sign in** on an installed
 tool opens its own sign-in window on Windows, from loopback only. Studio never
 sees your password and checks again when its window gets focus. A saved toggle
 is configuration, not access.
@@ -80,7 +80,7 @@ Claude Code keeps its sign-in and settings in one config folder (`~/.claude`,
 or wherever `CLAUDE_CONFIG_DIR` points). A second folder is a second sign-in.
 Studio can run a second `cli` provider entry against it.
 
-**Self-serve (Settings → Tools & connections → Advanced → Agent CLIs → Claude Code → Advanced → Add a second
+**Self-serve (Settings → Tools & connections → Advanced → AI tools on this computer → Claude Code → Advanced → Add a second
 account):** type a label such as `personal`, press **1. Open sign-in window**
 (Studio makes `~/.claude-personal` and opens Claude Code's own sign-in with
 `CLAUDE_CONFIG_DIR` pointing at it; sign in there and close the window), then
@@ -107,7 +107,7 @@ The same steps by hand:
    ```
 
    then `/login` with the personal account, `/status` to check it, and quit.
-3. In Settings → Tools & connections → Advanced → Providers and prices, add a provider named e.g. `claude-personal` of type
+3. In Settings → Tools & connections → Advanced → AI services and prices, add a provider named e.g. `claude-personal` of type
    Agent CLI, CLI Claude Code, and open **Second account for this CLI**: enter the
    same folder as **Config folder** and, if it is a different install, the
    program's full path as **Program path**. Save, then **Check it works**: for a

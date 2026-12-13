@@ -222,9 +222,10 @@ folders alone does not isolate a program that is already running.
   nothing. Studio never spawns them itself.
 - **Settings:** four groups, each with an **Advanced** part that starts closed.
   **Tools & connections**: Your AI and Apps; Advanced holds the board of every
-  tool, providers and prices, Agent CLIs and Skills. **Workspace**: Folders, and
-  Home and notes (your name and timezone, work hours, the notes vault, the
-  Morning brief block and the CLI panel limits); Advanced holds retention and
+  tool, AI services and prices, AI tools on this computer and Skills.
+  **Workspace**: Folders, and Home and notes (your name and timezone, work
+  hours, the notes vault, the Morning brief block and the command panel
+  limits); Advanced holds the Command Centre's code projects, retention and
   Data & privacy. **Assistant**: Safety level and Agents; Advanced holds the
   timed "No limits" setting and Voice commands. **Look & devices**: Appearance
   and Phone; Advanced holds Updates.

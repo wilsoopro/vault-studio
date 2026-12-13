@@ -44,7 +44,8 @@ const BASICS_FILES: readonly BasicsFile[] = [
   // The agent form's tool and app choices; the typed lists are in folds.
   { file: "components/AgentAccess.tsx" },
   { file: "lib/agent-access.ts" },
-  { file: "components/FoldersSection.tsx" },
+  // The code projects list is drawn under Workspace > Advanced.
+  { file: "components/FoldersSection.tsx", advanced: ["CodeProjectsSection"] },
   { file: "components/FolderPicker.tsx" },
   { file: "components/HomeSettingsSection.tsx" },
   // The "No limits" tick is under Assistant > Advanced.
@@ -172,12 +173,15 @@ describe("Settings Basics words", () => {
     expect(long).toEqual([]);
   });
 
-  it("the scan reads a fold as Advanced and a marked element as Advanced", () => {
-    const folders = read({ file: "components/FoldersSection.tsx" }).words.map((w) => w.text);
+  it("the scan reads a fold as Advanced and a listed function as Advanced", () => {
+    const folders = read({ file: "components/FoldersSection.tsx", advanced: ["CodeProjectsSection"] }).words.map((w) => w.text);
+    const home = read({ file: "components/HomeSettingsSection.tsx" }).words.map((w) => w.text);
 
     // In Basics.
     expect(folders).toContain("Folders your AI can use");
-    // Inside the code-projects fold: not read.
+    // Drawn under Advanced by a listed function: not read.
     expect(folders.some((t) => t.includes("tracked with git"))).toBe(false);
+    // Inside the More fold: not read.
+    expect(home.some((t) => t.includes("Mail app ID"))).toBe(false);
   });
 });

@@ -116,6 +116,8 @@ test.describe("Vault Brain folders", () => {
     await expect(pick).toBeVisible();
     await expect(pick).toBeFocused();
     await expect(page.getByTestId("brain-settings")).toBeInViewport();
+    // The folders are rows with a Remove button each, never a box to type into.
+    await expect(page.getByTestId("brain-settings").locator("textarea")).toHaveCount(0);
     // This field only takes folders inside an allowed folder, so its hint points to the page that allows one.
     await expect(page.getByTestId("brain-roots-drive-hint")).toHaveText("Folder on another drive? Add it on the Vault Brain page.");
     // Enter on the focused button opens the picker.

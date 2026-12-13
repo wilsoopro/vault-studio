@@ -31,7 +31,7 @@ import { api } from "../api/client";
 import { useStore } from "../store";
 import { greetingLine } from "../lib/home";
 import { homeDraftProblem, parseArgsJson } from "../lib/wave6";
-import { addBrainLine } from "../lib/folders";
+import { addBrainLine, brainLines, removeBrainLine } from "../lib/folders";
 import { BRAIN_PAGE_HINT } from "../lib/brain-folders";
 import { FolderPicker } from "./FolderPicker";
 import { useSettingsFocus } from "./useSettingsFocus";
@@ -297,16 +297,28 @@ export function HomeSettingsSection() {
       {/* Wave 2 (#5): folders whose sub-folders are projects; each must sit inside a workspace root. */}
       <fieldset ref={brainRef} data-testid="brain-settings" style={groupBox}>
         <legend className="vs-field-label">Project folders for Vault Brain</legend>
-        <p data-help style={groupNote}>Each folder inside these shows as a project. One per line.</p>
-        <textarea className="vs-textarea mono" rows={2} data-testid="brain-roots" aria-label="Project folders for Vault Brain" value={brainRoots} placeholder="Press Choose a folder to add" onChange={(e) => setBrainRoots(e.target.value)} />
-        {/* S2: add a line with the folder picker (inside the workspace roots). */}
+        <p data-help style={groupNote}>Each folder inside these shows as a project.</p>
+        {/* One row per folder (the stored value is unchanged: the same list of folders). */}
+        {brainLines(brainRoots).length === 0 ? (
+          <p data-testid="brain-roots-empty" style={{ margin: "0 0 4px", fontSize: 12, color: "var(--text-dim)" }}>None yet. Press Choose a folder to add.</p>
+        ) : (
+          <ul className="vs-folder-roots" data-testid="brain-roots">
+            {brainLines(brainRoots).map((p) => (
+              <li key={p} data-testid="brain-root">
+                <span className="mono">{p}</span>
+                <button type="button" className="vs-btn-ghost vs-btn" aria-label={`Remove this folder: ${p}`} onClick={() => setBrainRoots((cur) => removeBrainLine(cur, p))}>Remove this folder</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* S2: add a row with the folder picker (inside the workspace roots). */}
         <button ref={brainPickRef} type="button" className="vs-btn-ghost vs-btn" data-testid="brain-roots-pick" style={{ marginTop: 4 }} onClick={() => setPicking("brain")}>Choose a folder to add</button>
         {/* This field refuses a folder outside the allowed folders, so the drive hint points to the page that allows it. */}
         <p data-testid="brain-roots-drive-hint" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>{BRAIN_PAGE_HINT}</p>
       </fieldset>
       {/* The blocks below name connected apps by their IDs and tool names: folded away, open when one is already set. */}
       <details data-testid="home-more" open={moreOpen || undefined} style={{ margin: "10px 0" }}>
-        <summary data-testid="home-more-toggle" style={{ fontSize: 13, cursor: "pointer", color: "var(--text-dim)" }}>More: daily brief, work hours, CLI panel, digests</summary>
+        <summary data-testid="home-more-toggle" style={{ fontSize: 13, cursor: "pointer", color: "var(--text-dim)" }}>More: daily brief, work hours, command panel, digests</summary>
         <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           These blocks read your mail, calendar and Slack through apps you connected (MCP servers). An app ID is the short name shown under{" "}
           {SP.apps} &gt; Your apps &gt; Details. A tool name is one of the actions that app lists there after a test.
@@ -362,8 +374,8 @@ export function HomeSettingsSection() {
       </fieldset>
       {/* Wave 6 (#20): the CLI panel's limits. Shell strings are OFF by default; when on, each one still needs its own approval card. */}
       <fieldset style={groupBox} data-testid="home-cli-settings">
-        <legend className="vs-field-label">CLI panel</legend>
-        <p style={groupNote}>The CLI panel is a Studio page that runs programs on this computer by name. These are its limits.</p>
+        <legend className="vs-field-label">Command panel</legend>
+        <p style={groupNote}>The command panel (the CLI page) is a Studio page that runs programs on this computer by name. These are its limits.</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(200px, 100%), 1fr))", gap: 8 }}>
           <Labeled label="Time limit per run (seconds, 1-600)" testId="cli-timeout" value={cliTimeout} set={setCliTimeout} placeholder="60" />
           <Labeled label="Output limit (KB, 16-1024)" testId="cli-output-kb" value={cliOutput} set={setCliOutput} placeholder="256" />
