@@ -53,7 +53,7 @@ login command, the AWS CLI, and the profile **names** in your AWS config file.
 The credentials file is never opened. Press **Check all** to load model lists
 too. On this board, **Install** and **Sign in** only show the official command
 to copy. Run it in your own terminal on the computer that runs Vault Studio, then press Check all.
-**Set up** opens the existing editor. **Test with one prompt** on a saved provider sends one
+**Set up** opens the existing editor. **Send one test message** on a saved provider sends one
 short real prompt after you confirm it. It may cost a little, and it counts in
 Usage and the monthly budget.
 

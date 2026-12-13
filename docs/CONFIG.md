@@ -169,7 +169,7 @@ A check that cannot confirm sign-in reports that limitation; it does not prove
 a model request will work.
 
 Each row also has **Use for chat** and **Use for builds** toggles. **Advanced**
-contains **Use my own agents & plugins**; **How to log in** lists the CLI's own
+contains **Use my own agents & plugins**; **How to sign in by hand** lists the CLI's own
 commands. Toggles save to `cliTools.<id>` in config.json and apply **without a
 restart**.
 
@@ -305,7 +305,7 @@ directly?" check compares real paths.
 
 Settings → **Workspace → Folders** lists the workspace roots: the only
 folders the chat tools, the shell, Files, builds and the Command Centre may
-use. **Add folder** opens a folder picker; **Remove** drops a root. Every
+use. **Add a folder** opens a folder picker; **Remove this folder** asks once, then drops a root. Every
 change is saved to config.json and applies **without a restart**.
 
 | Route (token-gated `/api`) | What it does |
@@ -339,8 +339,8 @@ Brain, notes, the CLI panel) already reads `config.workspaceRoots` on each
 request. An agent CLI turn or a build that is already running keeps the
 folders it started with. Nothing here needs a restart.
 
-**The picker.** It starts in your home folder (Add folder) or the first
-root (the Home **Pick** buttons and Add repo, which stay inside the roots).
+**The picker.** It starts in your home folder (Add a folder) or the first
+root (the Home and notes **Choose a folder** buttons and Add a code project, which stay inside the roots).
 It hides every name that starts with `.`, never lists or opens a credential
 folder, and walks only the home folder and the workspace roots, plus the
 folders above a root so a root outside the home can be reached. A symlinked
@@ -1526,8 +1526,8 @@ the budget cannot stop it mid-run. **warn** never refuses. A provider save
 USD per 1,000,000 tokens per side, keyed by the exact model id a session or
 ledger line records (cross-region prefixes such as `us.` are part of the id).
 Nothing is pre-filled. Edit prices in Settings → Tools & connections →
-Advanced → Model prices, or load a file with **Import prices (JSON)** there, which posts
-it to `POST /api/usage/prices/import` (token-gated). **Load bundled prices**
+Advanced → Model prices, or load a file with **Import prices from a file (JSON)** there, which posts
+it to `POST /api/usage/prices/import` (token-gated). **Use the built-in price list**
 next to it fetches `docs/prices/bedrock-public.json` (public AWS Bedrock list
 prices with `asOf` / `source`) from `GET /api/usage/prices/bundled` and posts
 it to the same import route. The route accepts:
@@ -2219,7 +2219,7 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
   (`Origin`, else `Referer`); anything else is refused with `403` (CSRF).
 - **Log in my phone.** On a signed-in computer open Settings (or press
   Ctrl/⌘-K and type *phone*) and choose **Log in my phone**. A QR code appears
-  with a two-minute countdown and a **New code** button; scan it with the
+  with a two-minute countdown and a **Show a new code** button; scan it with the
   phone's camera and tap the link. The phone opens `/pair?code=…`, which signs
   it in and redirects to `/`.
   - **Each phone gets its own sign-in, not your token.** Spending a code gives
@@ -2227,7 +2227,7 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
     keyed digest of it (HMAC-SHA256 with the master token) in
     `$VAULT_STUDIO_HOME/devices.json` (0600), with a name taken from the
     phone's browser, the user agent, and when it was paired and last used.
-    Settings → **Look & devices → Phone** → *Paired devices* lists them; **Revoke**
+    Settings → **Look & devices → Phone** → *Phones signed in* lists them; **Sign this phone out**
     ends one at once (its next request is a 401). `GET /api/auth/devices` and
     `DELETE /api/auth/devices/<id>` are the same thing over the API. Changing
     the master token (edit `token`, restart) revokes every paired phone.
@@ -2382,7 +2382,7 @@ are five steps, all in **Settings → Tools & connections → Apps**; nothing ru
   shown as `~`), the **names** of its values, notes, an *Already added*
   badge, and why an entry cannot be imported (a shell as the command, or a
   command, argument or URL that carries a secret: add that one by hand and
-  put the value in a variable or header). *Add selected* imports the ticked
+  put the value in a variable or header). *Add the ticked apps* imports the ticked
   ones, switched off. A `~/` program is expanded to your home folder.
   `stdio` entries keep `command`, `args` and `env`; `http` and `sse` entries
   keep `url` and `headers` (an SSE-only server may not connect, because the

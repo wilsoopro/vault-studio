@@ -126,7 +126,7 @@ privacy** (Settings → Workspace → Advanced) lists each one.
 your Vault Studio (and of whatever its agents can run), so never send it to
 anyone. To use Vault Studio on your own phone, **pair the phone** (Settings →
 Log in my phone) instead of copying the token: the phone gets its own
-sign-in, which you can see and **Revoke** under *Paired devices*. **Log out**
+sign-in, which you can see and end (**Sign this phone out**) under *Phones signed in*. **Log out**
 on a phone revokes that phone; on a computer it removes the sign-in cookie.
 Only the master token (the computer's login link) can pair a new phone or
 revoke a different one; a phone can only revoke itself.
@@ -340,11 +340,11 @@ provider is configured instead of crashing.
 
 Studio only reads and writes inside its workspace roots. To give it one:
 
-1. Open **Settings → Workspace → Folders** and press **Add folder**.
+1. Open **Settings → Workspace → Folders** and press **Add a folder**.
 2. Walk to the folder in the picker (it starts in your home folder) and press
    **Use this folder**. It is saved and active at once, no restart.
-3. In **Settings → Workspace → Home and notes**, press **Pick** next to the vault folder (and the
-   Vault Brain folders) to choose folders inside it, then **Save**.
+3. In **Settings → Workspace → Home and notes**, press **Choose a folder** next to the notes folder (and
+   **Choose a folder to add** for the Vault Brain folders) to choose folders inside it, then **Save changes**.
 
 Your home folder itself, the whole disk and credential folders (`.ssh`,
 `.aws`, ...) cannot be added; pick a folder inside your home. See

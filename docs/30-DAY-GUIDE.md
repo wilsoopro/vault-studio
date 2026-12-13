@@ -231,7 +231,7 @@ a paid provider later.
 1. Make one new, empty folder for this month. Call it something like
    `studio-work`.
 2. Open **Settings**, then **Workspace**, then **Folders**.
-3. Press **Add folder**, pick your new folder, then press
+3. Press **Add a folder**, pick your new folder, then press
    **Use this folder**. <!-- web/src/pages/Settings.tsx:983-1031 -->
 
 **You are done when** your folder is in the list and nothing else is.
@@ -272,11 +272,11 @@ little money. <!-- START-HERE.md:64 -->
 1. Open **Settings**, then **Workspace**, and open **Advanced**. Find
    **Data & privacy**. Read the list of what the app stores and what can be
    shared. <!-- docs/SETUP.md, "Sharing" -->
-2. Open **Look & devices**, then **Phone**. Find **Paired devices**. It
+2. Open **Look & devices**, then **Phone**. Find **Phones signed in**. It
    should be empty.
 3. Optional: press **Log in my phone**. Scan the code with your phone. The
    code works once and lasts two minutes. <!-- README.md:309-323 -->
-4. If you paired a phone, find it under **Paired devices** so you know how to
+4. If you paired a phone, find it under **Phones signed in** so you know how to
    revoke it.
 
 **You are done when** you know two things never to share: the login token
