@@ -259,7 +259,8 @@ describe("MAJOR-2: git status for the Command Centre keeps rules 1-4; the config
 });
 
 describe("m1: a service's process group is tracked past its launcher", () => {
-  it("a launcher that leaves a child serving the port: still running, Stop works, the group is tracked until it is gone", async () => {
+  // Windows has no POSIX process group for a launcher's child to stay in.
+  it.skipIf(process.platform === "win32")("a launcher that leaves a child serving the port: still running, Stop works, the group is tracked until it is gone", async () => {
     h = await startHarness("vs-w6r-group-");
     const port = await freePort();
     const child = path.join(h.fx.root, "child.mjs");
