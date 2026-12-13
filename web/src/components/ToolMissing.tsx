@@ -10,7 +10,7 @@ export const TOOL_MISSING_LINE = "This tool needs a program that is not installe
 export const TOOL_MISSING_HOME = "Go to Home";
 export const TOOL_MISSING_LOCATE = "Set its location";
 
-export function ToolMissing({ name, onSetLocation }: { name: string; /** Opens the settings that hold the program's path. */ onSetLocation?: (() => void) | undefined }) {
+export function ToolMissing({ name, onSetLocation }: { name: string; /** Opens the setup that asks where the program is. */ onSetLocation?: (() => void) | undefined }) {
   const setView = useStore((s) => s.setView);
   return (
     <section aria-label={name} data-testid="tool-missing" className="vs-tool-missing">

@@ -31,6 +31,11 @@ async function readStdin() {
 }
 
 async function main() {
+  // The setup's "Check it works" asks for the help page and nothing else.
+  if (argv.includes("--help")) {
+    say("usage: fake-slacker [-h] [-m MODEL] [--no-browser]");
+    return 0;
+  }
   const save = argv.indexOf("--save-python-mcp");
   if (save >= 0) {
     for (const name of argv.slice(save + 1)) {

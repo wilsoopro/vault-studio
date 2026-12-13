@@ -6,8 +6,13 @@
  *
  * One column, top to bottom: header (status chip + what it does), input,
  * the Orient / Capture / Prove / Freeze strip with an elapsed timer and
- * Abort, the live log, the results tabs (Screens / APIs / Recipe / Impact),
- * the recipes library and the run history.
+ * Stop, the live log, the results tabs (Report / Screens / Data / Steps),
+ * the saved steps (the program calls them recipes) and the run history.
+ *
+ * Every word on the page is for a reader who does not code: the four
+ * stages read Look around / Record / Test / Save, and until setup is done
+ * the page shows the same three questions as Settings with one button,
+ * Finish setup (shared/slacker-setup.ts).
  *
  * Everything in the results is DERIVED from the run's own log and saved
  * recipe on the server (GET /api/slacker/analysis/:id) and is labelled so;
@@ -18,27 +23,42 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunSummary, SlackerStage, SlackerStatus } from "@shared/types";
 import { SLACKER_STAGES } from "@shared/types";
+import { Check, Circle } from "@phosphor-icons/react";
 import { deriveRecipeName, RECIPE_NAME_RE } from "@shared/slacker-names";
+import { SETUP_QUESTIONS, rowsDone, setupRows, type SetupRow, type SetupRowId } from "@shared/slacker-setup";
 import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 import { api } from "../api/client";
 import { SectionIntro } from "../components/SectionIntro";
 import { useStore } from "../store";
 
-const STAGE_LABEL: Record<SlackerStage, string> = { orient: "Orient", capture: "Capture", prove: "Prove", freeze: "Freeze" };
+// What the reader sees for each stage the program reports (orient, capture, prove, freeze).
+const STAGE_LABEL: Record<SlackerStage, string> = { orient: "Look around", capture: "Record", prove: "Test", freeze: "Save" };
 const STAGE_HINT: Record<SlackerStage, string> = {
-  orient: "the screens the goal needs",
-  capture: "the real network calls",
-  prove: "each call replayed on its own",
-  freeze: "the recipe saved",
+  orient: "finds the screens it needs",
+  capture: "records what the site sends",
+  prove: "tries each one by itself",
+  freeze: "saves the steps",
 };
 type StageState = "idle" | "active" | "done";
 type ResultTab = "screens" | "apis" | "recipe" | "impact";
 const TABS: { id: ResultTab; label: string }[] = [
+  { id: "impact", label: "Report" },
   { id: "screens", label: "Screens" },
-  { id: "apis", label: "APIs" },
-  { id: "recipe", label: "Recipe" },
-  { id: "impact", label: "Impact" },
+  { id: "apis", label: "Data" },
+  { id: "recipe", label: "Steps" },
 ];
+/** Where a result was read from, in the reader's words. */
+const SOURCE_LABEL = { recipe: "the saved steps", log: "the log" } as const;
+/** The two kinds of saved steps: one runs with no AI, the other asks an AI every time. */
+export function stepsKind(type: string): string {
+  return type === "programmatic" ? "Runs by itself" : type === "agentic" ? "Needs an AI each time" : type;
+}
+const stepCount = (n: number): string => (n === 1 ? "1 step" : `${n} steps`);
+/** How a run ended, in one short line. */
+export function endLine(code: number | null | undefined, aborted: boolean | undefined): string {
+  if (aborted) return "Stopped.";
+  return code === 0 ? "Finished." : "Stopped with a problem. Open the full log.";
+}
 const LOG_LIMIT = 4000; // chunks kept in the page (the server keeps the full capped log)
 const POLL_MS = 1500;
 
@@ -57,64 +77,67 @@ export function elapsedText(ms: number): string {
   return m > 0 ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`;
 }
 
+/** One word for how a past run went. */
+export function runOutcome(r: Pick<SlackerRunSummary, "aborted" | "exitCode">): string {
+  if (r.aborted) return "stopped";
+  if (r.exitCode === undefined) return "running";
+  return r.exitCode === 0 ? "finished" : "had a problem";
+}
+
 function duration(r: SlackerRunSummary): string {
   if (!r.endedAt) return "running";
   return elapsedText(Date.parse(r.endedAt) - Date.parse(r.startedAt));
 }
 
-function StatusChip({ status, onSettings }: { status: SlackerStatus | null; onSettings: () => void }) {
+function StatusChip({ status }: { status: SlackerStatus | null }) {
   if (!status) return <span className="vs-chip" data-testid="slacker-status">Checking…</span>;
   if (status.ready) return <span className="vs-chip vs-chip-ok" data-testid="slacker-status">Ready</span>;
-  const label = !status.configured ? "Not configured" : !status.installed ? "Not installed" : !status.enabled ? "Off" : "Needs settings";
-  return (
-    <span className="vs-slk-status">
-      <span className="vs-chip vs-chip-warn" data-testid="slacker-status">{label}</span>
-      <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-open-settings" onClick={onSettings}>Open Settings</button>
-    </span>
-  );
+  // The way to fix it is the checklist's one button, just below.
+  return <span className="vs-chip vs-chip-warn" data-testid="slacker-status">Not set up yet</span>;
 }
 
-/** First-run onboarding: each thing a run needs, ticked off as it is done, with the one fix still blocking. */
-function SetupChecklist({ status, onSettings }: { status: SlackerStatus; onSettings: () => void }) {
-  const steps: { id: string; label: string; done: boolean; hint: string }[] = [
-    {
-      id: "command",
-      label: "Point Studio at the Site Decoder program",
-      done: status.hasCommand ?? status.configured,
-      hint: status.detected ? "An install was found on this machine: click Use detected install in Settings." : "Paste the full path to the Site Decoder program.",
-    },
-    { id: "installed", label: "Program found and runnable", done: status.installed, hint: "Check the path points at the Site Decoder program itself." },
-    { id: "model", label: "Choose a model", done: status.hasModel ?? status.configured, hint: "The model ID Site Decoder should use, e.g. a Bedrock model ID." },
-    { id: "enabled", label: "Turn Site Decoder on", done: status.enabled, hint: "Tick Turn the Site Decoder tab on." },
-    { id: "env", label: "Fill in required values", done: status.missingEnv.length === 0, hint: `Missing: ${status.missingEnv.join(", ")}.` },
-  ];
-  const doneCount = steps.filter((s) => s.done).length;
+const ROW_ORDER: readonly SetupRowId[] = ["program", "ai", "check"];
+const ROW_STATE_WORD = { todo: "to do", done: "done", problem: "needs fixing" } as const;
+
+/** The three setup rows as the server sees them, for the page's checklist (the same rule Settings uses). */
+export function pageSetupRows(status: SlackerStatus): Record<SetupRowId, SetupRow> {
+  return setupRows({
+    hasCommand: status.hasCommand ?? status.configured,
+    installed: status.installed,
+    hasModel: status.hasModel ?? status.configured,
+    enabled: status.enabled,
+    ready: status.ready,
+  });
+}
+
+/** Until setup is finished: the same three questions as Settings, ticked off, and one button to answer them. */
+export function SetupChecklist({ status, onSettings }: { status: SlackerStatus; onSettings: () => void }) {
+  const rows = pageSetupRows(status);
   return (
-    <div className="vs-slk-setup" data-testid="slacker-not-ready" role="region" aria-label="Set up Site Decoder">
+    <div className="vs-slk-setup" data-testid="slacker-not-ready" role="region" aria-label="Finish setting up Site Decoder">
       <div className="vs-slk-row">
-        <strong>Set up Site Decoder</strong>
-        <span className="vs-home-dim">{doneCount} of {steps.length} done · about 2 minutes</span>
+        <strong>Finish setting up Site Decoder</strong>
+        <span className="vs-home-dim">{rowsDone(rows)} of {ROW_ORDER.length} done · about 2 minutes</span>
         <span className="vs-topbar-spacer" />
         <button type="button" className="vs-btn" data-testid="slacker-setup-open" onClick={onSettings}>Finish setup</button>
       </div>
       <ol className="vs-slk-steps">
-        {steps.map((s) => (
-          <li key={s.id} data-testid={`slacker-setup-${s.id}`} data-done={s.done}>
-            <span aria-hidden="true">{s.done ? "✓" : "○"}</span> {s.label}
-            <span className="vs-sr-only">{s.done ? " (done)" : " (to do)"}</span>
-            {!s.done && <span className="vs-home-dim"> — {s.hint}</span>}
+        {ROW_ORDER.map((id) => (
+          <li key={id} data-testid={`slacker-setup-${id}`} data-state={rows[id].state} data-done={rows[id].state === "done"}>
+            <span aria-hidden="true">{rows[id].state === "done" ? <Check weight="bold" /> : <Circle />}</span> {SETUP_QUESTIONS[id]}
+            <span className="vs-sr-only"> ({ROW_STATE_WORD[rows[id].state]})</span>
+            {rows[id].state === "problem" && <span> {rows[id].line}</span>}
           </li>
         ))}
       </ol>
-      {status.reason && <p className="vs-home-dim">{status.reason}</p>}
     </div>
   );
 }
 
-/** Starter goals for a first run: they fill the Goal box only. */
+/** Starter goals for a first run: they fill the "What do you want from it?" box only. */
 const EXAMPLE_GOALS = [
   "read the table on this page and return it as rows",
-  "find the search API and return the results for a query",
+  "use the search box and return what it finds",
   "list today's items with their status",
 ];
 
@@ -126,7 +149,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
   if (!recipe.exportable) {
     return (
       <p className="vs-home-dim" data-testid="slacker-export-why">
-        This is an <strong>{recipe.type}</strong> recipe, so it cannot be exported: an agentic recipe needs a model every time it runs. Ask the Site Decoder CLI to rebuild it as a programmatic recipe to freeze it into a standalone MCP server.
+        These steps need an AI each time, so they cannot become an app.
       </p>
     );
   }
@@ -136,7 +159,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
     try {
       const r = await api.slackerExport([recipe.name]);
       setFiles(r.created.map((c) => ({ name: c.name })));
-      setMsg({ ok: true, text: `Exported to ${r.dir}.` });
+      setMsg({ ok: true, text: `Saved in ${r.dir}. Press Add to Apps to use it in chat.` });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -146,7 +169,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
   async function add(name: string): Promise<void> {
     try {
       const r = await api.slackerAddToMcp(name);
-      setFiles((fs) => fs.map((f) => (f.name === name ? { ...f, added: r.server.id } : f)));
+      setFiles((fs) => fs.map((f) => (f.name === name ? { ...f, added: r.server.name } : f)));
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -154,7 +177,7 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
   return (
     <div className="vs-slk-export" data-testid="slacker-export">
       <button type="button" className="vs-btn" disabled={busy} data-testid="slacker-export-btn" onClick={() => void run()}>
-        {busy ? "Exporting…" : "Export to MCP server"}
+        {busy ? "Saving…" : "Save as an app"}
       </button>
       {msg && <p role="status" className={msg.ok ? "vs-home-dim" : "vs-health-err"}>{msg.text}</p>}
       {files.length > 0 && (
@@ -163,9 +186,9 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
             <li key={f.name}>
               <span className="mono">{f.name}</span>{" "}
               {f.added ? (
-                <span className="vs-chip" data-testid="slacker-added">Added to {SP.apps} as {f.added} (off until you turn it on)</span>
+                <span className="vs-chip" data-testid="slacker-added">Added to {SP.apps} as "{f.added}" (off until you turn it on)</span>
               ) : (
-                <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-add-mcp" onClick={() => void add(f.name)}>Add to MCP</button>
+                <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-add-mcp" onClick={() => void add(f.name)}>Add to Apps</button>
               )}
             </li>
           ))}
@@ -178,10 +201,10 @@ function ExportFlow({ recipe }: { recipe: SlackerRecipeSummary }) {
 function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTab: (t: ResultTab) => void }) {
   const tabId = useId();
   return (
-    <section className="vs-card vs-slk-card" aria-label="Results" data-testid="slacker-results">
+    <section className="vs-card vs-slk-card" aria-label="What it found" data-testid="slacker-results">
       <div className="vs-slk-row">
-        <h3>Results</h3>
-        <span className="vs-home-dim">Derived from the run log and the saved recipe.</span>
+        <h3>What it found</h3>
+        <span className="vs-home-dim">Worked out from the run's log and its saved steps.</span>
       </div>
       <div className="vs-seg vs-slk-tabs" role="tablist" aria-label="Result views">
         {TABS.map((t) => (
@@ -203,31 +226,31 @@ function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTa
       <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} className="vs-slk-panel" data-testid={`slacker-panel-${tab}`}>
         {tab === "screens" &&
           (a.uiMap.length === 0 ? (
-            <p className="vs-home-dim">The run did not list any screens or pages.</p>
+            <p className="vs-home-dim">This run listed no screens.</p>
           ) : (
             <ul className="vs-slk-list">
               {a.uiMap.map((s) => (
                 <li key={s.label}>
-                  {s.label} <span className="vs-chip">{s.source === "recipe" ? "from the recipe" : "from the log"}</span>
+                  {s.label} <span className="vs-chip">from {SOURCE_LABEL[s.source]}</span>
                 </li>
               ))}
             </ul>
           ))}
         {tab === "apis" &&
           (a.apis.length === 0 ? (
-            <p className="vs-home-dim">No API calls were found in the log or the recipe.</p>
+            <p className="vs-home-dim">This run found no data the site sends.</p>
           ) : (
             <div className="vs-slk-table-wrap">
               <table className="vs-slk-table">
                 <thead>
-                  <tr><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Found in</th></tr>
+                  <tr><th scope="col">Kind</th><th scope="col">Web address</th><th scope="col">Found in</th></tr>
                 </thead>
                 <tbody>
                   {a.apis.map((x) => (
                     <tr key={`${x.method} ${x.url}`} data-testid="slacker-api-row">
                       <td className="mono">{x.method || "—"}</td>
                       <td className="mono vs-slk-url">{x.url}</td>
-                      <td>{x.source}</td>
+                      <td>{SOURCE_LABEL[x.source]}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -236,12 +259,12 @@ function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTa
           ))}
         {tab === "recipe" &&
           (!a.recipe ? (
-            <p className="vs-home-dim">The run did not save a recipe.</p>
+            <p className="vs-home-dim">This run saved no steps.</p>
           ) : (
             <div>
               <p>
-                <strong className="mono">{a.recipe.name}</strong> <span className="vs-chip" data-testid="slacker-recipe-type">{a.recipe.type}</span>{" "}
-                <span className="vs-home-dim">{a.recipe.steps} step(s)</span>
+                <strong className="mono">{a.recipe.name}</strong> <span className="vs-chip" data-testid="slacker-recipe-type">{stepsKind(a.recipe.type)}</span>{" "}
+                <span className="vs-home-dim">{stepCount(a.recipe.steps)}</span>
               </p>
               {a.recipe.description && <p className="vs-home-dim">{a.recipe.description}</p>}
               <ol className="vs-slk-steps">
@@ -254,7 +277,7 @@ function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTa
               <ExportFlow recipe={a.recipe} />
             </div>
           ))}
-        {tab === "impact" && (a.impact ? <p className="vs-slk-impact" data-testid="slacker-impact">{a.impact}</p> : <p className="vs-home-dim" data-testid="slacker-impact">The run did not write an impact summary.</p>)}
+        {tab === "impact" && (a.impact ? <p className="vs-slk-impact" data-testid="slacker-impact">{a.impact}</p> : <p className="vs-home-dim" data-testid="slacker-impact">This run wrote no report.</p>)}
       </div>
     </section>
   );
@@ -262,6 +285,7 @@ function Results({ a, tab, setTab }: { a: SlackerAnalysis; tab: ResultTab; setTa
 
 export function Slacker() {
   const openSettingsAt = useStore((s) => s.openSettingsAt);
+  const settingsOpen = useStore((s) => s.settingsOpen);
   const ids = { site: useId(), goal: useId(), name: useId(), prompt: useId() };
   const [status, setStatus] = useState<SlackerStatus | null>(null);
   const [recipes, setRecipes] = useState<SlackerRecipeSummary[]>([]);
@@ -337,7 +361,7 @@ export function Slacker() {
         setStartedAt(Date.parse(r.run.startedAt));
         if (!r.running) {
           setFinishedOk(r.run.exitCode === 0);
-          setEndText(r.run.aborted ? "Aborted." : `Finished (exit ${r.run.exitCode ?? "by a signal"}).`);
+          setEndText(endLine(r.run.exitCode, r.run.aborted));
           break;
         }
         await new Promise((res) => setTimeout(res, POLL_MS));
@@ -357,6 +381,14 @@ export function Slacker() {
       }
     });
   }, [refresh, attach]);
+
+  // Settings opens over this page, and setup is finished there: read the
+  // status again when it closes, so the chip and the checklist are not stale.
+  const wasSettingsOpen = useRef(settingsOpen);
+  useEffect(() => {
+    if (wasSettingsOpen.current && !settingsOpen) void refresh();
+    wasSettingsOpen.current = settingsOpen;
+  }, [settingsOpen, refresh]);
 
   // The elapsed timer ticks only while a run is going.
   useEffect(() => {
@@ -382,7 +414,7 @@ export function Slacker() {
     else if (ev.stream === "end") {
       setNow(Date.now());
       setFinishedOk(ev.code === 0 && !ev.aborted);
-      setEndText(ev.aborted ? "Aborted." : ev.code === 0 ? "Finished." : `Finished with exit code ${ev.code}.`);
+      setEndText(endLine(ev.code, ev.aborted));
       setRunId(ev.id);
     }
   }
@@ -407,7 +439,7 @@ export function Slacker() {
       if (!r.streamed) setRunMsg({ text: r.error, ...(r.fix ? { fix: r.fix } : {}) });
     } catch (e) {
       // The stream broke (network, reload): the run itself goes on; re-attach to it.
-      setRunMsg({ text: `Lost the live stream (${e instanceof Error ? e.message : String(e)}); following the run instead.` });
+      setRunMsg({ text: "The live view dropped. The run goes on, and this page is following it." });
       if (id) return void (await attach(id));
     } finally {
       setRunning(false);
@@ -454,7 +486,7 @@ export function Slacker() {
       setFinishedOk(run.exitCode === 0 && !run.aborted);
       setStartedAt(Date.parse(run.startedAt));
       setNow(run.endedAt ? Date.parse(run.endedAt) : Date.now());
-      setEndText(run.aborted ? "Aborted." : `Finished (exit ${run.exitCode ?? "by a signal"}).`);
+      setEndText(endLine(run.exitCode, run.aborted));
       await loadAnalysis(r.id, "impact");
     } catch (e) {
       setRunMsg({ text: e instanceof Error ? e.message : String(e) });
@@ -473,27 +505,28 @@ export function Slacker() {
           <h2>Site Decoder</h2>
         </div>
         <span className="vs-topbar-spacer" />
-        <StatusChip status={status} onSettings={() => openSettingsAt("slacker")} />
+        <StatusChip status={status} />
       </header>
       <SectionIntro view="slacker" />
 
       <section className="vs-card vs-slk-card" aria-label="About" data-testid="slacker-header">
-        <p className="vs-slk-lede">Type a site. Site Decoder maps its screens, finds the real API behind them, freezes a recipe and explains the impact.</p>
+        <p className="vs-slk-lede">Type a web address and what you want. Site Decoder maps the screens and data, then writes a report.</p>
         {status && !status.ready && <SetupChecklist status={status} onSettings={() => openSettingsAt("slacker")} />}
-        {browser && <p className="vs-home-dim" data-testid="slacker-browser-note">Headless browser only on this machine; sign-in-walled pages need a browser session (turn on Import browser cookies, or sign in where the Site Decoder CLI runs).</p>}
-        {loadErr && <p className="vs-health-err" role="alert">{loadErr}</p>}
+        {loadErr && <p className="vs-health-err" role="alert">This page did not load. Refresh it to try again.</p>}
       </section>
 
-      <form className="vs-card vs-slk-card vs-slk-form" aria-label="Build from a site" data-testid="slacker-form" onSubmit={build}>
+      <form className="vs-card vs-slk-card vs-slk-form" aria-label="Decode a site" data-testid="slacker-form" onSubmit={build}>
         <div>
-          <label htmlFor={ids.site} className="vs-field-label">Site URL</label>
-          <input id={ids.site} className="vs-input" inputMode="url" autoComplete="url" placeholder="https://example.com/reports" data-testid="slacker-site" value={site} onChange={(e) => setSite(e.target.value)} />
+          <label htmlFor={ids.site} className="vs-field-label">Web address</label>
+          <input id={ids.site} className="vs-input" inputMode="url" autoComplete="url" placeholder="https://example.com/reports" aria-describedby={`${ids.site}-help`} data-testid="slacker-site" value={site} onChange={(e) => setSite(e.target.value)} />
+          <p id={`${ids.site}-help`} className="vs-home-dim vs-slk-help">The page to start from. Copy it from your browser.</p>
         </div>
         <div>
-          <label htmlFor={ids.goal} className="vs-field-label">Goal</label>
-          <textarea id={ids.goal} className="vs-input" rows={3} placeholder="e.g. read the capacity table for today" data-testid="slacker-goal" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <label htmlFor={ids.goal} className="vs-field-label">What do you want from it?</label>
+          <textarea id={ids.goal} className="vs-input" rows={3} placeholder="e.g. read the capacity table for today" aria-describedby={`${ids.goal}-help`} data-testid="slacker-goal" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <p id={`${ids.goal}-help`} className="vs-home-dim vs-slk-help">Say it in your own words. One thing works best.</p>
           {!goal.trim() && runs.length === 0 && (
-            <div className="vs-slk-row" role="group" aria-label="Example goals" data-testid="slacker-examples">
+            <div className="vs-slk-row" role="group" aria-label="Examples to try" data-testid="slacker-examples">
               <span className="vs-home-dim">Try:</span>
               {EXAMPLE_GOALS.map((g) => (
                 <button key={g} type="button" className="vs-btn-ghost vs-btn" onClick={() => setGoal(g)}>{g}</button>
@@ -502,29 +535,31 @@ export function Slacker() {
           )}
         </div>
         <div>
-          <label htmlFor={ids.name} className="vs-field-label">Recipe name</label>
-          <input id={ids.name} className="vs-input mono" placeholder={autoName || "made from the site and goal"} aria-invalid={nameBad} aria-describedby={`${ids.name}-help`} data-testid="slacker-name" value={name} onChange={(e) => setName(e.target.value)} />
+          <label htmlFor={ids.name} className="vs-field-label">Name for the saved steps (optional)</label>
+          <input id={ids.name} className="vs-input mono" placeholder={autoName || "named for you"} aria-invalid={nameBad} aria-describedby={`${ids.name}-help`} data-testid="slacker-name" value={name} onChange={(e) => setName(e.target.value)} />
           <p id={`${ids.name}-help`} className={nameBad ? "vs-health-err" : "vs-home-dim vs-slk-help"}>
-            {nameBad ? "Letters, digits, _ and - only (at most 64)." : autoName && !name.trim() ? `Leave empty to use ${autoName}.` : "Letters, digits, _ and -."}
+            {nameBad ? "Use letters, numbers, _ and - only, 64 at most." : autoName && !name.trim() ? `Leave empty to call it ${autoName}.` : "Leave empty and it is named for you."}
           </p>
         </div>
         <fieldset className="vs-slk-toggles">
-          <legend className="vs-field-label">Options</legend>
-          <label><input type="checkbox" checked={browser} data-testid="slacker-browser" onChange={(e) => { setBrowser(e.target.checked); if (!e.target.checked) setImportCookies(false); }} /> Browser</label>
-          <label><input type="checkbox" checked={incognito} data-testid="slacker-incognito" onChange={(e) => setIncognito(e.target.checked)} /> Incognito</label>
-          <label><input type="checkbox" checked={importCookies} disabled={!browser} data-testid="slacker-cookies" aria-describedby="slacker-cookies-note" onChange={(e) => setImportCookies(e.target.checked)} /> Import browser cookies</label>
+          <legend className="vs-field-label">How it opens the site</legend>
+          <label><input type="checkbox" checked={browser} data-testid="slacker-browser" aria-describedby="slacker-browser-note" onChange={(e) => { setBrowser(e.target.checked); if (!e.target.checked) setImportCookies(false); }} /> Open pages in a browser</label>
+          <label><input type="checkbox" checked={incognito} data-testid="slacker-incognito" onChange={(e) => setIncognito(e.target.checked)} /> Private window</label>
+          <label><input type="checkbox" checked={importCookies} disabled={!browser} data-testid="slacker-cookies" aria-describedby="slacker-cookies-note" onChange={(e) => setImportCookies(e.target.checked)} /> Use my Firefox sign-ins</label>
         </fieldset>
-        {/* Review m7: the honest scope of the flag (the CLI is passed --import-firefox-cookies all). Off by default. */}
-        <p className="vs-home-dim" id="slacker-cookies-note" data-testid="slacker-cookies-note">Imports every cookie from your Firefox profile, for all sites, into this run.</p>
+        {browser && <p className="vs-home-dim vs-slk-help" id="slacker-browser-note" data-testid="slacker-browser-note">The browser stays hidden. Pages behind a sign-in need your Firefox sign-ins.</p>}
+        {/* The honest scope of the option (the program is told to import every Firefox cookie). Off by default. */}
+        <p className="vs-home-dim vs-slk-help" id="slacker-cookies-note" data-testid="slacker-cookies-note">Copies your sign-ins for every site from Firefox into this run.</p>
         <div className="vs-slk-row">
-          <button type="submit" className="vs-btn" disabled={!canBuild} data-testid="slacker-build">{running ? "Running…" : "Build from site"}</button>
-          {!ready && status && <span className="vs-home-dim">Set up the Site Decoder CLI in Settings first.</span>}
+          <button type="submit" className="vs-btn" disabled={!canBuild} data-testid="slacker-build">{running ? "Decoding…" : "Start decoding"}</button>
+          {!ready && status && <span className="vs-home-dim">Finish setup first.</span>}
         </div>
         <details className="vs-slk-free" open={freeOpen} onToggle={(e) => setFreeOpen((e.target as HTMLDetailsElement).open)}>
-          <summary data-testid="slacker-free-toggle">Free prompt</summary>
-          <label htmlFor={ids.prompt} className="vs-field-label">Prompt (sent to the Site Decoder CLI as you type it)</label>
-          <textarea id={ids.prompt} className="vs-input" rows={3} placeholder="Ask the Site Decoder CLI anything" data-testid="slacker-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-          <button type="button" className="vs-btn-ghost vs-btn" disabled={!ready || running || !prompt.trim()} data-testid="slacker-run-free" onClick={runFree}>Run prompt</button>
+          <summary data-testid="slacker-free-toggle">Ask it something else</summary>
+          <label htmlFor={ids.prompt} className="vs-field-label">Your request</label>
+          <textarea id={ids.prompt} className="vs-input" rows={3} placeholder="e.g. list the pages you can reach from example.com" aria-describedby={`${ids.prompt}-help`} data-testid="slacker-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <p id={`${ids.prompt}-help`} className="vs-home-dim vs-slk-help">Sent to the program exactly as you type it.</p>
+          <button type="button" className="vs-btn-ghost vs-btn" disabled={!ready || running || !prompt.trim()} data-testid="slacker-run-free" onClick={runFree}>Send request</button>
         </details>
       </form>
 
@@ -541,12 +576,12 @@ export function Slacker() {
             <span className="vs-home-dim" data-testid="slacker-elapsed" aria-live="off">{elapsed}</span>
             <span className="vs-topbar-spacer" />
             {running ? (
-              <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-abort" onClick={() => void abort()}>Abort</button>
+              <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-abort" onClick={() => void abort()}>Stop</button>
             ) : (
               <span className="vs-home-dim" data-testid="slacker-end" role="status">{endText}</span>
             )}
           </div>
-          <ol className="vs-slk-stages" aria-label="Stages (follows the headings the Site Decoder CLI prints)">
+          <ol className="vs-slk-stages" aria-label="Steps of this run">
             {SLACKER_STAGES.map((s) => (
               <li key={s} className="vs-slk-stage" data-state={states[s]} data-testid={`slacker-stage-${s}`}>
                 <span className="vs-slk-stage-dot" aria-hidden="true" />
@@ -557,7 +592,7 @@ export function Slacker() {
             ))}
           </ol>
           <details className="vs-slk-log-box" open={logOpen} onToggle={(e) => setLogOpen((e.target as HTMLDetailsElement).open)}>
-            <summary data-testid="slacker-log-toggle">Live log{runId ? ` (run ${runId})` : ""}</summary>
+            <summary data-testid="slacker-log-toggle">Full log</summary>
             <pre
               ref={logRef}
               className="vs-svc-log vs-slk-log mono"
@@ -568,7 +603,7 @@ export function Slacker() {
                 stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
               }}
             >
-              {log.length === 0 ? "Waiting for output…" : log.map((c, i) => (c.s === "e" ? <span key={i} className="vs-slk-stderr">{c.t}</span> : <span key={i}>{c.t}</span>))}
+              {log.length === 0 ? "Waiting for the program…" : log.map((c, i) => (c.s === "e" ? <span key={i} className="vs-slk-stderr">{c.t}</span> : <span key={i}>{c.t}</span>))}
             </pre>
           </details>
         </section>
@@ -576,23 +611,23 @@ export function Slacker() {
 
       {analysis && <Results a={analysis} tab={tab} setTab={setTab} />}
 
-      <section className="vs-card vs-slk-card" aria-label="Recipes" data-testid="slacker-recipes">
+      <section className="vs-card vs-slk-card" aria-label="Saved steps" data-testid="slacker-recipes">
         <div className="vs-slk-row">
-          <h3>Recipes</h3>
-          <span className="vs-home-dim mono">{status?.recipesDir}</span>
+          <h3>Saved steps</h3>
+          {status?.recipesDir && <span className="vs-home-dim">Kept in <span className="mono">{status.recipesDir}</span></span>}
         </div>
         {recipes.length === 0 ? (
-          <p className="vs-home-dim">No recipes yet. Build one from a site above.</p>
+          <p className="vs-home-dim">Nothing saved yet. Decode a site above.</p>
         ) : (
           <ul className="vs-slk-list">
             {recipes.map((r) => (
               <li key={r.file} className="vs-slk-recipe" data-testid="slacker-recipe" data-name={r.name}>
                 <div className="vs-slk-row">
                   <strong className="mono">{r.name}</strong>
-                  <span className={r.exportable ? "vs-chip vs-chip-ok" : "vs-chip"}>{r.type}</span>
-                  <span className="vs-home-dim">{r.steps} step(s){r.createdAt ? ` · ${r.createdAt.slice(0, 10)}` : ""}</span>
+                  <span className={r.exportable ? "vs-chip vs-chip-ok" : "vs-chip"}>{stepsKind(r.type)}</span>
+                  <span className="vs-home-dim">{stepCount(r.steps)}{r.createdAt ? ` · ${r.createdAt.slice(0, 10)}` : ""}</span>
                   <span className="vs-topbar-spacer" />
-                  <button type="button" className="vs-btn-ghost vs-btn" disabled={running} onClick={() => prefill(r)}>Run again</button>
+                  <button type="button" className="vs-btn-ghost vs-btn" disabled={running} title="Fills the form above with this site and request" onClick={() => prefill(r)}>Use again</button>
                 </div>
                 {r.description && <p className="vs-home-dim">{r.description}</p>}
                 {r.exportable && <ExportFlow recipe={r} />}
@@ -605,16 +640,16 @@ export function Slacker() {
       <section className="vs-card vs-slk-card" aria-label="History" data-testid="slacker-history">
         <h3>History</h3>
         {runs.length === 0 ? (
-          <p className="vs-home-dim">No runs yet. Pick a recipe and click Run, or type a prompt above.</p>
+          <p className="vs-home-dim">No runs yet. Type a web address above and press Start decoding.</p>
         ) : (
           <ul className="vs-slk-list">
             {runs.slice(0, 10).map((r) => (
               <li key={r.id}>
                 <button type="button" className="vs-slk-run" disabled={running} data-testid="slacker-history-run" onClick={() => void openRun(r)}>
-                  <span className="vs-slk-run-site">{r.site ?? "Free prompt"}</span>
+                  <span className="vs-slk-run-site">{r.site ?? "Your own request"}</span>
                   <span className="vs-slk-run-goal">{r.goal}</span>
                   <span className="vs-home-dim">
-                    {new Date(r.startedAt).toLocaleString()} · {duration(r)} · {r.aborted ? "aborted" : r.exitCode === undefined ? "running" : `exit ${r.exitCode ?? "signal"}`}
+                    {new Date(r.startedAt).toLocaleString()} · {duration(r)} · {runOutcome(r)} · Open the report
                   </span>
                 </button>
               </li>

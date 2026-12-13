@@ -6,7 +6,9 @@
  *
  *   GET  /api/slacker/status              ready? (configured, installed, enabled, env filled) + last run
  *   GET  /api/slacker/settings            Settings > Slacker form (env values never sent)
- *   PUT  /api/slacker/settings            save it (env values -> secrets.json)
+ *   PUT  /api/slacker/settings            save it (env values -> secrets.json); a body may hold
+ *                                         only the fields that changed (the setup saves row by row)
+ *   POST /api/slacker/check               "Check it works": run `<command> --help` once -> {ok, cause?}
  *   GET  /api/slacker/recipes             every <home>/recipes/*.json, summarised
  *   GET  /api/slacker/recipes/:name       one recipe's JSON (redacted)
  *   POST /api/slacker/run                 NDJSON stream of SlackerRunEvent
@@ -74,6 +76,7 @@ import { redactString, secretList, type SecretSource } from "./redact.js";
 import { SECRET_MASK, SECRET_REF_PREFIX, readSecretRefs, setSecretRefs } from "./secrets.js";
 import { RECIPE_NAME_RE, StageTracker, analyseRun, buildSlackerPrompt, checkSite, deriveRecipeName, findRecipe, listRecipes } from "./slacker-analysis.js";
 import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
+import { SETUP_QUESTIONS, type SetupCause, type SlackerCheckResult } from "../shared/slacker-setup.js";
 
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const STOP_GRACE_MS = 3000;
@@ -83,6 +86,11 @@ const LOG_CAP_BYTES = 512 * 1024;
 const LINE_HOLD_BYTES = 8 * 1024;
 const MAX_RUNS_KEPT = 100;
 const RUNS_LISTED = 50;
+/** "Check it works": the help page must come back within this, and only this much of it is read. */
+const CHECK_TIMEOUT_MS = 10_000;
+const CHECK_OUTPUT_CAP = 16 * 1024;
+/** Words a program prints when it stops for want of a sign-in. */
+const SIGN_IN_RE = /\b(sign[- ]?in|log[- ]?in|credential|unauthori[sz]ed|expired|token)\b/i;
 const RUN_ID_RE = /^[0-9]{13}-[0-9a-f]{8}$/;
 const EXPORT_FILE_RE = /^[A-Za-z0-9_-]{1,80}\.py$/;
 
@@ -187,6 +195,16 @@ export function detectSlackerInstall(env: NodeJS.ProcessEnv = process.env): stri
   return onPath("slacker", env);
 }
 
+/** Something exists at `file` (never a throw). */
+function lexistsQuiet(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isExecutable(file: string): boolean {
   try {
     if (!fs.statSync(file).isFile()) return false;
@@ -251,6 +269,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
   let active: ActiveRun | null = null;
   /** An export holds the same one-at-a-time slot as a run. */
   let exporting = false;
+  /** One "Check it works" at a time. */
+  let checking = false;
 
   const cfg = (): SlackerConfig => deps.config.slacker ?? SlackerConfigSchema.parse({});
   const expand = (p: string): string => (p === "~" ? userHome : p.startsWith("~/") ? path.join(userHome, p.slice(2)) : p);
@@ -283,7 +303,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     if (bad) return { problem: bad };
     const bare = !p.includes("/") && !p.includes("\\");
     const exe = bare ? onPath(p, baseEnv) : isExecutable(p) ? p : null;
-    if (!exe) return { problem: `${shown(p)} was not found or is not executable` };
+    if (!exe) return { problem: `${shown(p)} was not found, or is not a program` };
     // A link named "slacker" that resolves to an interpreter is refused too.
     let real = exe;
     try {
@@ -298,23 +318,25 @@ export function createSlacker(deps: CreateSlackerDeps) {
   /** The program and argument prefix to spawn for `exe` (readiness() has already accepted it). */
   function launchOf(exe: string): { command: string; prefix: string[] } {
     const plan = planLaunch(exe, { env: baseEnv });
-    if (!plan.ok) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${plan.error}.`, `Point the command at the Site Decoder .exe or its npm command shim in ${SP.siteDecoder}.`);
+    if (!plan.ok) throw new SlackerError(503, `Site Decoder cannot start: ${plan.error}.`, `Choose the program's .exe file, or its npm command file, in ${SP.siteDecoder}.`);
     return plan;
   }
 
   /** Ready to spawn, or the first reason it is not (with the fix the UI shows). */
   function readiness(): { exe: string; model: string } {
     const c = cfg();
-    if (!c.command) throw new SlackerError(503, "The Site Decoder CLI is not configured: no command is set.", `Set the Site Decoder command in ${SP.siteDecoder}.`);
-    if (!c.model) throw new SlackerError(503, "The Site Decoder CLI is not configured: no model is set.", `Set the model in ${SP.siteDecoder}.`);
+    // Each reason is shown to a reader who does not code, with a fix that names a setup row.
+    if (!c.command) throw new SlackerError(503, "Site Decoder is not set up: it does not know where its program is.", `Answer "${SETUP_QUESTIONS.program}" in ${SP.siteDecoder}.`);
+    if (!c.model) throw new SlackerError(503, "Site Decoder is not set up: no AI is chosen.", `Answer "${SETUP_QUESTIONS.ai}" in ${SP.siteDecoder}.`);
+    const chooseAgain = `Choose the Site Decoder program file itself in ${SP.siteDecoder}.`;
     const deny = interpreterOf(expand(c.command));
-    if (deny) throw new SlackerError(503, `The Site Decoder CLI cannot run: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, `Point the command at the Site Decoder program itself in ${SP.siteDecoder}.`);
+    if (deny) throw new SlackerError(503, `Site Decoder cannot start: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, chooseAgain);
     const r = resolveCommand();
-    if (r && "interpreter" in r) throw new SlackerError(503, `The Site Decoder CLI cannot run: ${r.problem}.`, `Point the command at the Site Decoder program itself in ${SP.siteDecoder}.`);
-    if (!r || "problem" in r) throw new SlackerError(503, `The Site Decoder CLI is not installed: ${r && "problem" in r ? r.problem : "no command"}.`, "Site Decoder needs a separate program. Set its command in Settings.");
-    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", `Turn it on in ${SP.siteDecoder}.`);
+    if (r && "interpreter" in r) throw new SlackerError(503, `Site Decoder cannot start: ${r.problem}.`, chooseAgain);
+    if (!r || "problem" in r) throw new SlackerError(503, `Site Decoder cannot find its program: ${r && "problem" in r ? r.problem : "no file is chosen"}.`, "Site Decoder needs a separate program. Choose its file in Settings.");
+    if (!c.enabled) throw new SlackerError(503, "Site Decoder is turned off.", `Press Check it works in ${SP.siteDecoder}.`);
     const missing = Object.entries(envValues()).filter(([, v]) => !v).map(([k]) => k);
-    if (missing.length > 0) throw new SlackerError(503, `The Site Decoder CLI needs a value for ${missing.join(", ")}.`, `Fill it in under ${SP.siteDecoder} > Extra environment.`);
+    if (missing.length > 0) throw new SlackerError(503, `Site Decoder needs a value for ${missing.join(", ")}.`, `Fill it in under ${SP.siteDecoder} > Advanced.`);
     // Windows: only a real .exe or a stock npm command shim can start (never a shell).
     launchOf(r.exe);
     return { exe: r.exe, model: c.model };
@@ -436,21 +458,21 @@ export function createSlacker(deps: CreateSlackerDeps) {
     const browser = body["browser"] !== false;
     const incognito = body["incognito"] === true;
     const importCookies = body["importCookies"] === true;
-    if (importCookies && !browser) throw new SlackerError(400, "Importing browser cookies needs the browser.", "Turn Browser on, or turn cookie import off.");
+    if (importCookies && !browser) throw new SlackerError(400, "Using your Firefox sign-ins needs the browser.", "Tick Open pages in a browser, or untick Use my Firefox sign-ins.");
     const flags = ["--no-slack", ...(browser ? [] : ["--no-browser"]), ...(incognito ? ["--incognito"] : []), ...(importCookies ? ["--import-firefox-cookies", "all"] : [])];
     const goal = typeof body["goal"] === "string" ? body["goal"].trim() : "";
     if (body["site"] !== undefined && body["site"] !== "") {
       const s = checkSite(body["site"]);
       if ("error" in s) throw new SlackerError(400, s.error);
-      if (!goal) throw new SlackerError(400, "goal is required: say what you want from the site");
-      if (goal.length > 4000) throw new SlackerError(400, "goal is longer than 4000 characters");
+      if (!goal) throw new SlackerError(400, "Say what you want from the site.");
+      if (goal.length > 4000) throw new SlackerError(400, "What you want is too long: 4000 characters at most.");
       const named = typeof body["recipeName"] === "string" && body["recipeName"].trim() ? body["recipeName"].trim() : deriveRecipeName(s.site, goal);
-      if (!RECIPE_NAME_RE.test(named)) throw new SlackerError(400, "recipe name: letters, digits, _ and - only, not starting with - (at most 64)");
+      if (!RECIPE_NAME_RE.test(named)) throw new SlackerError(400, "The name may use letters, numbers, _ and - only, not start with -, and be 64 at most.");
       return { prompt: buildSlackerPrompt({ site: s.site, goal, recipeName: named }), site: s.site, goal, recipeName: named, flags };
     }
     const prompt = typeof body["prompt"] === "string" ? body["prompt"].trim() : "";
-    if (!prompt) throw new SlackerError(400, "give a site and a goal, or a free prompt");
-    if (prompt.length > 20_000) throw new SlackerError(400, "prompt is longer than 20000 characters");
+    if (!prompt) throw new SlackerError(400, "Type a web address and what you want from it.");
+    if (prompt.length > 20_000) throw new SlackerError(400, "That request is too long: 20000 characters at most.");
     return { prompt, goal: prompt.replace(/\s+/g, " ").slice(0, 200), flags };
   }
 
@@ -557,8 +579,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
       clearTimeout(timer);
       for (const s of ["o", "e"] as const) if (held[s]) emit(s, `${held[s]}\n`);
       if (spawnError) {
-        emit("e", `[vault-studio] could not start the Site Decoder command: ${spawnError}\n`);
-        send({ stream: "error", text: redact(`Could not start the Site Decoder command: ${spawnError}`) });
+        emit("e", `[vault-studio] could not start the Site Decoder program: ${spawnError}\n`);
+        send({ stream: "error", text: redact(`Could not start the Site Decoder program: ${spawnError}`) });
       }
       rec.endedAt = new Date().toISOString();
       rec.exitCode = code;
@@ -655,7 +677,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     // Trust the folder over the exit code: the CLI writes progress to stderr.
     const created = exportFiles().filter((f) => !before.has(f.name));
     const tail = r.out.trim().slice(-2000);
-    if (created.length === 0) return { status: 502, body: { error: "Site Decoder produced no new .py file.", fix: "Check the log: the recipe may have failed validation.", log: tail, dir: shown(dir) } };
+    if (created.length === 0) return { status: 502, body: { error: "Site Decoder did not make the app.", fix: "The saved steps may not have passed the program's own check.", log: tail, dir: shown(dir) } };
     const python = pythonFor(exe);
     const mcpServers = Object.fromEntries(created.map((f) => [`slacker-${f.name.slice(0, -3)}`, { command: shown(python), args: [shown(path.join(dir, f.name))] }]));
     return { status: 200, body: { ok: true, created, dir: shown(dir), log: tail, mcpServers } };
@@ -673,6 +695,96 @@ export function createSlacker(deps: CreateSlackerDeps) {
     const id = `slacker-${stem.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.replace(/-+/g, "-").slice(0, 40).replace(/-+$/, "");
     deps.audit({ ts: Date.now(), tool: "slacker-add-mcp", args: { id, file }, mode: "human", reason: "human: Add to MCP clicked in Site Decoder" });
     return deps.mcpCreate({ id, name: `Site Decoder: ${stem}`.slice(0, 120), transport: "stdio", command: pythonFor(exe), args: [full] });
+  }
+
+  /* ---------------------------------- check ---------------------------------- */
+
+  /**
+   * "Check it works": start the saved program once with `--help` and nothing
+   * else, then say whether a run could start. No shell, no user text in argv,
+   * no stdin, the scrubbed env WITHOUT the user's extra settings (a help page
+   * needs no secret), a short time cap, and only the first CHECK_OUTPUT_CAP
+   * bytes are read. The answer is a cause from the shared table: what the
+   * program printed never leaves the server.
+   */
+  async function check(): Promise<SlackerCheckResult> {
+    const c = cfg();
+    const failed = (cause: SetupCause): SlackerCheckResult => {
+      log(`[slacker] check: ${cause}`);
+      return { ok: false, cause };
+    };
+    if (!c.command) return failed("not-found");
+    const p = expand(c.command);
+    const r = resolveCommand();
+    if (!r || "problem" in r) {
+      const bare = !p.includes("/") && !p.includes("\\");
+      const wrong = slackerCommandProblem(p) !== undefined || (r !== null && "interpreter" in r) || (!bare && lexistsQuiet(p));
+      return failed(wrong ? "wrong-file" : "not-found");
+    }
+    let launch: { command: string; prefix: string[] };
+    try {
+      launch = launchOf(r.exe);
+    } catch {
+      return failed("wrong-file");
+    }
+    if (checking) throw new SlackerError(429, "a check is already running", "Wait a moment, then press Check it works again.");
+    // Fail-closed audit of the human's click, as for a run: no audit line, no spawn.
+    try {
+      deps.audit({ ts: Date.now(), tool: "slacker-check", args: { argv: [r.exe, "--help"].map(redact) }, mode: "human", reason: "human: Check it works clicked in Site Decoder setup" });
+    } catch (err) {
+      throw new SlackerError(500, `the audit log could not be written, so nothing was run (${(err as Error).message})`);
+    }
+    checking = true;
+    let ran: { code: number | null; out: string; spawnError?: string; timedOut: boolean };
+    try {
+      ran = await runHelp(launch);
+    } finally {
+      checking = false;
+    }
+    if (ran.spawnError !== undefined) return failed(ran.spawnError === "ENOENT" ? "not-found" : "will-not-start");
+    if (ran.timedOut) return failed("will-not-start");
+    if (ran.code !== 0) return failed(SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
+    if (!c.model) return failed("no-ai");
+    if (Object.values(envValues()).some((v) => !v)) return failed("no-sign-in");
+    log("[slacker] check: ok");
+    return { ok: true };
+  }
+
+  /** Spawn `<program> --help` and wait for it (bounded in time and in bytes read). */
+  function runHelp(launch: { command: string; prefix: string[] }): Promise<{ code: number | null; out: string; spawnError?: string; timedOut: boolean }> {
+    return new Promise((resolve) => {
+      const child = spawn(launch.command, [...launch.prefix, "--help"], {
+        cwd: deps.dataHome,
+        env: { ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+        shell: false,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+      const untrack = trackChild(child.pid);
+      let out = "";
+      const add = (b: Buffer) => {
+        if (out.length < CHECK_OUTPUT_CAP) out = (out + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
+      };
+      child.stdout?.on("data", add);
+      child.stderr?.on("data", add);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stop(child);
+      }, Math.min(CHECK_TIMEOUT_MS, timeoutMs));
+      timer.unref();
+      let done = false;
+      const end = (code: number | null, spawnError?: string) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        untrack();
+        resolve({ code, out, timedOut, ...(spawnError !== undefined ? { spawnError } : {}) });
+      };
+      child.on("error", (err) => end(null, (err as NodeJS.ErrnoException).code ?? "error"));
+      child.on("close", (code) => end(code));
+    });
   }
 
   /* -------------------------------- settings -------------------------------- */
@@ -793,6 +905,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     api.get("/slacker/status", h((_req, res) => void res.json(status())));
     api.get("/slacker/settings", h((_req, res) => void res.json(settingsView())));
     api.put("/slacker/settings", h((req, res) => void res.json(saveSettings(bodyOf(req)))));
+    api.post("/slacker/check", h(async (_req, res) => void res.json(await check())));
     api.get("/slacker/recipes", h((_req, res) => void res.json({ recipes: listRecipes(recipesDir()), dir: shown(recipesDir()) })));
     api.get(
       "/slacker/recipes/:name",
@@ -809,7 +922,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
       "/slacker/run",
       h((req, res) => {
         const { exe, model } = readiness();
-        if (active || exporting) throw new SlackerError(429, "a Site Decoder run is already in progress", "Wait for it to finish, or abort it (runs are one at a time on purpose).");
+        if (active || exporting) throw new SlackerError(429, "Site Decoder is already working on a run.", "Wait for it to finish, or press Stop. It does one run at a time on purpose.");
         const input = parseRunBody(bodyOf(req));
         const argv = ["-m", model, ...input.flags, ...cfg().extraArgs];
         // Fail-closed audit of the human's click: no audit line, no run.

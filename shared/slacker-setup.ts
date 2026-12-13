@@ -1,0 +1,101 @@
+/**
+ * shared/slacker-setup.ts — the words and rules of the Site Decoder setup
+ * (Settings and the Site Decoder page show the same three rows):
+ *
+ *   1. Where is the program?   2. Which AI should it use?   3. Turn it on
+ *
+ * Each row is not done, done (a tick) or a problem (one red line with one
+ * fix). The server's check (POST /api/slacker/check) answers with a cause
+ * from SETUP_CAUSES, never with the program's own output, so the page can
+ * only ever show these lines.
+ */
+
+/** Why the check failed. */
+export type SetupCause = "not-found" | "wrong-file" | "will-not-start" | "no-ai" | "no-sign-in";
+
+/** POST /api/slacker/check. */
+export interface SlackerCheckResult {
+  ok: boolean;
+  cause?: SetupCause;
+}
+
+/** Each known cause: what went wrong, and the one thing to do about it. */
+export const SETUP_CAUSES: Readonly<Record<SetupCause, { line: string; fix: string }>> = {
+  "not-found": { line: "The program was not found.", fix: "Press Choose the file." },
+  "wrong-file": { line: "That file is not the program.", fix: "Press Choose the file and pick the program." },
+  "will-not-start": { line: "The program did not start.", fix: "Install it again, then press Check it works." },
+  "no-ai": { line: "No AI is chosen yet.", fix: "Pick one under Which AI should it use?" },
+  "no-sign-in": { line: "The program has no sign-in yet.", fix: "Open Advanced and fill in Extra settings it reads." },
+};
+
+/** The one red line a failed check shows: what went wrong, then the fix. */
+export function causeText(cause: SetupCause): string {
+  const c = SETUP_CAUSES[cause];
+  return `${c.line} ${c.fix}`;
+}
+
+export const SETUP_QUESTIONS = {
+  program: "Where is the program?",
+  ai: "Which AI should it use?",
+  check: "Turn it on",
+} as const;
+export type SetupRowId = keyof typeof SETUP_QUESTIONS;
+
+export const SETUP_LINES = {
+  found: "Found on this computer.",
+  notFound: "Not found. Press Choose the file.",
+  badFile: "That file cannot be used. Press Choose the file.",
+  aiChosen: "Chosen.",
+  noService: "Set up an AI service first.",
+  ready: "Ready. Open Site Decoder.",
+} as const;
+
+export type RowState = "todo" | "done" | "problem";
+export interface SetupRow {
+  state: RowState;
+  /** The line under the question: the tick's words or the red line. */
+  line?: string;
+}
+
+/** What the rows are judged from: the server's status plus what happened on this page. */
+export interface SetupFacts {
+  /** A program location is saved. */
+  hasCommand: boolean;
+  /** The saved location is a program that can be started. */
+  installed: boolean;
+  /** "Find it for me" was pressed and found nothing. */
+  searchedNotFound?: boolean;
+  /** An AI is saved. */
+  hasModel: boolean;
+  /** Site Decoder is switched on. */
+  enabled: boolean;
+  /** The server says a run would start. */
+  ready: boolean;
+  /** The last "Check it works" answer on this page, if any. */
+  check?: SlackerCheckResult | undefined;
+}
+
+/**
+ * The state of the three rows. A failed check always shows, even when an
+ * earlier setup was ready; a tick on row 3 needs the switch on and either a
+ * passed check or the server's own "ready".
+ */
+export function setupRows(f: SetupFacts): Record<SetupRowId, SetupRow> {
+  const program: SetupRow = f.hasCommand
+    ? f.installed
+      ? { state: "done", line: SETUP_LINES.found }
+      : { state: "problem", line: SETUP_LINES.badFile }
+    : f.searchedNotFound
+      ? { state: "problem", line: SETUP_LINES.notFound }
+      : { state: "todo" };
+  const ai: SetupRow = f.hasModel ? { state: "done", line: SETUP_LINES.aiChosen } : { state: "todo" };
+  let check: SetupRow = { state: "todo" };
+  if (f.check && !f.check.ok) check = { state: "problem", line: causeText(f.check.cause ?? "will-not-start") };
+  else if (f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready };
+  return { program, ai, check };
+}
+
+/** How many of the three rows have a tick. */
+export function rowsDone(rows: Record<SetupRowId, SetupRow>): number {
+  return Object.values(rows).filter((r) => r.state === "done").length;
+}

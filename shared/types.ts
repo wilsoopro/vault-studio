@@ -2776,6 +2776,13 @@ export interface FsDirsResponse {
   /** Hidden (dot) or refused folders left out. */
   hidden: number;
   truncated: boolean;
+  /** Only with `files=1`: the files in this folder (names only), for picking a program file. */
+  files?: FsFileEntry[];
+}
+
+/** One file in GET /api/fs/dirs?files=1: its name and nothing else. */
+export interface FsFileEntry {
+  name: string;
 }
 
 /** Overhaul W2-D: GET /api/files/read. */

@@ -127,6 +127,7 @@ import type { HubDraftTemplate, HubLayer, HubRule } from "@shared/types";
 import { SseEnvelopeSchema } from "@shared/types";
 import type { BedrockAuthMode, BedrockErrorCode } from "@shared/bedrock";
 import type { StudioProject } from "@shared/projects";
+import type { SlackerCheckResult } from "@shared/slacker-setup";
 import { splitCaptureImport, sumImportResults } from "../lib/capture";
 import { readNdjson } from "../lib/wave6";
 
@@ -1214,8 +1215,8 @@ export const api = {
   /** Replace sync.repos (each a git top level inside a root). */
   saveSyncRepos: (repos: string[]) => req<FoldersSaveResult & { config: PublicConfig }>("/api/config/sync", { method: "PUT", body: JSON.stringify({ repos }) }),
   /** One level of sub-folders for the picker (scope "roots" stays inside the workspace roots). */
-  listDirs: (path: string | undefined, scope: "home" | "roots" = "home") =>
-    req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
+  listDirs: (path: string | undefined, scope: "home" | "roots" = "home", files = false) =>
+    req<FsDirsResponse>(`/api/fs/dirs?scope=${scope}${files ? "&files=1" : ""}${path ? `&path=${encodeURIComponent(path)}` : ""}`),
   /** Whether a folder is already an allowed folder or inside one; `path` comes back resolved. */
   folderInside: (path: string) => req<FsInsideResponse>(`/api/fs/inside?path=${encodeURIComponent(path)}`),
   /* ---------------- S4: Artifacts view ---------------- */
@@ -1248,6 +1249,11 @@ export const api = {
   /** env: the whole list of NAME -> value; the mask keeps a stored value, "" clears it, a name left out is removed. */
   saveSlackerSettings: (body: { enabled: boolean; command: string; home: string; model: string; extraArgs: string[]; env: Record<string, string> }) =>
     req<SlackerSettingsView>("/api/slacker/settings", { method: "PUT", body: JSON.stringify(body) }),
+  /** Save only the fields given (the guided setup saves each answer as it is made). */
+  patchSlackerSettings: (body: Partial<{ enabled: boolean; command: string; home: string; model: string; extraArgs: string[]; env: Record<string, string> }>) =>
+    req<SlackerSettingsView>("/api/slacker/settings", { method: "PUT", body: JSON.stringify(body) }),
+  /** "Check it works": the server starts the program's help page once and names the cause if it fails. */
+  slackerCheck: () => req<SlackerCheckResult>("/api/slacker/check", { method: "POST", body: "{}" }),
   slackerRecipes: () => req<{ recipes: SlackerRecipeSummary[]; dir: string }>("/api/slacker/recipes"),
   slackerRuns: () => req<{ runs: SlackerRunSummary[] }>("/api/slacker/runs"),
   slackerRun: (id: string) => req<{ run: SlackerRunRecord; running: boolean }>(`/api/slacker/runs/${encodeURIComponent(id)}`),

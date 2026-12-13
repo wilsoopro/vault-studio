@@ -253,6 +253,51 @@ describe("folders: GET /api/fs/dirs (the picker)", () => {
   });
 });
 
+describe("folders: GET /api/fs/dirs?files=1 (picking a program file)", () => {
+  it("adds the folder's file names, and nothing but names; dot files stay hidden", async () => {
+    fs.writeFileSync(path.join(fakeHome, ".secret-file"), "token\n");
+    const r = await h.api<FsDirsResponse>("GET", "/fs/dirs?files=1");
+    expect(r.status).toBe(200);
+    expect(r.body.entries).toEqual([{ name: "Projects", git: false }]);
+    expect(r.body.files).toEqual([{ name: "notes.md" }]);
+    expect(r.body.hidden).toBe(3);
+    // Names only: no size, no content.
+    expect(JSON.stringify(r.body)).not.toContain("plain");
+    expect(JSON.stringify(r.body)).not.toContain(".secret-file");
+  });
+
+  it("without files=1 the answer has no file list, and any other value is refused", async () => {
+    expect((await h.api<FsDirsResponse>("GET", "/fs/dirs")).body.files).toBeUndefined();
+    expect((await h.api("GET", "/fs/dirs?files=yes")).status).toBe(400);
+    expect((await h.api("GET", "/fs/dirs?files=1&files=1")).status).toBe(400);
+  });
+
+  it("opens no folder the folder picker refuses", async () => {
+    expect((await h.api("GET", `/fs/dirs?files=1&path=${encodeURIComponent(path.join(fakeHome, ".ssh"))}`)).status).toBe(403);
+    expect((await h.api("GET", `/fs/dirs?files=1&path=${encodeURIComponent(path.join(fakeHome, ".config"))}`)).status).toBe(403);
+    expect((await h.api("GET", `/fs/dirs?files=1&path=${encodeURIComponent(other)}`)).status).toBe(403);
+    dirLink(other, path.join(fakeHome, "link-out"));
+    expect((await h.api("GET", `/fs/dirs?files=1&path=${encodeURIComponent(path.join(fakeHome, "link-out"))}`)).status).toBe(403);
+  });
+
+  it.skipIf(process.platform === "win32")("a link to a file outside the home and roots is not named", async () => {
+    fs.writeFileSync(path.join(other, "outside.txt"), "x\n");
+    fs.symlinkSync(path.join(other, "outside.txt"), path.join(fakeHome, "link-file"));
+    fs.symlinkSync(path.join(fakeHome, "notes.md"), path.join(fakeHome, "link-inside"));
+    const r = await h.api<FsDirsResponse>("GET", "/fs/dirs?files=1");
+    expect(r.body.files).toEqual([{ name: "link-inside" }, { name: "notes.md" }]);
+    expect(r.body.hidden).toBe(3);
+  });
+
+  it("needs the token and shares the picker's rate limit", async () => {
+    expect((await fetch(`${h.base}/api/fs/dirs?files=1`)).status).toBe(401);
+    const statuses: number[] = [];
+    for (let i = 0; i < 125; i++) statuses.push((await h.api("GET", "/fs/dirs?files=1")).status);
+    expect(statuses.slice(0, 100).every((s) => s === 200)).toBe(true);
+    expect(statuses).toContain(429);
+  });
+});
+
 describe("folders: PUT /api/config/sync", () => {
   it("saves git top levels inside a root, live, and refuses the rest", async () => {
     const ok = await h.api<Saved>("PUT", "/config/sync", { repos: [h.fx.repo] });

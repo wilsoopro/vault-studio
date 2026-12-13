@@ -6541,6 +6541,112 @@ div.vs-approval-item {
 .vs-slk-setup li[data-done="true"] {
   color: var(--text-dim);
 }
+.vs-slk-setup li[data-state="problem"] {
+  color: var(--danger);
+}
+
+/* Site Decoder guided setup (Settings): three numbered rows, a tick or one red line each. */
+.vs-sd {
+  margin-bottom: 16px;
+  max-width: 640px;
+}
+.vs-sd-intro {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.vs-sd-help {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.vs-sd-rows {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.vs-sd-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.vs-sd-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.vs-sd-row[data-state="done"] .vs-sd-mark {
+  border-color: var(--ok, #3fb950);
+  color: var(--ok, #3fb950);
+}
+.vs-sd-row[data-state="problem"] .vs-sd-mark {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.vs-sd-question {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.vs-sd-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.vs-sd-select,
+.vs-sd-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vs-sd-line {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.vs-sd-line-problem {
+  color: var(--danger);
+  font-size: 13px;
+}
+.vs-sd-fold {
+  margin: 6px 0;
+  font-size: 13px;
+}
+.vs-sd-fold > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  width: fit-content;
+}
+.vs-sd-fold[open] > summary {
+  margin-bottom: 6px;
+}
+.vs-sd-how {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-dim);
+}
+.vs-sd-advanced-grid {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.vs-sd-fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
 
 /* CI Engine: setup checklist, plain-words explanation, early signals. */
 .vs-cie-setup h3 { margin: 0 0 4px; }

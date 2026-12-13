@@ -38,6 +38,10 @@ The first version meant for public use.
   Brain, Connections and Settings. **Show all tools** shows the rest.
 - Pages this computer cannot use are hidden: Site Decoder without its separate
   program, Desktop apps anywhere but Windows, and Panels with no plugin.
+- Site Decoder setup is three plain questions: where is the program, which AI
+  should it use, and turn it on. Each one shows a tick or one red line with
+  one fix, and **Check it works** tests it. The Site Decoder page uses the
+  same words, and its buttons say what they do.
 - Messages that point into Settings name the real place, for example
   "Settings > Workspace > Home and notes".
 - The safety levels have one set of names on every screen: Ask me, Ask before
