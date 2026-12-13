@@ -120,6 +120,15 @@ export function homeDraftProblem(d: HomeDraft): string | null {
   return null;
 }
 
+/**
+ * Whether a refused Home save names a field inside the "More" fold (daily
+ * brief, work hours, command panel, digests), so the fold can be opened and
+ * the field seen. Matches this page's own lines and the server's field names.
+ */
+export function homeRefusalInMoreFold(reason: string): boolean {
+  return /^(daily brief|morning brief|work hours)\b|\b(brief|schedule|calendar|clipanel|digests)\b/i.test(reason);
+}
+
 /** The mail tool's extra arguments, typed as JSON: an object, or why not. */
 export function parseArgsJson(text: string): { value: Record<string, unknown> } | { error: string } {
   if (!text.trim()) return { value: {} };

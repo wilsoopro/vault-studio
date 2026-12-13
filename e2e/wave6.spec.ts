@@ -192,6 +192,30 @@ test.describe("wave 6", () => {
     await page.goto(appUrl(server, "intro=skip&view=home"));
     await expect(page.getByTestId("home-greeting")).toContainText("Test User.");
   });
+
+  test("Settings → Home: a refused field in the More fold reopens a fold the user closed by hand", async ({ page, server }) => {
+    await page.goto(appUrl(server, "intro=skip&view=home"));
+    await openSettings(page);
+    await openSettingsSection(page, "notes");
+    // Open the fold, make work end before it starts, then close the fold by hand.
+    await page.getByTestId("home-more-toggle").click();
+    await page.getByTestId("schedule-start").fill("18:00");
+    await page.getByTestId("schedule-end").fill("09:00");
+    await page.getByTestId("home-more-toggle").click();
+    await expect(page.getByTestId("schedule-end")).toBeHidden();
+
+    await page.getByTestId("settings-save").click();
+
+    await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("Work hours");
+    await expect(page.getByTestId("schedule-end")).toBeVisible();
+    // A refusal about a field outside the fold leaves a closed fold closed.
+    await page.getByTestId("schedule-end").fill("19:00");
+    await page.getByTestId("home-more-toggle").click();
+    await page.getByTestId("home-timezone").fill("Mars/Olympus");
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
+    await expect(page.getByTestId("schedule-end")).toBeHidden();
+  });
 });
 
 test.describe("wave 6 at phone width", () => {

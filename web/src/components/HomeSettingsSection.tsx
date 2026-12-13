@@ -30,7 +30,7 @@ import type { AutomationJob, BriefConfig, CliPanelConfig } from "@shared/types";
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { greetingLine } from "../lib/home";
-import { homeDraftProblem, parseArgsJson } from "../lib/wave6";
+import { homeDraftProblem, homeRefusalInMoreFold, parseArgsJson } from "../lib/wave6";
 import { addBrainLine, brainLines, removeBrainLine } from "../lib/folders";
 import { BRAIN_PAGE_HINT } from "../lib/brain-folders";
 import { FolderPicker } from "./FolderPicker";
@@ -151,6 +151,8 @@ export function HomeSettingsSection() {
   /** Show why the save did not happen, and hand the reason to the caller. */
   const refuse = (text: string): string => {
     setMsg({ ok: false, text });
+    // A field at fault inside the More fold: open it so the field can be seen.
+    if (homeRefusalInMoreFold(text)) setMoreOpen(true);
     return text;
   };
   /** Save the section. Answers undefined when saved, else the reason (also shown by the button). */
@@ -158,11 +160,8 @@ export function HomeSettingsSection() {
     try {
       // Wave 6: the mail tool's arguments are typed as JSON (an object).
       const args = parseArgsJson(mailArgs);
-      if ("error" in args) {
-        // The field at fault sits in the More fold: open it so it can be seen.
-        setMoreOpen(true);
-        return refuse(`Daily brief: ${args.error}`);
-      }
+      // (refuse opens the More fold, where this field sits.)
+      if ("error" in args) return refuse(`Daily brief: ${args.error}`);
       // Wave 2: an empty server/tool pair leaves that part of the brief unset.
       const mail = mailServer.trim() && mailTool.trim() ? { server: mailServer.trim(), tool: mailTool.trim(), args: args.value, maxMessages: Number(mailMax) } : undefined;
       const slack =
@@ -277,7 +276,8 @@ export function HomeSettingsSection() {
       </p>
       <fieldset style={groupBox}>
         <legend className="vs-field-label">Automations to start when Studio opens</legend>
-        <p data-help style={groupNote}>Ticked ones start once each time you open Studio.</p>
+        {/* Started by the opening intro, once per browser tab; the server allows one start every 10 minutes (server/intro-automations.ts). */}
+        <p data-help style={groupNote}>Ticked ones start when Studio opens, at most every 10 minutes.</p>
         {jobs.length === 0 ? (
           <span style={{ fontSize: 12, color: "var(--text-dim)" }}>No automations yet. Add one on the Automations page.</span>
         ) : (
@@ -317,7 +317,8 @@ export function HomeSettingsSection() {
         <p data-testid="brain-roots-drive-hint" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-dim)" }}>{BRAIN_PAGE_HINT}</p>
       </fieldset>
       {/* The blocks below name connected apps by their IDs and tool names: folded away, open when one is already set. */}
-      <details data-testid="home-more" open={moreOpen || undefined} style={{ margin: "10px 0" }}>
+      {/* The state follows a toggle by hand (onToggle), so a refusal can reopen a fold the user closed. */}
+      <details data-testid="home-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} style={{ margin: "10px 0" }}>
         <summary data-testid="home-more-toggle" style={{ fontSize: 13, cursor: "pointer", color: "var(--text-dim)" }}>More: daily brief, work hours, command panel, digests</summary>
         <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-dim)" }}>
           These blocks read your mail, calendar and Slack through apps you connected (MCP servers). An app ID is the short name shown under{" "}

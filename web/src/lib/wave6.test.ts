@@ -5,7 +5,7 @@
  * which runs the SAME shared validators the server runs.
  */
 import { describe, it, expect } from "vitest";
-import { splitArgv, readNdjson, healthTone, serviceState, homeDraftProblem, parseArgsJson, fixIsLink } from "./wave6";
+import { splitArgv, readNdjson, healthTone, serviceState, homeDraftProblem, homeRefusalInMoreFold, parseArgsJson, fixIsLink } from "./wave6";
 
 describe("splitArgv (the CLI panel's input line -> argv, no shell)", () => {
   it("splits on whitespace and honours single and double quotes", () => {
@@ -71,6 +71,19 @@ describe("homeDraftProblem (shared validators, before the save)", () => {
     expect(homeDraftProblem({ ...ok, displayName: "x".repeat(81) })).toMatch(/name/i);
     expect(homeDraftProblem({ ...ok, schedule: { workDays: [1], start: "18:00", end: "09:00" } })).toMatch(/before/i);
     expect(homeDraftProblem({ ...ok, brief: { mail: { server: "m", tool: "list_messages", args: {}, maxMessages: 0 } } })).toMatch(/brief/i);
+  });
+  it.each([
+    [homeDraftProblem({ ...ok, schedule: { workDays: [1], start: "18:00", end: "09:00" } }) ?? "", true],
+    [homeDraftProblem({ ...ok, brief: { mail: { server: "m", tool: "list_messages", args: {}, maxMessages: 0 } } }) ?? "", true],
+    ["Daily brief: the tool arguments are not valid JSON", true],
+    ["cliPanel.timeoutSec: Number must be less than or equal to 600", true],
+    ["digests.taskDays: Expected number", true],
+    [homeDraftProblem({ ...ok, timezone: "Mars/Olympus" }) ?? "", false],
+    [homeDraftProblem({ ...ok, displayName: "x".repeat(81) }) ?? "", false],
+    ["vault.root must be inside a workspace root", false],
+  ])("homeRefusalInMoreFold(%j) is %s", (reason, inFold) => {
+    expect(reason).not.toBe("");
+    expect(homeRefusalInMoreFold(reason)).toBe(inFold);
   });
   it("parseArgsJson: an object, or a message", () => {
     expect(parseArgsJson("")).toEqual({ value: {} });
