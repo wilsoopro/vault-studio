@@ -23,6 +23,7 @@ import { readAudit } from "./approval/audit.js";
 import { studioPaths } from "./config.js";
 import { detectSlackerInstall, slackerEnvRef } from "./slacker.js";
 import { checkSlacker } from "../scripts/doctor.mjs";
+import type { SlackerCheckResult } from "../shared/slacker-setup.js";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "fake-slacker.mjs");
@@ -385,6 +386,101 @@ describe("Slacker recipes and export", () => {
     expect(added.status).toBe(201);
     expect(added.body.server).toMatchObject({ id: "slacker-prog-one-mcp", enabled: false });
     expect((await h!.api("POST", "/slacker/export/add-to-mcp", { file: "prog_one_mcp.py" })).status).toBe(409);
+  });
+});
+
+/** A stand-in program (posix): a node script at <root>/<dir>/slacker with the given body. */
+function installScript(root: string, dir: string, body: string): string {
+  const folder = path.join(root, dir);
+  fs.mkdirSync(folder, { recursive: true });
+  const exe = path.join(folder, "slacker");
+  fs.writeFileSync(exe, `#!/usr/bin/env node\n${body}\n`);
+  fs.chmodSync(exe, 0o755);
+  return exe;
+}
+
+const check = () => h!.api<SlackerCheckResult & { error?: string }>("POST", "/slacker/check", {});
+
+describe("Check it works (POST /api/slacker/check)", () => {
+  it("refuses without the token", async () => {
+    await boot();
+    const res = await fetch(`${h!.base}/api/slacker/check`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(res.status).toBe(401);
+  });
+
+  it("passes with the program, an AI and every value set, and writes an audit row", async () => {
+    await boot();
+    await configure({});
+    expect((await check()).body).toEqual({ ok: true });
+    const row = readAudit(studioPaths(h!.home).auditLog).find((r) => r.tool === "slacker-check");
+    expect(row?.args).toMatchObject({ argv: [slackerBin(h!.fx.root), "--help"] });
+    // A check is not a run: nothing is kept and no recipe is written.
+    expect((await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs).toEqual([]);
+    expect(fs.existsSync(path.join(h!.fx.root, "state", "recipes"))).toBe(false);
+  });
+
+  it("names the cause: nothing saved, a missing file, a file that is not a program", async () => {
+    await boot();
+    expect((await check()).body).toEqual({ ok: false, cause: "not-found" });
+    await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope"), model: "m" });
+    expect((await check()).body).toEqual({ ok: false, cause: "not-found" });
+    const notes = path.join(h!.fx.root, "notes.txt");
+    fs.writeFileSync(notes, "not a program\n");
+    await h!.api("PUT", "/slacker/settings", { command: notes });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    // No spawn was tried for any of these.
+    expect(readAudit(studioPaths(h!.home).auditLog).filter((r) => r.tool === "slacker-check")).toEqual([]);
+  });
+
+  it("names the cause: no AI chosen, and a setting with no value", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { enabled: true, command: slackerBin(h!.fx.root) });
+    expect((await check()).body).toEqual({ ok: false, cause: "no-ai" });
+    await configure({ SLACKER_ROLE: "" });
+    expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
+  });
+
+  it.skipIf(IS_WIN)("a program that ends with an error is the wrong file, or no sign-in when it says so", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "bad", "process.exit(3);"), model: "m" });
+    expect((await check()).body).toEqual({ ok: false, cause: "wrong-file" });
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "signin", 'console.error("Your credentials have expired"); process.exit(1);') });
+    expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
+  });
+
+  it.skipIf(IS_WIN)("stops a program that does not answer in time, and a second check waits its turn", async () => {
+    await boot({ slackerTimeoutMs: 300 });
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "slow", "setTimeout(() => {}, 60000);"), model: "m" });
+    const started = Date.now();
+    const first = check();
+    await waitFor(async () => (readAudit(studioPaths(h!.home).auditLog).some((r) => r.tool === "slacker-check") ? true : undefined), 4000);
+    expect((await check()).status).toBe(429);
+    expect((await first).body).toEqual({ ok: false, cause: "will-not-start" });
+    expect(Date.now() - started).toBeLessThan(8000);
+  });
+
+  it.skipIf(IS_WIN)("never uses a shell: a location full of shell words is one program, not a command line", async () => {
+    await boot();
+    const marker = path.join(h!.fx.root, "pwned");
+    const exe = installScript(h!.fx.root, `a b; touch ${path.basename(marker)}; $(touch ${path.basename(marker)})`, 'console.log("usage: x");');
+    expect((await h!.api("PUT", "/slacker/settings", { command: exe, model: "m", enabled: true })).status).toBe(200);
+    expect((await check()).body).toEqual({ ok: true });
+    expect(fs.existsSync(marker)).toBe(false);
+    // The check runs in the data home, so a shell would have made the file there.
+    expect(fs.existsSync(path.join(h!.home, path.basename(marker)))).toBe(false);
+  });
+
+  it.skipIf(IS_WIN)("reads a capped amount and sends none of what the program printed", async () => {
+    await boot();
+    await configure({ FAKE_SLACKER_ECHO: "s3cr3t-value-123" });
+    // Prints about 3 MB, then fails only if it was handed the user's extra setting.
+    const exe = installScript(h!.fx.root, "loud", 'process.stdout.write("PRINTED-MARKER\\n".repeat(200000), () => process.exit(process.env.FAKE_SLACKER_ECHO ? 7 : 0));');
+    await h!.api("PUT", "/slacker/settings", { command: exe });
+    const res = await check();
+    // ok: the help run got none of the user's extra settings.
+    expect(res.body).toEqual({ ok: true });
+    expect(JSON.stringify(res.body)).not.toContain("PRINTED-MARKER");
+    expect(h!.logs.join("\n")).not.toContain("PRINTED-MARKER");
   });
 });
 

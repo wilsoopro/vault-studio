@@ -6,7 +6,9 @@
  *
  *   GET  /api/slacker/status              ready? (configured, installed, enabled, env filled) + last run
  *   GET  /api/slacker/settings            Settings > Slacker form (env values never sent)
- *   PUT  /api/slacker/settings            save it (env values -> secrets.json)
+ *   PUT  /api/slacker/settings            save it (env values -> secrets.json); a body may hold
+ *                                         only the fields that changed (the setup saves row by row)
+ *   POST /api/slacker/check               "Check it works": run `<command> --help` once -> {ok, cause?}
  *   GET  /api/slacker/recipes             every <home>/recipes/*.json, summarised
  *   GET  /api/slacker/recipes/:name       one recipe's JSON (redacted)
  *   POST /api/slacker/run                 NDJSON stream of SlackerRunEvent
@@ -74,6 +76,7 @@ import { redactString, secretList, type SecretSource } from "./redact.js";
 import { SECRET_MASK, SECRET_REF_PREFIX, readSecretRefs, setSecretRefs } from "./secrets.js";
 import { RECIPE_NAME_RE, StageTracker, analyseRun, buildSlackerPrompt, checkSite, deriveRecipeName, findRecipe, listRecipes } from "./slacker-analysis.js";
 import { SETTINGS_PATHS as SP } from "../shared/settings-paths.js";
+import type { SetupCause, SlackerCheckResult } from "../shared/slacker-setup.js";
 
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const STOP_GRACE_MS = 3000;
@@ -83,6 +86,11 @@ const LOG_CAP_BYTES = 512 * 1024;
 const LINE_HOLD_BYTES = 8 * 1024;
 const MAX_RUNS_KEPT = 100;
 const RUNS_LISTED = 50;
+/** "Check it works": the help page must come back within this, and only this much of it is read. */
+const CHECK_TIMEOUT_MS = 10_000;
+const CHECK_OUTPUT_CAP = 16 * 1024;
+/** Words a program prints when it stops for want of a sign-in. */
+const SIGN_IN_RE = /\b(sign[- ]?in|log[- ]?in|credential|unauthori[sz]ed|expired|token)\b/i;
 const RUN_ID_RE = /^[0-9]{13}-[0-9a-f]{8}$/;
 const EXPORT_FILE_RE = /^[A-Za-z0-9_-]{1,80}\.py$/;
 
@@ -187,6 +195,16 @@ export function detectSlackerInstall(env: NodeJS.ProcessEnv = process.env): stri
   return onPath("slacker", env);
 }
 
+/** Something exists at `file` (never a throw). */
+function lexistsQuiet(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isExecutable(file: string): boolean {
   try {
     if (!fs.statSync(file).isFile()) return false;
@@ -251,6 +269,8 @@ export function createSlacker(deps: CreateSlackerDeps) {
   let active: ActiveRun | null = null;
   /** An export holds the same one-at-a-time slot as a run. */
   let exporting = false;
+  /** One "Check it works" at a time. */
+  let checking = false;
 
   const cfg = (): SlackerConfig => deps.config.slacker ?? SlackerConfigSchema.parse({});
   const expand = (p: string): string => (p === "~" ? userHome : p.startsWith("~/") ? path.join(userHome, p.slice(2)) : p);
@@ -675,6 +695,96 @@ export function createSlacker(deps: CreateSlackerDeps) {
     return deps.mcpCreate({ id, name: `Site Decoder: ${stem}`.slice(0, 120), transport: "stdio", command: pythonFor(exe), args: [full] });
   }
 
+  /* ---------------------------------- check ---------------------------------- */
+
+  /**
+   * "Check it works": start the saved program once with `--help` and nothing
+   * else, then say whether a run could start. No shell, no user text in argv,
+   * no stdin, the scrubbed env WITHOUT the user's extra settings (a help page
+   * needs no secret), a short time cap, and only the first CHECK_OUTPUT_CAP
+   * bytes are read. The answer is a cause from the shared table: what the
+   * program printed never leaves the server.
+   */
+  async function check(): Promise<SlackerCheckResult> {
+    const c = cfg();
+    const failed = (cause: SetupCause): SlackerCheckResult => {
+      log(`[slacker] check: ${cause}`);
+      return { ok: false, cause };
+    };
+    if (!c.command) return failed("not-found");
+    const p = expand(c.command);
+    const r = resolveCommand();
+    if (!r || "problem" in r) {
+      const bare = !p.includes("/") && !p.includes("\\");
+      const wrong = slackerCommandProblem(p) !== undefined || (r !== null && "interpreter" in r) || (!bare && lexistsQuiet(p));
+      return failed(wrong ? "wrong-file" : "not-found");
+    }
+    let launch: { command: string; prefix: string[] };
+    try {
+      launch = launchOf(r.exe);
+    } catch {
+      return failed("wrong-file");
+    }
+    if (checking) throw new SlackerError(429, "a check is already running", "Wait a moment, then press Check it works again.");
+    // Fail-closed audit of the human's click, as for a run: no audit line, no spawn.
+    try {
+      deps.audit({ ts: Date.now(), tool: "slacker-check", args: { argv: [r.exe, "--help"].map(redact) }, mode: "human", reason: "human: Check it works clicked in Site Decoder setup" });
+    } catch (err) {
+      throw new SlackerError(500, `the audit log could not be written, so nothing was run (${(err as Error).message})`);
+    }
+    checking = true;
+    let ran: { code: number | null; out: string; spawnError?: string; timedOut: boolean };
+    try {
+      ran = await runHelp(launch);
+    } finally {
+      checking = false;
+    }
+    if (ran.spawnError !== undefined) return failed(ran.spawnError === "ENOENT" ? "not-found" : "will-not-start");
+    if (ran.timedOut) return failed("will-not-start");
+    if (ran.code !== 0) return failed(SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
+    if (!c.model) return failed("no-ai");
+    if (Object.values(envValues()).some((v) => !v)) return failed("no-sign-in");
+    log("[slacker] check: ok");
+    return { ok: true };
+  }
+
+  /** Spawn `<program> --help` and wait for it (bounded in time and in bytes read). */
+  function runHelp(launch: { command: string; prefix: string[] }): Promise<{ code: number | null; out: string; spawnError?: string; timedOut: boolean }> {
+    return new Promise((resolve) => {
+      const child = spawn(launch.command, [...launch.prefix, "--help"], {
+        cwd: deps.dataHome,
+        env: { ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+        shell: false,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
+      const untrack = trackChild(child.pid);
+      let out = "";
+      const add = (b: Buffer) => {
+        if (out.length < CHECK_OUTPUT_CAP) out = (out + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
+      };
+      child.stdout?.on("data", add);
+      child.stderr?.on("data", add);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stop(child);
+      }, Math.min(CHECK_TIMEOUT_MS, timeoutMs));
+      timer.unref();
+      let done = false;
+      const end = (code: number | null, spawnError?: string) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        untrack();
+        resolve({ code, out, timedOut, ...(spawnError !== undefined ? { spawnError } : {}) });
+      };
+      child.on("error", (err) => end(null, (err as NodeJS.ErrnoException).code ?? "error"));
+      child.on("close", (code) => end(code));
+    });
+  }
+
   /* -------------------------------- settings -------------------------------- */
 
   /** Plugin presets, dropped when malformed (a preset only fills the form). */
@@ -793,6 +903,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     api.get("/slacker/status", h((_req, res) => void res.json(status())));
     api.get("/slacker/settings", h((_req, res) => void res.json(settingsView())));
     api.put("/slacker/settings", h((req, res) => void res.json(saveSettings(bodyOf(req)))));
+    api.post("/slacker/check", h(async (_req, res) => void res.json(await check())));
     api.get("/slacker/recipes", h((_req, res) => void res.json({ recipes: listRecipes(recipesDir()), dir: shown(recipesDir()) })));
     api.get(
       "/slacker/recipes/:name",
