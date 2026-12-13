@@ -235,7 +235,25 @@ folders alone does not isolate a program that is already running.
 - **Site Decoder:** not available yet. Site Decoder needs a separate program
   that is not public yet. Its page stays hidden until that program is set up;
   a direct link to it shows "This tool needs a program that is not installed."
-  Vault Studio does not search folders for the program.
+  with a **Set its location** button. Vault Studio does not search folders
+  for the program.
+
+  Setup is three questions in Settings → Tools & connections → Advanced →
+  Site Decoder, and each answer is saved as you give it:
+
+  1. **Where is the program?** **Find it for me** looks where programs are
+     normally installed. **Choose the file** lets you click the program file
+     in your home folder or an allowed folder.
+  2. **Which AI should it use?** A list of the models from your own AWS
+     Bedrock service, with **Same as my chat** first when your chat uses one.
+  3. **Turn it on.** **Check it works** starts the program once. You get a
+     tick and an **Open Site Decoder** button, or one red line that says what
+     is wrong and what to press.
+
+  The typed-in boxes and the less common settings (where it keeps its files,
+  extra options, extra settings it reads) are under closed folds. On the
+  page you type a web address and what you want, press **Start decoding**,
+  and get a report, the screens, the data and the saved steps.
 - **Navigation:** the menu described at the top of this page. A page opened by
   a link, a shortcut or the command palette while in Simple view shows as a
   seventh entry tagged **Not in menu**. Every page is a `?view=` link.
