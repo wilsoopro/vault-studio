@@ -27,7 +27,7 @@ More detail: [docs/INSTALL.md](docs/INSTALL.md). Your first day:
 ## What you can do
 
 - Chat with your AI, in one chat or in several tabs.
-- Let the AI work in folders you choose, and nowhere else.
+- Let the AI's file tools work in folders you choose.
 - Start a project and review each change before you keep it.
 - Search your project notes in one place, Vault Brain.
 - Connect mail, calendar and files, read-only to start.
@@ -54,6 +54,8 @@ choose one. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 - The app listens on your own computer only (`127.0.0.1`).
 - One private sign-in token opens it. Do not share the token or the sign-in link.
 - No usage data is sent anywhere. The AI service you choose sees what you send to it.
+- Vault Studio's own file tools work only inside the folders you choose. A command
+  you approve, or an AI tool you sign in to, can reach further.
 - Safety levels: **Ask me**, **Ask before changes**, **Don't ask**, and
   **No limits (timed)**.
 - On Linux, commands can be boxed in with bubblewrap. On Windows and Mac they are

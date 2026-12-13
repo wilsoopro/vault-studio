@@ -15,7 +15,7 @@ import type { FoldersSaveResult, RootStatus } from "@shared/types";
 import { api, type PublicConfig } from "../api/client";
 import { useStore } from "../store";
 import { addRoot, removeRoot } from "../lib/folders";
-import { folderRefusedLine } from "../lib/settings-words";
+import { FOLDERS_REACH_LINE, FOLDERS_SCOPE_LINE, folderRefusedLine } from "../lib/settings-words";
 import { FolderPicker } from "./FolderPicker";
 import { ConfirmDialog } from "./ops";
 
@@ -81,7 +81,10 @@ export function FoldersSection() {
   return (
     <section data-testid="folders-settings" style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 15, marginBottom: 4 }}>Folders your AI can use</h3>
-      <p style={{ margin: "0 0 2px", fontSize: 13, color: "var(--text-dim)" }}>Your AI can open and change files only inside these folders.</p>
+      {/* Scoped on purpose: the file tools are held to these folders (server/tools/sandbox.ts);
+          a shell command and an agent CLI are not (server/tools/builtins/shell.ts, docs/SECURITY.md). */}
+      <p data-testid="folders-scope" style={{ margin: "0 0 2px", fontSize: 13, color: "var(--text-dim)" }}>{FOLDERS_SCOPE_LINE}</p>
+      <p data-testid="folders-reach" style={{ margin: "0 0 2px", fontSize: 12, color: "var(--text-dim)" }}>{FOLDERS_REACH_LINE}</p>
       {/* What cannot be added is said on the red line when a folder is refused (lib/settings-words.ts), not here. */}
       <p data-help data-testid="folders-help" style={{ margin: "0 0 8px", fontSize: 12, color: "var(--text-faint)" }}>Add the folders that hold your work. A change applies at once.</p>
       <ul className="vs-folder-roots" data-testid="folders-roots">

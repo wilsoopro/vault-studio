@@ -18,7 +18,14 @@ This page uses the config names of the safety levels: `ask` is **Ask me**, `trus
   the files a command opens: with `bwrap` installed the credential folders and
   the data home are hidden from it; **without `bwrap`, a shell command can
   read any file your account can, the login token included**, and the `trust`
-  / `yolo` approval modes run it without asking.
+  / `yolo` approval modes run it without asking. With `bwrap` a command can
+  still read files outside the roots that are not hidden; it can write only
+  inside them and its own throwaway folder. An **agent-CLI provider** (Claude
+  Code, Codex CLI, Antigravity CLI) opens files under its own rules, not
+  these: Vault Studio starts it in a root and, for chat, in that CLI's
+  read-only, default or review mode, which limits what it changes, not what
+  it reads. Kiro CLI is the exception: its file
+  tools are held to the roots by a per-run profile.
   File tools never write inside a `.git` folder (or gitfile) under a
   workspace root, so git's own config, hooks and attributes stay out of an
   agent's reach. In **every** approval mode a denylist blocks catastrophic commands

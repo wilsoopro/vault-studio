@@ -102,6 +102,8 @@ can set a monthly budget on the **Usage** page, which is under **Show all tools*
   inside the Vault Studio folder. That folder holds your settings and your token.
 - Add only the folders the AI needs. Your whole home folder, a whole disk and
   folders that hold passwords or keys are refused.
+- Vault Studio's own file tools work only inside those folders. A command you
+  approve, or an AI tool you sign in to, can reach further.
 - The AI service you choose sees what you send to it. Vault Studio sends no
   usage data anywhere.
 - On Linux, commands can be boxed in with bubblewrap when it is installed. On

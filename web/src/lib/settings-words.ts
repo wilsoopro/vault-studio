@@ -22,6 +22,15 @@ export const modelLookFailed = (s: ModelLookState): boolean => s.kind === "found
 
 /* --------------------------------- Folders --------------------------------- */
 
+/**
+ * What the allowed folders limit, and what they do not. Scoped on purpose:
+ * the built-in file tools go through the sandbox (server/tools/sandbox.ts),
+ * but a shell command only starts in an allowed folder and can open files
+ * outside it, and an agent CLI follows its own rules (docs/SECURITY.md).
+ */
+export const FOLDERS_SCOPE_LINE = "Studio's own file tools work only inside these folders.";
+export const FOLDERS_REACH_LINE = "An approved command, or a signed-in AI tool, can reach further.";
+
 /** Why a folder can be refused, said once, on the red line (not in the section's help). */
 export const FOLDER_REFUSED_HELP =
   "Your whole home folder, the whole disk and folders that hold keys (such as .ssh or .aws) cannot be added. Choose a folder inside your home folder instead.";

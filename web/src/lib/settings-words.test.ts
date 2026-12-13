@@ -10,7 +10,7 @@ import { jargonIn } from "@shared/settings-words";
 import { SAFETY_CHOICES, YOLO_ON_HELP } from "../components/SafetyLevel";
 import { saveBarNote, SAVE_BUTTON_LABEL } from "../components/SettingsChrome";
 import { PAIR_STEPS } from "../components/PhonePair";
-import { FOLDER_REFUSED_HELP, folderRefusedLine, modelLookFailed, modelLookText } from "./settings-words";
+import { FOLDER_REFUSED_HELP, FOLDERS_REACH_LINE, FOLDERS_SCOPE_LINE, folderRefusedLine, modelLookFailed, modelLookText } from "./settings-words";
 
 describe("Settings words", () => {
   it("the words that come from constants use no jargon", () => {
@@ -57,6 +57,17 @@ describe("Settings words", () => {
     expect(folderRefusedLine("that is your home folder. ")).toBe(
       "Not added: that is your home folder. Your whole home folder, the whole disk and folders that hold keys (such as .ssh or .aws) cannot be added. Choose a folder inside your home folder instead.",
     );
+  });
+
+  it("the Folders lines claim only what the file tools enforce, in 12 words or fewer each", () => {
+    expect(FOLDERS_SCOPE_LINE).toBe("Studio's own file tools work only inside these folders.");
+    expect(FOLDERS_REACH_LINE).toBe("An approved command, or a signed-in AI tool, can reach further.");
+    for (const line of [FOLDERS_SCOPE_LINE, FOLDERS_REACH_LINE]) {
+      expect(line.split(/\s+/).length).toBeLessThanOrEqual(12);
+      expect(jargonIn(line)).toEqual([]);
+    }
+    // The absolute claim the review refused must not come back.
+    expect(FOLDERS_SCOPE_LINE).not.toMatch(/your ai can/i);
   });
 
   it("pairing a phone is three steps", () => {
