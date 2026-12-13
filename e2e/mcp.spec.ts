@@ -30,7 +30,7 @@ test.describe("mcp manager", () => {
     // Setup brief item 2: the agent-CLI note is out of the first view, under Advanced.
     await expect(page.getByTestId("mcp-cli-note")).toBeHidden();
     await page.getByTestId("mcp-advanced").locator("summary").click();
-    await expect(page.getByTestId("mcp-cli-note")).toContainText("use their own MCP configuration");
+    await expect(page.getByTestId("mcp-cli-note")).toContainText("use their own app settings");
     const preset = page.getByTestId("mcp-preset-aws-account");
     // The card's first view is its name, one help line and Connect; the rest is under Details.
     await expect(preset).toContainText("Run AWS commands on your account.");
@@ -108,7 +108,7 @@ test.describe("mcp manager", () => {
     await expect(page.getByTestId("mcp-test-echo")).toBeHidden();
     await page.getByTestId("mcp-details-echo").locator("summary").click();
     await page.getByTestId("mcp-test-echo").click();
-    await expect(page.getByTestId("mcp-test-result-echo")).toContainText("OK");
+    await expect(page.getByTestId("mcp-test-result-echo")).toContainText("✓ Working");
     await expect(page.getByTestId("mcp-test-result-echo")).toContainText("echo, read_env");
 
     // S6: enabling offers the default agent (ticked by default). Untick it so
@@ -118,7 +118,7 @@ test.describe("mcp manager", () => {
     await page.getByTestId("mcp-enable-echo").check();
     await expect(page.getByTestId("mcp-status-echo")).toHaveText("Working");
     await expect(page.getByTestId("mcp-tools-echo")).toHaveText("2 tools");
-    await expect(page.getByTestId("mcp-used-by-echo")).toContainText("Switched on but no agent uses it");
+    await expect(page.getByTestId("mcp-used-by-echo")).toContainText("On, but no agent may use it yet");
     await closeSettings(page);
 
     // The default agent has no MCP allow list: the call is blocked.
@@ -133,7 +133,7 @@ test.describe("mcp manager", () => {
     await page.getByTestId("agent-mcp").fill("echo");
     // The agent editor is saved by the one sticky Save.
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await closeSettings(page);
     await page.getByTestId("composer-input").fill('CALL:mcp__echo__echo:{"text":"from chat"}');
     await page.getByTestId("send-button").click();
@@ -158,25 +158,25 @@ test.describe("mcp manager", () => {
     await openSettingsSection(page, "apps");
     // The three-step guide is out of the first view (under Advanced).
     await expect(page.getByTestId("mcp-guide")).toBeHidden();
-    await expect(page.getByTestId("mcp-guide")).toContainText("Pick a server");
+    await expect(page.getByTestId("mcp-guide")).toContainText("Pick an app");
     await expect(page.getByTestId("mcp-guide")).toContainText("Switch it on");
     // The raw form stays collapsed until asked for.
     await expect(page.getByTestId("mcp-form")).toHaveCount(0);
 
     // The scan on open says what it found; Pick opens the checklist.
-    await expect(page.getByTestId("mcp-import-line-text")).toContainText(/Found \d+ tools? already set up in Kiro\. Use them\?/);
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText(/Found \d+ apps? already set up in Kiro\. Add (it|them) here\?/);
     await page.getByTestId("mcp-import-open").click();
     const tool = page.getByTestId("mcp-import-item-playwright-mcp");
     await expect(tool).toContainText("used by 2 agents · in your Kiro settings");
     await expect(tool).toContainText("web browser");
-    await expect(tool).toContainText("secrets store: BROWSER_FIXTURE_TOKEN");
+    await expect(tool).toContainText("a private file on this computer: BROWSER_FIXTURE_TOKEN");
     await expect(page.getByTestId("mcp-import-item-my-tools")).toContainText("No description yet");
     await expect(page.getByTestId("mcp-import-item-my-tools")).toContainText("used by 1 agent");
     await expect(page.getByTestId("mcp-import-add")).toBeDisabled();
     await page.getByTestId("mcp-import-check-playwright-mcp").check();
     await page.getByTestId("mcp-import-check-my-tools").check();
     await page.getByTestId("mcp-import-add").click();
-    await expect(page.getByTestId("mcp-import-results")).toContainText("Added 2 (switched off)");
+    await expect(page.getByTestId("mcp-import-results")).toContainText("✓ Added 2, switched off.");
     await expect(page.getByTestId("mcp-import-added-playwright-mcp")).toHaveText("Already added");
     await expect(page.getByTestId("mcp-import-check-playwright-mcp")).toBeDisabled();
 
@@ -270,10 +270,10 @@ test.describe("mcp manager", () => {
     await openSettingsSection(page, "apps");
     // Before the import the card offers Connect like any other.
     await expect(page.getByTestId("mcp-preset-browser-tool-connect")).toBeVisible();
-    await expect(page.getByTestId("mcp-import-line-text")).toContainText("Use them?");
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText(/Add (it|them) here\?/);
     await page.getByTestId("mcp-import-yes").click();
     await expect(page.getByTestId("mcp-import-line-done")).toContainText(/Added \d+, switched off/);
-    await expect(page.getByTestId("mcp-import-line-text")).toContainText("No new tools found.");
+    await expect(page.getByTestId("mcp-import-line-text")).toContainText("No new apps found.");
     await expect(page.getByTestId("mcp-import-yes")).toHaveCount(0);
     await expect(page.getByTestId("mcp-import-rescan")).toBeVisible();
     await expect(page.getByTestId("mcp-status-playwright-mcp")).toHaveText("Off");

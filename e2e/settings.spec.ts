@@ -32,7 +32,7 @@ test.describe("settings — editable providers", () => {
     await openSettingsTab(page, "tools", true);
     await page.getByTestId("provider-test-mock").click();
     // The result names what was proved (a model list) and what was not.
-    await expect(page.getByTestId("provider-test-result-mock")).toContainText(/✓ Model list returned 2 models/);
+    await expect(page.getByTestId("provider-test-result-mock")).toContainText(/✓ The service listed 2 models\. This does not prove/);
   });
 
   test("an API key is masked: stored, never echoed back to the browser", async ({ page, server }) => {
@@ -176,7 +176,12 @@ test.describe("settings — AWS Bedrock sign-in card", () => {
     expect(fs.readFileSync(path.join(server.home, "secrets.json"), "utf8")).toContain(KEY);
 
     // Remove: back to Sign in with AWS, and the key is gone from the private file.
+    // Removing asks once, and Cancel keeps the key.
     await page.getByTestId("bedrock-remove").click();
+    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("bedrock-saved")).toBeVisible();
+    await page.getByTestId("bedrock-remove").click();
+    await page.getByTestId("bedrock-remove-confirm").getByRole("button", { name: "Remove saved keys" }).click();
     await expect(page.getByTestId("bedrock-choice-signin")).toHaveAttribute("data-selected", "true");
     await expect(page.getByTestId("bedrock-saved")).toHaveCount(0);
     expect(fs.readFileSync(path.join(server.home, "secrets.json"), "utf8")).not.toContain(KEY);
@@ -270,19 +275,21 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     const save = page.getByTestId("settings-save");
     await expect(save).toBeInViewport();
     await expect(save).toBeDisabled();
+    await expect(save).toHaveText("Save changes");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Nothing to save");
     await expect(page.getByTestId("settings-save")).toHaveCount(1);
 
     // A change on Tools & connections, then one on Assistant: the same Save stays in view.
     await page.getByTestId("default-model").fill("mock-large");
     await expect(save).toBeEnabled();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("You have unsaved changes.");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("You have unsaved changes. Press Save changes.");
     await openSettingsTab(page, "assistant");
     await page.getByTestId("approval-default").selectOption("trust-reads");
     await expect(save).toBeInViewport();
     await save.click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await expect(save).toBeDisabled();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("", { timeout: 4_000 });
+    await expect(page.getByTestId("settings-save-result")).toHaveText("Nothing to save", { timeout: 4_000 });
 
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -383,7 +390,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await openSettingsSection(page, "notes");
     await page.getByTestId("home-display-name").fill("One Save");
     await save.click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await expect(save).toBeDisabled();
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -420,14 +427,14 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     // YOLO is not on the first screen.
     await expect(page.getByTestId("approval-yolo")).toBeHidden();
     await level.selectOption("trust");
-    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks only before shell commands, sends and memory saves.");
+    await expect(page.getByTestId("approval-help")).toHaveText("Studio asks only before it runs commands, sends anything or saves memories.");
 
     // Under Advanced: the YOLO tick. It is sent by the same Save.
     await openSettingsTab(page, "assistant", true);
     await page.getByTestId("approval-yolo").check();
     await expect(page.getByTestId("approval-help")).toHaveText("No limits is on: asks only before sends. Switch off under Advanced.");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     const fs = await import("node:fs");
     const path = await import("node:path");
     const read = () => (JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { approvalDefault: string }).approvalDefault;
@@ -436,7 +443,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("approval-yolo").uncheck();
     await expect(level).toHaveValue("ask");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     expect(read()).toBe("ask");
   });
 
@@ -533,7 +540,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
 
     // One Save sends the edits and keeps the card's region.
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     expect(stored()).toMatchObject({ defaultModel: "mock-large", approvalDefault: "trust-reads", providers: { bedrock: { region: "eu-west-1" } } });
   });
 });

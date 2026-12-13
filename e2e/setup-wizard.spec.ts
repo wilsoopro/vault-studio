@@ -174,7 +174,7 @@ test.describe("setup wizard: five steps", () => {
 
     // 4. Connect apps: the import line always says something; one Connect tests the app, then switches it on.
     await expect(title(page)).toHaveText("Step 4 of 5: Connect apps");
-    await expect(page.getByTestId("mcp-import-line-text")).toHaveText(/^(Found \d+ tools? already set up in .+\. Use them\?|None found in Kiro or Claude Code\.|No new tools found\. .+)$/);
+    await expect(page.getByTestId("mcp-import-line-text")).toHaveText(/^(Found \d+ apps? already set up in .+\. Add (it|them) here\?|No apps found in Kiro or Claude Code\.|No new apps found\. .+)$/);
     const main = page.getByTestId("setup-apps");
     for (const id of ["gmail", "google-drive", "calendar"]) await expect(main.getByTestId(`mcp-app-${id}`)).toBeVisible();
     await expect(main.locator("> li")).toHaveCount(3);

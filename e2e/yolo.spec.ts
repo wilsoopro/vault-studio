@@ -52,7 +52,7 @@ test.describe("YOLO mode", () => {
     await openSettingsTab(page, "assistant", true);
     await page.getByTestId("approval-yolo").check();
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("settings-save-result")).toHaveText("Saved");
+    await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
     await gotoApp(page, server);
     const chip = page.getByTestId("approval-mode");
     await expect(chip).toHaveAttribute("data-mode", "yolo");
@@ -79,7 +79,7 @@ test.describe("YOLO mode", () => {
     await expect(level.locator("option")).toHaveText(["Ask me", "Ask before changes", "Don't ask", "No limits: never asks (risky)"]);
     const help = page.getByTestId("agent-approval-help");
     await level.selectOption("trust");
-    await expect(help).toHaveText("Studio asks only before shell commands, sends and memory saves.");
+    await expect(help).toHaveText("Studio asks only before it runs commands, sends anything or saves memories.");
     await level.selectOption("yolo");
     // Visible text under the select, not a tooltip.
     await expect(help).toBeVisible();

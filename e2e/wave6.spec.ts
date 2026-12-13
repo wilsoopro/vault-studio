@@ -171,13 +171,15 @@ test.describe("wave 6", () => {
     await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("home-settings").getByRole("alert")).toContainText("IANA");
     await page.getByTestId("home-timezone").fill("Asia/Singapore");
+    // The daily brief and CLI panel fields sit in the More fold of Home and notes.
+    await page.getByTestId("home-more-toggle").click();
     await page.getByTestId("brief-mail-server").fill("fake-mail");
     await page.getByTestId("brief-mail-tool").fill("list_messages");
     await page.getByTestId("brief-mail-args").fill('{"folder":"Inbox"}');
     await page.getByTestId("brief-mail-max").fill("12");
     await page.getByTestId("cli-timeout").fill("90");
     await page.getByTestId("settings-save").click();
-    await expect(page.getByTestId("home-settings").getByRole("status")).toHaveText("Saved.");
+    await expect(page.getByTestId("home-settings").getByRole("status")).toHaveText("✓ Saved.");
     const cfg = JSON.parse(fs.readFileSync(path.join(server.home, "config.json"), "utf8")) as { displayName: string; timezone: string; brief: { mail: { args: unknown; maxMessages: number } }; cliPanel: { timeoutSec: number } };
     expect(cfg.displayName).toBe("Test User");
     expect(cfg.timezone).toBe("Asia/Singapore");
