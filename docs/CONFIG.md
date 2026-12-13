@@ -134,7 +134,7 @@ file — see below).
   so it is refused for them). It must be an absolute
   folder outside the data home, and it must exist: you sign in once with the
   CLI itself with that variable set to the folder, and Studio only points runs
-  and the **Test connection** probe at it. `binaryPath` follows the
+  and the **Check it works** probe at it. `binaryPath` follows the
   `cliTools.<id>.binaryPath` rules (absolute path or bare program name; no
   shells, no command lines) and is only needed when the second account uses a
   different install of the CLI. Both fields win over the shared `cliTools`
@@ -280,9 +280,9 @@ and the last good list stays; a model id no list carries can still be typed
 and used. Favourites, recent picks and the model last used on each provider
 are kept in this browser only.
 
-### Test connection
+### Check it works
 
-Each provider card in Settings has a **Test connection** button. It calls the
+Each provider card in Settings has a **Check it works** button. It calls the
 server, which runs the provider's `listModels()` with the (possibly unsaved)
 settings and reports **OK — N models available** or the **exact error** (e.g.
 `ExpiredTokenException`, a bad region, or an unreachable baseURL).
@@ -1578,7 +1578,7 @@ target becomes one row per enabled server / CLI in use). The probe list:
 
 | Kind | What it reads | Optional fields |
 |---|---|---|
-| `provider` | The provider's model list (the same call as *Test connection*). | `provider` (unset = the default provider) |
+| `provider` | The provider's model list (the same call as *Check it works*). | `provider` (unset = the default provider) |
 | `mcp` | The MCP manager's connection state; it never connects. | `server` (unset = every enabled server) |
 | `cli` | The CLI's install and sign-in check. | `cli` (unset = every CLI a provider or build engine uses) |
 | `vault` | `vault.root` is set, inside `workspaceRoots` and readable; counts the dated notes; looks for today's. | — |
@@ -2318,7 +2318,7 @@ To use Bedrock with your own account:
 2. Set your **region**. In the provider's full editor (Settings → Tools &
    connections → Advanced) you can also set a **profile** name, an
    **assume-role ARN** for cross-account access and a **custom endpoint**.
-3. Press **Test connection** to list models, then tick a default model. This
+3. Press **Check it works** to list models, then tick a default model. This
    does not send a prompt. A real chat is a separate check and may cost money.
 
 Follow [the connection guide](CONNECTIONS.md) for sign-in steps, what an AWS

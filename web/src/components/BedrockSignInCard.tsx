@@ -8,7 +8,7 @@
  *   B. Paste access keys.  C. Paste a Bedrock API key.
  *      Both go to the server's private secrets file and are never sent back:
  *      afterwards the card can only say "Saved", with Replace and Remove.
- * "Test connection" saves the region (creating the provider the first time),
+ * "Check it works" saves the region (creating the provider the first time),
  * then lists the models the account offers; ticking one makes it the default.
  *
  * BedrockSignInCardView is stateless (tests render it with
@@ -47,7 +47,7 @@ export interface BedrockCardFields {
 }
 export const EMPTY_BEDROCK_FIELDS: BedrockCardFields = { accessKeyId: "", secretAccessKey: "", sessionToken: "", apiKey: "" };
 
-/** What the last "Test connection" (or one-prompt try) found. */
+/** What the last "Check it works" (or one-prompt try) found. */
 export type BedrockTestState =
   | { state: "running" }
   | { state: "pass"; models: ModelChoice[] }
@@ -312,7 +312,7 @@ export function BedrockSignInCardView(p: BedrockSignInCardViewProps) {
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" className="vs-btn" data-testid="bedrock-test" disabled={p.busy || p.test?.state === "running"} onClick={p.onTest}>
-          Test connection
+          Check it works
         </button>
         <a data-testid="bedrock-console-link" href={bedrockConsoleUrl(p.region)} target="_blank" rel="noreferrer noopener" style={{ fontSize: 13 }}>
           Open Bedrock in the AWS console

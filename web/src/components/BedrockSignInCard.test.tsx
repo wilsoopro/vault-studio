@@ -88,7 +88,7 @@ describe("BedrockSignInCardView", () => {
 
   it("no sign-in window on this computer: the command to run, grey and copyable, never a red dead end", () => {
     const html = render({ signIn: awsSignInLine({ opened: false, command: "aws login --profile work" }) });
-    expect(html).toContain("Run this in your terminal, then press Test connection:");
+    expect(html).toContain("Run this in your terminal, then press Check it works:");
     expect(html).toMatch(/data-testid="bedrock-signin-command"[^>]*>aws login --profile work</);
     expect(html).not.toContain("var(--danger)");
     // A window that did open shows no command.

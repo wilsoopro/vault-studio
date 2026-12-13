@@ -139,7 +139,7 @@ describe("a chat run honours the entry's own program and config folder", () => {
   });
 });
 
-describe("Test connection probe for a cli entry", () => {
+describe("Check it works probe for a cli entry", () => {
   function provider(state?: string, configDir?: string, binary?: string) {
     return new CliProvider(CLI_ADAPTERS.claude, {
       binary: () => binary ?? fake.bin("claude"),

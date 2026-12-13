@@ -100,7 +100,7 @@ if that check passes. It also creates the unrestricted `cli` agent if missing.
   pointing at it), sign in, then **Check and add** (Studio probes that folder
   and adds the provider `<cli>-<label>` for the chat picker). The same works by
   hand through a `cli` provider entry's **Config folder** / **Program path**;
-  **Test connection** on such an entry probes that folder's sign-in. See
+  **Check it works** on such an entry probes that folder's sign-in. See
   [docs/CONNECTIONS.md](CONNECTIONS.md#two-claude-accounts-side-by-side).
 
 ### Local-only files
@@ -227,7 +227,7 @@ default provider and model, and per provider:
   It is not set up on a fresh install and does not count as a working AI in
   setup. In `config.json` its type is `mock`.
 
-Each provider has a **Test connection** button that reports OK (with the model
+Each provider has a **Check it works** button that reports OK (with the model
 count) or the exact error. No model id is ever hardcoded: the default model is
 whatever you pick from the live list or type as an override; if unset, the
 composer prompts you to choose one.
@@ -261,7 +261,7 @@ of the user running the server:
 
 To run Bedrock against your own account, open the **AWS Bedrock sign-in** card
 (setup step 2, or **Settings → Tools & connections → Your AI**), pick a way to sign in, set your
-region, press **Test connection** and tick a model. See
+region, press **Check it works** and tick a model. See
 [docs/CONFIG.md](CONFIG.md#bring-your-own-aws-account-bedrock) for the full
 walkthrough, the IAM actions required, and the environment-variable overrides
 (`VAULT_STUDIO_HOME`, `AWS_REGION`, `AWS_PROFILE`, …).
@@ -300,7 +300,7 @@ the default provider with model `default`. It creates the unrestricted agent
 named `cli` if missing. A tool that is not signed in yet on step 1 is only
 remembered there; step 2 makes it the default once it is signed in. AWS
 Bedrock follows the same rule: it becomes the default on step 2, after
-**Test connection** passes. A check
+**Check it works** passes. A check
 that cannot confirm sign-in reports that limitation; it does not prove a model
 request will work. Prices, the monthly budget, API-key providers and the notes
 vault are no longer wizard steps: set them in **Settings**.
@@ -319,7 +319,7 @@ or example panels are loaded. The Demo AI is there only when a config names it.
    and set up a real AI tool or API provider. See [the sign-in guide](CONNECTIONS.md).
 2. Run `npm run doctor` to check the settings. A passing identity or key check
    is not a successful model request.
-3. **Test connection** lists models; it does not send a prompt. Pick a real
+3. **Check it works** lists models; it does not send a prompt. Pick a real
    model and send one small prompt to prove it works. That may cost a little.
    A subscription to an AI tool is separate from an API account.
 4. Set the usage budget and load prices. The bundled price file is

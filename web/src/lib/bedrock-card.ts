@@ -150,8 +150,8 @@ export function bedrockFailure(code: BedrockErrorCode | undefined, opts: { regio
  * in a terminal. The second is a next step, not a failure.
  */
 export function awsSignInLine(r: { opened?: boolean; command?: string }): { ok: true; text: string; command?: string } {
-  if (r.opened === false && r.command) return { ok: true, text: "Run this in your terminal, then press Test connection:", command: r.command };
-  return { ok: true, text: "A sign-in window opened. Finish there, then press Test connection." };
+  if (r.opened === false && r.command) return { ok: true, text: "Run this in your terminal, then press Check it works:", command: r.command };
+  return { ok: true, text: "A sign-in window opened. Finish there, then press Check it works." };
 }
 
 export { AWS_CLI_INSTALL_URL };

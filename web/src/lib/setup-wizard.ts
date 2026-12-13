@@ -741,5 +741,5 @@ export const WIZARD_TEXT = {
   signInTimeout: "Not signed in yet. Finish in the sign-in window, then press Check again.",
   signInOpenFailed: "The sign-in window did not open. Press Sign in again.",
   checkFailed: "Could not check the tool. Press Check again.",
-  bedrockNotTested: "Not signed in yet. Press Test connection, or press Skip for now.",
+  bedrockNotTested: "Not signed in yet. Press Check it works, or press Skip for now.",
 } as const;

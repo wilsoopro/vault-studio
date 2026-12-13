@@ -336,7 +336,7 @@ test.describe("setup wizard: five steps", () => {
     await expect(page.getByTestId("setup-steps-ai")).toHaveAttribute("data-mark", "todo");
     // No test has passed: Next is one red line with the fix, and chat still is not switched.
     await page.getByTestId("setup-next").click();
-    await expect(page.getByTestId("setup-error")).toHaveText("Not signed in yet. Press Test connection, or press Skip for now.");
+    await expect(page.getByTestId("setup-error")).toHaveText("Not signed in yet. Press Check it works, or press Skip for now.");
     expect(chatDefault()).toBe("mock");
 
     // The card's test passes (answered here: this machine has no AWS sign-in).

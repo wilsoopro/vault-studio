@@ -339,7 +339,7 @@ async function checkProviders(config, home, env) {
     const hasKey = keyed.has(name) || (typeof p.apiKey === "string" && p.apiKey.trim() !== "");
     if (p.type === "bedrock") {
       if (!aws) {
-        out.push({ level: "WARN", label, detail: "aws CLI not found, so the AWS identity was not checked (use Test connection in Settings)" });
+        out.push({ level: "WARN", label, detail: "aws CLI not found, so the AWS identity was not checked (use Check it works in Settings)" });
         continue;
       }
       const args = ["sts", "get-caller-identity", "--output", "json"];

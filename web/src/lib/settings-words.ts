@@ -14,7 +14,7 @@ export function modelLookText(s: ModelLookState): string {
   if (s.kind === "idle") return "(press Show my models, then pick one)";
   if (s.kind === "looking") return "Looking for your models…";
   if (s.count === 0) return "No models found. Sign in below, then try again.";
-  return `✓ ${s.count} model${s.count === 1 ? "" : "s"} found. Pick one in the box.`;
+  return `✓ ${s.count} model${s.count === 1 ? "" : "s"} found. Pick one in the list.`;
 }
 
 /** True when the look ended with nothing: the line is shown in red. */

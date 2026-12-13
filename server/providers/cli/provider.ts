@@ -453,7 +453,7 @@ export class CliProvider implements Provider {
   }
 
   /**
-   * Settings > Test connection for a CLI entry (2026-11-01): is THIS entry's
+   * Settings > Check it works for a CLI entry (2026-11-01): is THIS entry's
    * program installed and, for CLIs with a login probe, signed in — under this
    * entry's own config folder when it has one. Throws with the CLI's own
    * install / login hint; resolves with a one-line, path-and-account-free

@@ -188,7 +188,7 @@ normally**, press **Pause everything**. You can resume later.
 3. On **Sign in**, press **Sign in** and finish in the window that opens.
    Studio checks by itself; a green **Signed in** tick appears. If the tool
    says **Not installed**, press **Install** first, then **Check again**.
-   For AWS Bedrock, use the sign-in card and press **Test connection**.
+   For AWS Bedrock, use the sign-in card and press **Check it works**.
    <!-- web/src/components/SetupSteps.tsx (SignInStepView) -->
 4. Press **Next**.
 5. Press **Finish later**. You will do folders on Day 5; the wizard resumes
@@ -289,7 +289,7 @@ not been checked on a physical phone. <!-- docs/DESKTOP.md:32 -->
 ### Week 1 self-check
 
 1. Where is the kill switch, and what does it not stop?
-2. What does a passing **Test connection** prove?
+2. What does a passing **Check it works** prove?
 3. Which folders can the app touch?
 
 Answers: (1) Work → Command Centre, under Build loop controls. It does not

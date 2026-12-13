@@ -70,7 +70,7 @@ export function GetStarted({ buildsCount }: { buildsCount: number }) {
         { label: "Set up", onClick: openProviderSetup },
         {
           label: "Refresh AWS sign-in",
-          onClick: () => void api.awsLogin().then(() => setMsg("A sign-in window opened. Finish there, then Test connection in Settings.")).catch((e: Error) => setMsg(e.message)),
+          onClick: () => void api.awsLogin().then(() => setMsg("A sign-in window opened. Finish there, then press Check it works in Settings.")).catch((e: Error) => setMsg(e.message)),
         },
       ],
     },

@@ -38,6 +38,9 @@ const BASICS_FILES: readonly BasicsFile[] = [
     // Provider cards, prices and the agent CLI rows sit under Tools & connections > Advanced.
     advanced: ["CliToolsSection", "PluginPanelHost", "doTest", "askChatTest", "runChatTest", "importPricesFile", "loadBundledPrices", "refreshAwsLogin", "BEDROCK_FIELDS", "CLI_CHOICES"],
   },
+  // Which model?: friendly names; the typed model box is in a fold.
+  { file: "components/DefaultModelField.tsx" },
+  { file: "lib/default-model.ts" },
   // The agent form's tool and app choices; the typed lists are in folds.
   { file: "components/AgentAccess.tsx" },
   { file: "lib/agent-access.ts" },

@@ -1,5 +1,12 @@
 import { test, expect, gotoApp, appUrl, openSettings, openSettingsSection, openSettingsTab, openView, closeSettings } from "./fixtures";
 
+/** Type a model id in Your AI: the raw box is under the closed fold "Type a model ID instead". */
+async function typeModel(page: import("@playwright/test").Page, id: string): Promise<void> {
+  const fold = page.getByTestId("default-model-fold");
+  if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
+  await page.getByTestId("default-model").fill(id);
+}
+
 test.describe("settings — editable providers", () => {
   test("edit a Bedrock provider's fields, save, and see them persist", async ({ page, server }) => {
     await gotoApp(page, server);
@@ -26,7 +33,7 @@ test.describe("settings — editable providers", () => {
     await expect(page.getByTestId("provider-bedrock-profile")).toHaveValue("my-sso-profile");
   });
 
-  test("Test connection reports OK for the reachable mock provider", async ({ page, server }) => {
+  test("Check it works reports OK for the reachable mock provider", async ({ page, server }) => {
     await gotoApp(page, server);
     await openSettings(page);
     await openSettingsTab(page, "tools", true);
@@ -209,11 +216,15 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("sidebar").waitFor({ state: "visible" });
   }
 
-  test("the default screen fits 1280x800 without scrolling", async ({ page, server }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+  for (const size of [{ width: 1280, height: 800 }, { width: 1366, height: 850 }]) test(`the default screen fits ${size.width}x${size.height} without scrolling`, async ({ page, server }) => {
+    await page.setViewportSize(size);
     await gotoApp(page, server);
     await openSettings(page);
     await expect(page.getByTestId("bedrock-card")).toBeVisible();
+    // Your AI shows the demo model by its plain name: no box and no raw model id.
+    await expect(page.getByTestId("demo-ai-help")).toHaveText("Demo model. Echoes your message. Pick a real AI to get answers.");
+    await expect(page.getByTestId("default-model")).toBeHidden();
+    await expect(page.getByTestId("bedrock-test")).toHaveText("Check it works");
     await expect(page.getByTestId("settings-advanced-toggle-tools")).toBeInViewport();
     await expect(page.getByTestId("settings-save")).toBeInViewport();
     // Let the sections that load after opening settle, then measure the page's scroll area.
@@ -280,7 +291,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await expect(page.getByTestId("settings-save")).toHaveCount(1);
 
     // A change on Tools & connections, then one on Assistant: the same Save stays in view.
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(save).toBeEnabled();
     await expect(page.getByTestId("settings-save-result")).toHaveText("You have unsaved changes. Press Save changes.");
     await openSettingsTab(page, "assistant");
@@ -306,7 +317,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
   test("leaving with unsaved changes asks first", async ({ page, server }) => {
     await bootPlain(page, server);
     await openSettings(page);
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
 
     // The question is the app's own dialog, never a native browser box.
@@ -342,7 +353,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await page.getByTestId("brain-open-settings").click();
     await expect(page.getByTestId("settings-page")).toHaveAttribute("role", "dialog");
     await openSettingsSection(page, "ai");
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await openSettingsTab(page, "tools", true);
     const ask = page.getByTestId("settings-leave-confirm");
 
@@ -455,7 +466,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
       asked.push(d.message());
       void d.dismiss();
     });
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     // A board shortcut jumps to another section of Settings (it sets a focus target).
     await openSettingsTab(page, "tools", true);
     await page.getByTestId("tool-extra-mcp").click();
@@ -493,7 +504,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await expect(page.getByTestId("settings-leave-confirm")).toHaveCount(0);
     // A real edit still counts.
     await openSettings(page);
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await expect(page.getByTestId("settings-save")).toBeEnabled();
   });
 
@@ -517,7 +528,7 @@ test.describe("settings — tabs, Basics and Advanced, one Save", () => {
     await openSettings(page);
 
     // Unsaved edits on two tabs of the main form.
-    await page.getByTestId("default-model").fill("mock-large");
+    await typeModel(page, "mock-large");
     await openSettingsTab(page, "assistant");
     await page.getByTestId("approval-default").selectOption("trust-reads");
     await openSettingsTab(page, "tools");

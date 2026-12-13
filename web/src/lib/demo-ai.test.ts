@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { DEMO_AI_HELP as SHARED_HELP } from "@shared/demo-ai";
-import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_AI_NOTE, DEMO_MODEL_NAME, demoAiName, demoModelFieldLabel, demoModelName, isDemoAi, providerTypeWord } from "./demo-ai";
+import { DEMO_AI_HELP, DEMO_AI_NAME, DEMO_AI_NOTE, DEMO_MODEL_NAME, demoAiName, demoModelLine, demoModelName, isDemoAi, providerTypeWord } from "./demo-ai";
 import { modelText, providerDisplayName } from "./model-picker";
 import { chatAiLabel, WIZARD_HELP } from "./setup-wizard";
 
@@ -40,10 +40,11 @@ describe("demo AI names", () => {
     expect(DEMO_MODEL_NAME).toBe("Demo model");
   });
 
-  it("the Settings model field keeps the word Model for the demo AI", () => {
-    expect(demoModelFieldLabel("mock-small")).toBe("Model: demo.");
-    expect(demoModelFieldLabel("mock-large")).toBe("Model: demo (large).");
-    expect(demoModelFieldLabel(undefined)).toBe("Model: demo.");
+  it("Settings shows one line for the demo AI's model: its plain name and what it does, never the raw id", () => {
+    expect(demoModelLine("mock-small")).toBe("Demo model. Echoes your message. Pick a real AI to get answers.");
+    expect(demoModelLine("mock-large")).toBe("Demo model (large). Echoes your message. Pick a real AI to get answers.");
+    expect(demoModelLine(undefined)).toBe("Demo model. Echoes your message. Pick a real AI to get answers.");
+    expect(demoModelLine("mock-small")).not.toContain("mock");
   });
 
   it("the pages read the help line from shared/, where the server reads it too", () => {

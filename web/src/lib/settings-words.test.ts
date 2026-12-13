@@ -42,8 +42,8 @@ describe("Settings words", () => {
   it("Show my models says what to do, that it is working, and what came back", () => {
     expect(modelLookText({ kind: "idle" })).toBe("(press Show my models, then pick one)");
     expect(modelLookText({ kind: "looking" })).toBe("Looking for your models…");
-    expect(modelLookText({ kind: "found", count: 1 })).toBe("✓ 1 model found. Pick one in the box.");
-    expect(modelLookText({ kind: "found", count: 12 })).toBe("✓ 12 models found. Pick one in the box.");
+    expect(modelLookText({ kind: "found", count: 1 })).toBe("✓ 1 model found. Pick one in the list.");
+    expect(modelLookText({ kind: "found", count: 12 })).toBe("✓ 12 models found. Pick one in the list.");
     expect(modelLookText({ kind: "found", count: 0 })).toBe("No models found. Sign in below, then try again.");
   });
 

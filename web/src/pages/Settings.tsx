@@ -10,7 +10,7 @@
  * ../lib/settings-layout.ts, the frame in ../components/SettingsChrome.tsx.
  *
  * Providers & defaults are fully EDITABLE here (ProvidersEditor): per-provider
- * connection fields, a 'Test connection' button, the default provider/model, and
+ * connection fields, a 'Check it works' button, the default provider/model, and
  * the default approval mode. Saves persist to $VAULT_STUDIO_HOME/config.json
  * (API keys to a separate 0600 secret file, never echoed back) and apply without
  * a restart. The agent editor creates/edits/duplicates agents, and the plugin
@@ -57,7 +57,9 @@ import { useSettingsFocus } from "../components/useSettingsFocus";
 import { checkClis, onCliStatus, publishCliRow } from "../lib/cli-status";
 import { makeCliDefault, orderedClis } from "../lib/setup-wizard";
 import type { ToolTarget } from "../lib/tool-board";
-import { modelLookFailed, modelLookText, type ModelLookState } from "../lib/settings-words";
+import type { ModelLookState } from "../lib/settings-words";
+import { DefaultModelField } from "../components/DefaultModelField";
+import { modelOptions } from "../lib/default-model";
 import {
   SETTINGS_TABS,
   SAVED_NOTE_MS,
@@ -74,7 +76,7 @@ import {
 import { SettingsRailView, SettingsSaveBarView, SettingsSectionPanel, SettingsTabPanel } from "../components/SettingsChrome";
 import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
-import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, demoModelFieldLabel, isDemoAi, providerTypeWord } from "../lib/demo-ai";
+import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, isDemoAi, providerTypeWord } from "../lib/demo-ai";
 import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 import { AppsChoiceView, ToolsChoiceView, type AppChoice } from "../components/AgentAccess";
 import { ALL_APPS, appsModeOf, appsTextFor, idsText, parseIds, storedApps, storedTools, toolsModeOf, toolsTextFor, type AppsMode, type ToolsMode } from "../lib/agent-access";
@@ -581,8 +583,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       // Not Windows: no window can be opened, so the line names the command to run.
       const text =
         r.opened === false && r.command
-          ? `Run "${r.command}" in your terminal, then press Test connection.`
-          : "A sign-in window opened. Finish there, close it, then press Test connection.";
+          ? `Run "${r.command}" in your terminal, then press Check it works.`
+          : "A sign-in window opened. Finish there, close it, then press Check it works.";
       setTestResult((prev) => ({ ...prev, [name]: { ok: true, text } }));
     } catch (e) {
       setTestResult((r) => ({ ...r, [name]: { ok: false, text: (e as Error).message } }));
@@ -667,7 +669,8 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
       <p style={{ color: "var(--text-dim)", fontSize: 13, marginTop: 0, marginBottom: 6 }}>Choose the AI that answers your chats.</p>
 
       {/* Global defaults */}
-      <div className="vs-settings-pair" style={{ marginBottom: 10 }}>
+      {/* A small bottom margin: the closed "Type a model ID instead" fold is the gap, so the first screen still fits. */}
+      <div className="vs-settings-pair" style={{ marginBottom: 2 }}>
         <div>
           <label style={{ fontSize: 12, color: "var(--text-dim)" }}>Which AI should new chats use?</label>
           <select
@@ -686,34 +689,15 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
           </select>
         </div>
         <div>
-        <label style={{ fontSize: 12, color: "var(--text-dim)" }}>
-          {/* The demo AI: the field below holds its id, so the label still says "Model", then the plain name and what it does (no extra row). */}
-          {isDemoAi(drafts[defaultProvider]) ? (
-            <span data-testid="demo-ai-help">
-              {demoModelFieldLabel(defaultModel)} <span style={{ color: "var(--text-faint)" }}>{DEMO_AI_HELP}</span>
-            </span>
-          ) : (
-            <>
-              Which model?{" "}
-              <span role="status" data-testid="default-model-status" data-state={modelLook.kind} style={{ color: modelLookFailed(modelLook) ? "var(--danger)" : "var(--text-faint)" }}>
-                {modelLookText(modelLook)}
-              </span>
-            </>
-          )}
-        </label>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            className="vs-input"
-            data-testid="default-model"
-            list="vs-default-model-list"
-            placeholder="Pick from the list (blank: choose in each chat)"
-            value={defaultModel}
-            onChange={(e) => setDefaultModel(e.target.value)}
-          />
-          <button type="button" className="vs-btn-ghost vs-btn" data-testid="default-model-load" disabled={modelLook.kind === "looking"} onClick={() => void showModels(defaultProvider)}>
-            Show my models
-          </button>
-        </div>
+        {/* Friendly names only: the demo AI gets one line, a real AI a dropdown; the raw id is typed under a closed fold. */}
+        <DefaultModelField
+          demo={isDemoAi(drafts[defaultProvider])}
+          value={defaultModel}
+          options={modelOptions({ models, current: defaultModel, bedrock: drafts[defaultProvider]?.type === "bedrock" })}
+          look={modelLook}
+          onChange={setDefaultModel}
+          onShowModels={() => void showModels(defaultProvider)}
+        />
         <datalist id="vs-default-model-list">
           {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label ?? m.id}</option>
@@ -762,7 +746,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
         <div key={name} data-testid={`provider-edit-${name}`} className="vs-card" style={{ padding: 12, marginBottom: 10 }}>
           {awsFilled[name] && (
             <div data-testid={`provider-${name}-autofilled`} style={{ fontSize: 12, color: "var(--accent, var(--text-dim))", marginBottom: 6 }}>
-              Filled in the AWS profile and region from your AWS settings. Press Save changes, then Test connection.
+              Filled in the AWS profile and region from your AWS settings. Press Save changes, then Check it works.
             </div>
           )}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -770,7 +754,7 @@ export function ProvidersEditor({ host }: { host?: MainFormHost } = {}) {
             <span className="vs-chip">{providerTypeWord(d.type)}</span>
             <div style={{ flex: 1 }} />
             <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-test-${name}`} title="Asks this AI service for its list of models. No message is sent." onClick={() => void doTest(name)}>
-              Test connection
+              Check it works
             </button>
             {d.type === "bedrock" && (
               <button type="button" className="vs-btn-ghost vs-btn" data-testid={`provider-aws-login-${name}`} title="Opens your AWS sign-in (aws sso login, or aws configure) in a window. Use it when the test says expired." onClick={() => void refreshAwsLogin(name)}>

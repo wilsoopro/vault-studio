@@ -11,7 +11,7 @@
  *
  * Security decisions:
  *  - READ-ONLY. Every probe reads state Vault Studio already has: the
- *    provider's model list (the same call as Settings → Test connection),
+ *    provider's model list (the same call as Settings → Check it works),
  *    the MCP manager's connection state (no connect is attempted), a CLI's
  *    install / login detection (its version check), the vault folder
  *    (stat + one bounded readdir), and statfs of a folder. Nothing is
@@ -245,7 +245,7 @@ export function createHealth(deps: CreateHealthDeps) {
       }
       case "anthropic":
       case "openai-compatible":
-        return { explanation: `Check the API key and the base URL in ${SP.ai}, then press Test connection.` };
+        return { explanation: `Check the API key and the base URL in ${SP.ai}, then press Check it works.` };
       case "cli":
         return { explanation: "Sign the agent CLI in with its own login command (see the CLI row), then press Re-run." };
       default:

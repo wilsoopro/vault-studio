@@ -110,7 +110,7 @@ The same steps by hand:
 3. In Settings → Tools & connections → Advanced → Providers and prices, add a provider named e.g. `claude-personal` of type
    Agent CLI, CLI Claude Code, and open **Second account for this CLI**: enter the
    same folder as **Config folder** and, if it is a different install, the
-   program's full path as **Program path**. Save, then **Test connection**: for a
+   program's full path as **Program path**. Save, then **Check it works**: for a
    `cli` entry the button runs the install and sign-in probe under that folder and
    says so, naming neither the path nor the account.
 4. In Chat, the model picker now offers both `claude` and `claude-personal`. Each pane keeps its own choice; the Usage ledger
@@ -182,7 +182,7 @@ The **AWS Bedrock sign-in** card offers three ways to sign in. Pick one.
 | **Paste a Bedrock API key** | A key from AWS Console > Bedrock > API keys. |
 
 Pasted keys are kept in a private file on this computer and are never shown again.
-Choose the **Region** where your Bedrock models run, press **Test connection** to
+Choose the **Region** where your Bedrock models run, press **Check it works** to
 list your models, then tick the model new chats start with.
 
 ### If you need an AWS account
@@ -222,7 +222,7 @@ links to it when AWS reports that.
 | CLI installed / version | A program was found and responded, not login |
 | CLI identity/status | A reported login state at that time, not model access |
 | AWS STS identity | Credentials resolve to that account/role, not Bedrock permissions |
-| Studio Test connection | `listModels()` succeeded, not inference |
+| Studio Check it works | `listModels()` succeeded, not inference |
 | Non-sensitive real chat | That model call worked at that time; may incur charges |
 
 Set a budget before the last step. The budget is only as complete as the prices

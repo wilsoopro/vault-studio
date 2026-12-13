@@ -9,7 +9,8 @@ export const DEMO_AI_TYPE = "mock";
 export const DEMO_AI_NAME = "Demo AI";
 export const DEMO_MODEL_NAME = "Demo model";
 // The help line lives in shared/ so the server's model list says the same words.
-export { DEMO_AI_HELP } from "@shared/demo-ai";
+import { DEMO_AI_HELP } from "@shared/demo-ai";
+export { DEMO_AI_HELP };
 /**
  * The note on Connections while the demo AI is set up. A plain note, not an
  * alert: the setup wizard itself offers the demo AI as the chat AI.
@@ -38,12 +39,11 @@ export function demoModelName(id: string | undefined): string | undefined {
 }
 
 /**
- * The Settings label over the model field while the demo AI is picked. It
- * keeps the word "Model" (the field below shows the raw id) and stays short
- * enough to share one line with the help sentence on the first screen.
+ * The one line Settings shows in place of a model box while the demo AI is
+ * picked: the model's plain name, then what it does. No raw id.
  */
-export function demoModelFieldLabel(id: string | undefined): string {
-  return id === "mock-large" ? "Model: demo (large)." : "Model: demo.";
+export function demoModelLine(id: string | undefined): string {
+  return `${demoModelName(id) ?? DEMO_MODEL_NAME}. ${DEMO_AI_HELP}`;
 }
 
 /** What to show for a provider type on a chip: "demo" for the demo AI, else the type. */
