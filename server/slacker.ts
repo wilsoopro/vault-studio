@@ -26,8 +26,9 @@
  *    no leading "-", so a name can never read as a flag. (The CLI's argparse
  *    `--save-python-mcp NAME [NAME ...]` is not given a "--" separator: how
  *    argparse treats "--" inside an nargs list varies by Python version, so
- *    the name rule is the guard.) The model follows `-m` and must start with
- *    a letter or digit for the same reason.
+ *    the name rule is the guard.) A saved model follows `-m` and must start
+ *    with a letter or digit for the same reason. With no model saved, no
+ *    `-m` is passed and the program uses its own default.
  *  - `command` passes the agent-CLI binary check (no shells, sudo/env/xargs)
  *    AND a Slacker-only interpreter denylist (SLACKER_INTERPRETERS: sh, bash,
  *    zsh, dash, fish, node, nodejs, python, python3, python3.x, perl, ruby,
@@ -337,11 +338,11 @@ export function createSlacker(deps: CreateSlackerDeps) {
   }
 
   /** Ready to spawn, or the first reason it is not (with the fix the UI shows). */
-  function readiness(): { exe: string; model: string } {
+  function readiness(): { exe: string; model: string | undefined } {
     const c = cfg();
     // Each reason is shown to a reader who does not code, with a fix that names a setup row.
+    // No saved model is not a reason: the program then picks its own.
     if (!c.command) throw new SlackerError(503, "Site Decoder is not set up: it does not know where its program is.", `Answer "${SETUP_QUESTIONS.program}" in ${SP.siteDecoder}.`);
-    if (!c.model) throw new SlackerError(503, "Site Decoder is not set up: no AI is chosen.", `Answer "${SETUP_QUESTIONS.ai}" in ${SP.siteDecoder}.`);
     const chooseAgain = `Choose the Site Decoder program file itself in ${SP.siteDecoder}.`;
     const deny = interpreterOf(expand(c.command));
     if (deny) throw new SlackerError(503, `Site Decoder cannot start: "${deny}" is a shell or script interpreter, not the Site Decoder program.`, chooseAgain);
@@ -355,6 +356,9 @@ export function createSlacker(deps: CreateSlackerDeps) {
     launchOf(r.exe);
     return { exe: r.exe, model: c.model };
   }
+
+  /** The start of a run's argv: `-m <model>` for a saved model, nothing when the program is left to choose. */
+  const modelArgs = (model: string | undefined): string[] => (model ? ["-m", model] : []);
 
   /** The child's env: scrubbed, unbuffered Python output, plus the user's configured env. */
   const childEnv = (): NodeJS.ProcessEnv => ({ ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", ...envValues() });
@@ -372,7 +376,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     }
     const last = listRuns()[0];
     return {
-      configured: Boolean(c.command && c.model),
+      configured: Boolean(c.command),
       hasCommand: Boolean(c.command),
       hasModel: Boolean(c.model),
       detected: detectSlackerInstall(baseEnv) !== null,
@@ -764,7 +768,6 @@ export function createSlacker(deps: CreateSlackerDeps) {
     // A file that runs but does not answer with this program's version line is not the program.
     const version = versionOf(ran.stdout);
     if (version === undefined) return failed("wrong-file");
-    if (!c.model) return failed("no-ai");
     if (Object.values(envValues()).some((v) => !v)) return failed("no-sign-in");
     log(`[slacker] check: ok (version ${version})`);
     return { ok: true, version };
@@ -948,7 +951,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
         const { exe, model } = readiness();
         if (active || exporting) throw new SlackerError(429, "Site Decoder is already working on a run.", "Wait for it to finish, or press Stop. It does one run at a time on purpose.");
         const input = parseRunBody(bodyOf(req));
-        const argv = ["-m", model, ...input.flags, ...cfg().extraArgs];
+        const argv = [...modelArgs(model), ...input.flags, ...cfg().extraArgs];
         // Fail-closed audit of the human's click: no audit line, no run.
         try {
           deps.audit({ ts: Date.now(), tool: "slacker-run", args: { argv: [exe, ...argv].map(redact), ...(input.site ? { site: input.site } : {}), goal: redact(input.goal).slice(0, 500) }, mode: "human", reason: "human: Build clicked in Site Decoder" });
@@ -1011,7 +1014,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
    */
   async function runForChat(body: { site: string; goal: string; recipeName?: string }, signal?: AbortSignal): Promise<{ ok: boolean; text: string }> {
     let exe: string;
-    let model: string;
+    let model: string | undefined;
     try {
       ({ exe, model } = readiness());
       if (active || exporting) throw new SlackerError(429, "a Site Decoder run is already in progress", "Wait for it to finish.");
@@ -1025,7 +1028,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
     } catch (err) {
       return { ok: false, text: `Site Decoder refused the request: ${(err as Error).message}` };
     }
-    const argv = ["-m", model, ...input.flags, ...cfg().extraArgs];
+    const argv = [...modelArgs(model), ...input.flags, ...cfg().extraArgs];
     try {
       deps.audit({ ts: Date.now(), tool: "slacker-run", args: { argv: [exe, ...argv].map(redact), site: input.site, goal: redact(input.goal).slice(0, 500) }, mode: "human", reason: "human: site_decoder approved in Chat" });
     } catch (err) {

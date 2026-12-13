@@ -17,7 +17,7 @@ export const SETUP_INTRO = "Site Decoder opens a website and maps its screens an
 export const SETUP_HOW = ["You give it a web address.", "It reads the pages.", "You get a map and a report."] as const;
 export const SETUP_HELP: Readonly<Record<SetupRowId, string>> = {
   program: "Site Decoder runs a program you installed yourself.",
-  ai: "It reads pages with an AWS Bedrock model you choose.",
+  ai: "It uses an AWS Bedrock model. You need an AWS sign-in.",
   check: "Starts the program once to make sure it runs.",
 };
 
@@ -56,55 +56,53 @@ export interface AiRowProps {
   /** A model list is still being read. */
   loading: boolean;
   busy: boolean;
-  /** "Your AI", as Settings names it. */
-  aiSettingsName: string;
   onPick: (id: string) => void;
-  onOpenAi: () => void;
   onReload: () => void;
 }
 
-/** Row 2's main control: the list of the user's own models, or the way to set an AI service up. */
+/** The first choice in row 2's list; saved as "no model set", so the program uses its own. */
+export const PROGRAM_CHOOSES = "Let the program choose (recommended)";
+
+/**
+ * Row 2's main control: the program's own choice first, then the user's own
+ * models. The list is always usable: with no AWS Bedrock service in Studio,
+ * or a model list that did not load, the first choice still works.
+ */
 export function AiRowControl(props: AiRowProps) {
   const { choices, saved } = props;
-  if (!choices.hasService) {
-    return (
-      <div className="vs-sd-controls">
-        <span data-testid="slacker-ai-none">{SETUP_LINES.noService}</span>
-        <button type="button" className="vs-btn" data-testid="slacker-ai-open" onClick={props.onOpenAi}>Open {props.aiSettingsName}</button>
-      </div>
-    );
-  }
-  const none = choices.groups.length === 0 && !choices.sameAsChat;
-  if (none) {
-    return (
-      <div className="vs-sd-controls">
-        <span data-testid="slacker-ai-empty" role="status">{props.loading ? "Loading your AI list…" : "Your AI list did not load."}</span>
-        {!props.loading && <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-ai-reload" onClick={props.onReload}>Try again</button>}
-      </div>
-    );
-  }
+  const noList = choices.hasService && choices.groups.length === 0 && !choices.sameAsChat;
   return (
-    <div className="vs-sd-controls">
-      <select
-        className="vs-input vs-sd-select"
-        aria-label={SETUP_QUESTIONS.ai}
-        data-testid="slacker-ai-select"
-        disabled={props.busy}
-        value={selectedChoice(choices, saved)}
-        onChange={(e) => props.onPick(e.target.value === SAME_AS_CHAT ? (choices.sameAsChat?.id ?? "") : e.target.value)}
-      >
-        <option value="" disabled>Choose an AI</option>
-        {choices.sameAsChat && <option value={SAME_AS_CHAT}>{choices.sameAsChat.label}</option>}
-        {isOwnChoice(choices, saved) && <option value={saved}>The one you typed in</option>}
-        {choices.groups.map((g) => (
-          <optgroup key={g.service} label={g.service}>
-            {g.models.filter((m) => m.id !== choices.sameAsChat?.id).map((m) => (
-              <option key={m.id} value={m.id}>{m.label}</option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </div>
+    <>
+      <div className="vs-sd-controls">
+        <select
+          className="vs-input vs-sd-select"
+          aria-label={SETUP_QUESTIONS.ai}
+          data-testid="slacker-ai-select"
+          disabled={props.busy}
+          value={selectedChoice(choices, saved)}
+          onChange={(e) => props.onPick(e.target.value === SAME_AS_CHAT ? (choices.sameAsChat?.id ?? "") : e.target.value)}
+        >
+          <option value="">{PROGRAM_CHOOSES}</option>
+          {choices.sameAsChat && <option value={SAME_AS_CHAT}>{choices.sameAsChat.label}</option>}
+          {isOwnChoice(choices, saved) && <option value={saved}>The one you typed in</option>}
+          {choices.groups.map((g) => (
+            <optgroup key={g.service} label={g.service}>
+              {g.models.filter((m) => m.id !== choices.sameAsChat?.id).map((m) => (
+                <option key={m.id} value={m.id}>{m.label}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      {/* Not an error: the program reads the computer's own AWS sign-in. */}
+      {!choices.hasService && <p className="vs-sd-help" data-testid="slacker-ai-none">{SETUP_LINES.ownSignIn}</p>}
+      {noList && (
+        <div className="vs-sd-controls">
+          <span className="vs-sd-help" data-testid="slacker-ai-empty" role="status">{props.loading ? "Loading your AI list…" : "Your AI list did not load."}</span>
+          {!props.loading && <button type="button" className="vs-btn-ghost vs-btn" data-testid="slacker-ai-reload" onClick={props.onReload}>Try again</button>}
+        </div>
+      )}
+    </>
   );
 }
 

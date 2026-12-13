@@ -4,7 +4,7 @@
  * for a reader who does not code. Three rows, each saved as it is answered:
  *
  *   1. Where is the program?   Find it for me / Choose the file
- *   2. Which AI should it use? a list of the user's own models
+ *   2. Which AI should it use? optional: the program's own choice, or one of the user's models
  *   3. Turn it on              Check it works -> a tick, or one red line
  *
  * Saved through PUT /api/slacker/settings with only the field that changed.
@@ -22,7 +22,6 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SlackerPreset, SlackerSettingsView, SlackerStatus } from "@shared/types";
-import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
 import { SETUP_LINES, setupRows, type SetupRow, type SetupRowId, type SlackerCheckResult } from "@shared/slacker-setup";
 import { api } from "../api/client";
 import { useStore } from "../store";
@@ -36,8 +35,6 @@ import { useSettingsFocus } from "./useSettingsFocus";
 const MASK = "__VAULT_SECRET_SET__";
 /** The preset the server adds when the program is on PATH; "Find it for me" uses it. */
 const DETECTED = "detected";
-/** "Your AI": the last part of the Settings path, so the button cannot name a stale place. */
-const YOUR_AI = SP.ai.slice(SP.ai.lastIndexOf(" > ") + 3);
 
 const ROW_ERRORS: Readonly<Record<SetupRowId, string>> = {
   program: SETUP_LINES.badFile,
@@ -53,7 +50,6 @@ export function SlackerSettingsSection() {
   const modelLists = useStore((s) => s.modelLists);
   const loadModels = useStore((s) => s.loadModels);
   const reloadModels = useStore((s) => s.reloadModels);
-  const openSettingsAt = useStore((s) => s.openSettingsAt);
   const setSettings = useStore((s) => s.setSettings);
   const setAppView = useStore((s) => s.setView);
 
@@ -241,6 +237,7 @@ export function SlackerSettingsSection() {
     return line ? { state: "problem", line } : judged[id];
   };
   const rows = { program: row("program"), ai: row("ai"), check: row("check") };
+  // Row 2 always has an answer (the program's own choice), so only a refused save holds the check back.
   const answered = rows.program.state === "done" && rows.ai.state === "done";
   const presets = (view?.presets ?? []).filter((p) => p.id !== DETECTED);
   const working = busy !== null;
@@ -298,9 +295,7 @@ export function SlackerSettingsSection() {
                 saved={view.model}
                 loading={services.some((s) => modelLists[s]?.loading === true)}
                 busy={working}
-                aiSettingsName={YOUR_AI}
                 onPick={(id) => void saveRow("ai", { model: id })}
-                onOpenAi={() => openSettingsAt("providers")}
                 onReload={() => {
                   for (const s of services) void reloadModels(s);
                 }}
@@ -321,11 +316,11 @@ export function SlackerSettingsSection() {
             <SetupRowView n={3} id="check" row={rows.check}>
               <div className="vs-sd-controls">
                 {rows.check.state === "done" && <button type="button" className="vs-btn" data-testid="slacker-open-page" onClick={openPage}>Open Site Decoder</button>}
-                {/* One thing at a time: the check waits for the two answers above it. */}
+                {/* One thing at a time: the check waits for the program to be found. */}
                 <button type="button" className={rows.check.state === "done" ? "vs-btn-ghost vs-btn" : "vs-btn"} disabled={working || !answered} data-testid="slacker-check" onClick={() => void runCheck()}>
                   {busy === "check" ? "Checking…" : "Check it works"}
                 </button>
-                {!answered && <span className="vs-sd-help" data-testid="slacker-check-wait">Answer the two questions above first.</span>}
+                {!answered && <span className="vs-sd-help" data-testid="slacker-check-wait">Answer the first question first.</span>}
                 {view.enabled && <button type="button" className="vs-btn-ghost vs-btn" disabled={working} data-testid="slacker-turn-off" onClick={() => void saveRow("check", { enabled: false })}>Turn off</button>}
               </div>
             </SetupRowView>

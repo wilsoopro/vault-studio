@@ -268,14 +268,15 @@ export function checkSlacker(slacker, env = process.env, userHome = os.homedir()
   };
   const cmd = s.command ? expand(s.command) : "";
   const installed = cmd ? (/[\\/]/.test(cmd) ? isExe(cmd) : which(cmd, env) !== null) : false;
-  const configured = Boolean(s.command && s.model);
+  // A model is optional: with none saved the program uses its own.
+  const configured = Boolean(s.command);
   let recipes = 0;
   try {
     recipes = fs.readdirSync(path.join(expand(s.home || "~/.slacker"), "recipes")).filter((f) => f.toLowerCase().endsWith(".json")).length;
   } catch {
     /* no recipes folder yet */
   }
-  const detail = `Site Decoder: ${installed ? "installed" : "not installed"}, ${configured ? "configured" : "not configured (command + model)"}, ${s.enabled ? "on" : "off"}, ${recipes} recipe(s)`;
+  const detail = `Site Decoder: ${installed ? "installed" : "not installed"}, ${configured ? "configured" : "not configured (no program chosen)"}, ${s.enabled ? "on" : "off"}, ${recipes} recipe(s)`;
   return { level: installed && configured ? "PASS" : "WARN", label, detail };
 }
 

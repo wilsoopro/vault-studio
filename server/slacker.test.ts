@@ -117,15 +117,15 @@ describe("Slacker status and settings", () => {
     expect(r.status).toBe(503);
     expect(r.json).toMatchObject({ fix: 'Answer "Where is the program?" in Settings > Tools & connections > Advanced > Site Decoder.' });
 
+    // No AI saved is not a reason: the next thing wrong is the missing program.
     await h!.api("PUT", "/slacker/settings", { command: path.join(h!.fx.root, "bin", "nope") });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
-    expect(st).toMatchObject({ hasCommand: true, hasModel: false, installed: false });
-    expect(st.reason).toBe("Site Decoder is not set up: no AI is chosen.");
-    expect(st.fix).toBe('Answer "Which AI should it use?" in Settings > Tools & connections > Advanced > Site Decoder.');
+    expect(st).toMatchObject({ configured: true, hasCommand: true, hasModel: false, installed: false });
+    expect(st.reason).toContain("cannot find its program");
 
     await h!.api("PUT", "/slacker/settings", { model: "m" });
     st = (await h!.api<SlackerStatus>("GET", "/slacker/status")).body;
-    expect(st).toMatchObject({ configured: true, installed: false });
+    expect(st).toMatchObject({ configured: true, hasModel: true, installed: false });
     expect(st.reason).toContain("cannot find its program");
     expect(st.reason).toContain("was not found, or is not a program");
     expect(st.fix).toBe("Site Decoder needs a separate program. Choose its file in Settings.");
@@ -283,6 +283,19 @@ describe("Slacker runs", () => {
     expect(a.apis).toContainEqual({ method: "POST", url: "https://example.test/api/capacity/query", source: "recipe" });
     expect(a.recipe).toMatchObject({ name: "demo_capacity", type: "programmatic", exportable: true, steps: 2 });
     expect(a.impact).toContain("writes nothing");
+  });
+
+  it("with no AI saved the run passes no -m, so the program uses its own", async () => {
+    await boot();
+    await configure({}, { model: "" });
+    expect((await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body.model).toBe("");
+
+    const r = await run({ site: "example.test/reports", goal: "read the capacity table", browser: false });
+
+    expect(r.status).toBe(200);
+    const args = /fake-slacker args: (.*)/.exec(textOf(r.events, "stderr"))?.[1];
+    expect(JSON.parse(args!)).toEqual(["--no-slack", "--no-browser"]);
+    expect(r.events.at(-1)).toMatchObject({ stream: "end", code: 0 });
   });
 
   it("refuses a bad body (400), a second run (429), and aborts the running one", async () => {
@@ -466,10 +479,10 @@ describe("Check it works (POST /api/slacker/check)", () => {
     expect(readAudit(studioPaths(h!.home).auditLog).filter((r) => r.tool === "slacker-check")).toEqual([]);
   });
 
-  it("names the cause: no AI chosen, and a setting with no value", async () => {
+  it("passes with no AI chosen, and names the cause for a setting with no value", async () => {
     await boot();
     await h!.api("PUT", "/slacker/settings", { enabled: true, command: slackerBin(h!.fx.root) });
-    expect((await check()).body).toEqual({ ok: false, cause: "no-ai" });
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
     await configure({ SLACKER_ROLE: "" });
     expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
   });
@@ -553,7 +566,9 @@ describe("plugin presets", () => {
 describe("doctor line", () => {
   it("reports Slacker as optional when unset, else installed / configured / recipe count", () => {
     expect(checkSlacker(undefined)).toMatchObject({ level: "PASS", detail: expect.stringContaining("not set up") });
-    expect(checkSlacker({ command: "/nonexistent/slacker", enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, not configured (command + model), on, 0 recipe(s)" });
+    expect(checkSlacker({ enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, not configured (no program chosen), on, 0 recipe(s)" });
+    // A model is optional, so a saved program alone counts as configured.
+    expect(checkSlacker({ command: "/nonexistent/slacker", enabled: true }, {}, "/nonexistent")).toMatchObject({ level: "WARN", detail: "Site Decoder: not installed, configured, on, 0 recipe(s)" });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-doctor-slacker-"));
     try {
       fs.mkdirSync(path.join(dir, "recipes"));

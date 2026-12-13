@@ -69,21 +69,32 @@ describe("SetupRowView", () => {
 });
 
 describe("AiRowControl", () => {
-  const base = { saved: "", loading: false, busy: false, aiSettingsName: "Your AI", onPick: noop, onOpenAi: noop, onReload: noop };
+  const base = { saved: "", loading: false, busy: false, onPick: noop, onReload: noop };
   const bedrock = { providers: { bedrock: { type: "bedrock" } }, defaultProvider: "bedrock" };
   const HAIKU = { id: "anthropic.claude-3-haiku-20240307-v1:0", label: "Claude 3 Haiku" };
 
-  it("no AI service: one line and a button to where one is set up", () => {
+  it("no AI service: the program's own choice is selected, with one grey line and no error", () => {
     const html = renderToStaticMarkup(<AiRowControl {...base} choices={aiChoices({ providers: { mock: { type: "mock" } }, defaultProvider: "mock", defaultModel: null, lists: {} })} />);
-    expect(html).toContain("Set up an AI service first.");
-    expect(html).toMatch(/data-testid="slacker-ai-open"[^>]*>Open Your AI</);
-    expect(html).not.toContain("<select");
+
+    expect(html).toMatch(/<option value="" selected="">Let the program choose \(recommended\)<\/option>/);
+    expect(html).toMatch(/<p class="vs-sd-help" data-testid="slacker-ai-none">It will use the AWS sign-in on this computer\.<\/p>/);
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain("<button");
   });
 
-  it("lists Same as my chat first, then the models by their friendly names, never a raw id as the label", () => {
+  it("nothing saved: the program's own choice is preselected above the user's models", () => {
+    const choices = aiChoices({ ...bedrock, defaultModel: null, lists: { bedrock: { models: [HAIKU] } } });
+
+    const html = renderToStaticMarkup(<AiRowControl {...base} choices={choices} />);
+
+    expect(html).toMatch(/<option value="" selected="">Let the program choose \(recommended\)<\/option><optgroup label="AWS Bedrock">/);
+    expect(html).not.toContain("slacker-ai-none");
+  });
+
+  it("lists Same as my chat after the program's own choice, then the models by their friendly names, never a raw id as the label", () => {
     const choices = aiChoices({ ...bedrock, defaultModel: HAIKU.id, lists: { bedrock: { models: [HAIKU, { id: "amazon.nova-lite-v1:0", label: "Nova Lite" }] } } });
     const html = renderToStaticMarkup(<AiRowControl {...base} choices={choices} saved={HAIKU.id} />);
-    expect(html).toMatch(/<option value="" disabled="">Choose an AI<\/option><option value="__same_as_chat__" selected="">Same as my chat<\/option>/);
+    expect(html).toMatch(/<option value="">Let the program choose \(recommended\)<\/option><option value="__same_as_chat__" selected="">Same as my chat<\/option>/);
     expect(html).toContain('<optgroup label="AWS Bedrock">');
     expect(html).toContain(">Nova Lite</option>");
     // The chat's model is offered once, as Same as my chat.

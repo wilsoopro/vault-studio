@@ -40,8 +40,9 @@ The first version meant for public use.
   program, Desktop apps anywhere but Windows, and Panels with no plugin.
 - Site Decoder setup is three plain questions: where is the program, which AI
   should it use, and turn it on. Each one shows a tick or one red line with
-  one fix, and **Check it works** tests it. The Site Decoder page uses the
-  same words, and its buttons say what they do.
+  one fix, and **Check it works** tests it and makes sure it found the right
+  program. Which AI is optional: the program chooses unless you pick one. The
+  Site Decoder page uses the same words, and its buttons say what they do.
 - Messages that point into Settings name the real place, for example
   "Settings > Workspace > Home and notes".
 - The safety levels have one set of names on every screen: Ask me, Ask before

@@ -244,8 +244,9 @@ folders alone does not isolate a program that is already running.
   1. **Where is the program?** **Find it for me** looks where programs are
      normally installed. **Choose the file** lets you click the program file
      in your home folder or an allowed folder.
-  2. **Which AI should it use?** A list of the models from your own AWS
-     Bedrock service, with **Same as my chat** first when your chat uses one.
+  2. **Which AI should it use?** You can leave this alone: **Let the program
+     choose** is already picked. Or pick a model from your own AWS Bedrock
+     service. Either way the program needs an AWS sign-in.
   3. **Turn it on.** **Check it works** starts the program once and makes
      sure it is the right one. You get a tick, the program's version and an
      **Open Site Decoder** button, or one red line that says what is wrong

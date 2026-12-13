@@ -11,7 +11,7 @@
  */
 
 /** Why the check failed. */
-export type SetupCause = "not-found" | "wrong-file" | "will-not-start" | "no-ai" | "no-sign-in";
+export type SetupCause = "not-found" | "wrong-file" | "will-not-start" | "no-sign-in";
 
 /** POST /api/slacker/check. */
 export interface SlackerCheckResult {
@@ -31,7 +31,6 @@ export const SETUP_CAUSES: Readonly<Record<SetupCause, { line: string; fix: stri
   "not-found": { line: "The program was not found.", fix: "Press Choose the file." },
   "wrong-file": { line: "That file is not the program.", fix: "Press Choose the file and pick the program." },
   "will-not-start": { line: "The program did not start.", fix: "Install it again, then press Check it works." },
-  "no-ai": { line: "No AI is chosen yet.", fix: "Pick one under Which AI should it use?" },
   "no-sign-in": { line: "The program has no sign-in yet.", fix: "Open Advanced and fill in Extra settings it reads." },
 };
 
@@ -53,7 +52,8 @@ export const SETUP_LINES = {
   notFound: "Not found. Press Choose the file.",
   badFile: "That file cannot be used. Press Choose the file.",
   aiChosen: "Chosen.",
-  noService: "Set up an AI service first.",
+  aiDefault: "The program will choose.",
+  ownSignIn: "It will use the AWS sign-in on this computer.",
   ready: "Ready. Open Site Decoder.",
 } as const;
 
@@ -74,7 +74,7 @@ export interface SetupFacts {
   installed: boolean;
   /** "Find it for me" was pressed and found nothing. */
   searchedNotFound?: boolean;
-  /** An AI is saved. */
+  /** An AI is saved (none saved = the program chooses its own). */
   hasModel: boolean;
   /** Site Decoder is switched on. */
   enabled: boolean;
@@ -97,7 +97,8 @@ export function setupRows(f: SetupFacts): Record<SetupRowId, SetupRow> {
     : f.searchedNotFound
       ? { state: "problem", line: SETUP_LINES.notFound }
       : { state: "todo" };
-  const ai: SetupRow = f.hasModel ? { state: "done", line: SETUP_LINES.aiChosen } : { state: "todo" };
+  // Optional: with no AI saved the program uses its own, which is an answer too.
+  const ai: SetupRow = { state: "done", line: f.hasModel ? SETUP_LINES.aiChosen : SETUP_LINES.aiDefault };
   let check: SetupRow = { state: "todo" };
   if (f.check && !f.check.ok) check = { state: "problem", line: causeText(f.check.cause ?? "will-not-start") };
   else if (f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready, ...(f.check?.ok && f.check.version ? { note: versionText(f.check.version) } : {}) };

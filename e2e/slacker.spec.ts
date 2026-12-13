@@ -246,7 +246,10 @@ test("a new user answers the three rows by clicking and sees the tick", async ({
   const section = await openSetup(page, server);
 
   // The first view: three questions to do, nothing red, and none of the words a non-coder does not know.
-  await expect(section.locator('.vs-sd-row[data-state="todo"]')).toHaveCount(3);
+  // Which AI is answered from the start: the program chooses until the user picks one.
+  await expect(section.locator('.vs-sd-row[data-state="todo"]')).toHaveCount(2);
+  await expect(page.getByTestId("slacker-row-ai-line")).toHaveText("The program will choose.");
+  await expect(page.getByTestId("slacker-ai-select")).toHaveValue("");
   await expect(section.getByRole("alert")).toHaveCount(0);
   expect(await section.innerText()).not.toMatch(/\bCLI\b|shell|environment|secrets\.json|-m\b|recipes\/|\bpath\b/i);
   await expect(page.getByTestId("slacker-check")).toBeDisabled();
@@ -272,6 +275,24 @@ test("a new user answers the three rows by clicking and sees the tick", async ({
   await page.getByTestId("slacker-open-page").click();
   await expect(page.getByTestId("slacker-status")).toHaveText("Ready");
   await expect(page.getByTestId("slacker-not-ready")).toHaveCount(0);
+});
+
+test("the AI question can be left alone: the check passes with the program's own choice", async ({ page, server }) => {
+  installProgram(server, "bin/slacker", { copyOf: FAKE });
+  await asNewUser(page, server);
+  const section = await openSetup(page, server);
+
+  await chooseFile(page, ["bin"], "slacker");
+  await expect(page.getByTestId("slacker-row-ai")).toHaveAttribute("data-state", "done");
+  await page.getByTestId("slacker-check").click();
+
+  await expect(page.getByTestId("slacker-row-check-line")).toHaveText("Ready. Open Site Decoder.");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  // Picking a model and going back saves "no model" again.
+  await page.getByTestId("slacker-ai-select").selectOption({ label: "Claude 3 Haiku" });
+  await expect(page.getByTestId("slacker-row-ai-line")).toHaveText("Chosen.");
+  await page.getByTestId("slacker-ai-select").selectOption({ label: "Let the program choose (recommended)" });
+  await expect(page.getByTestId("slacker-row-ai-line")).toHaveText("The program will choose.");
 });
 
 test("a wrong file shows one red line and one fix", async ({ page, server }) => {

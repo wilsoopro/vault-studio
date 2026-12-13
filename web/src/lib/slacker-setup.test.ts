@@ -16,8 +16,8 @@ const ALL: SetupFacts = { hasCommand: true, installed: true, hasModel: true, ena
 describe("the known causes", () => {
   const causes = Object.keys(SETUP_CAUSES) as SetupCause[];
 
-  it("covers not found, wrong file, will not start, no AI and no sign-in", () => {
-    expect(causes.sort()).toEqual(["no-ai", "no-sign-in", "not-found", "will-not-start", "wrong-file"]);
+  it("covers not found, wrong file, will not start and no sign-in; no AI chosen is not a failure", () => {
+    expect(causes.sort()).toEqual(["no-sign-in", "not-found", "will-not-start", "wrong-file"]);
   });
 
   it.each(causes)("%s: one short line and one short fix, in plain words", (cause) => {
@@ -29,15 +29,15 @@ describe("the known causes", () => {
   });
 
   it("every fix names a control the setup really has", () => {
-    const controls = ["Choose the file", "Check it works", SETUP_QUESTIONS.ai, "Advanced"];
+    const controls = ["Choose the file", "Check it works", "Advanced"];
     for (const cause of causes) expect(controls.some((c) => SETUP_CAUSES[cause].fix.includes(c))).toBe(true);
   });
 });
 
 describe("setupRows", () => {
-  it("a new user: nothing is done and nothing is red", () => {
-    expect(setupRows(NOTHING)).toEqual({ program: { state: "todo" }, ai: { state: "todo" }, check: { state: "todo" } });
-    expect(rowsDone(setupRows(NOTHING))).toBe(0);
+  it("a new user: only the optional AI row is done and nothing is red", () => {
+    expect(setupRows(NOTHING)).toEqual({ program: { state: "todo" }, ai: { state: "done", line: SETUP_LINES.aiDefault }, check: { state: "todo" } });
+    expect(rowsDone(setupRows(NOTHING))).toBe(1);
   });
 
   it("row 1: found is a tick; a search that found nothing and a file that cannot start are red", () => {
@@ -48,8 +48,13 @@ describe("setupRows", () => {
     expect(setupRows({ ...NOTHING, hasCommand: true, installed: true, searchedNotFound: true }).program.state).toBe("done");
   });
 
-  it("row 2: a saved AI is a tick", () => {
+  it("row 2: a tick either way, for a saved AI or for the program's own choice", () => {
     expect(setupRows({ ...NOTHING, hasModel: true }).ai).toEqual({ state: "done", line: SETUP_LINES.aiChosen });
+    expect(setupRows({ ...ALL, hasModel: false }).ai).toEqual({ state: "done", line: SETUP_LINES.aiDefault });
+  });
+
+  it("row 3 does not wait for an AI", () => {
+    expect(setupRows({ ...ALL, hasModel: false }).check).toEqual({ state: "done", line: SETUP_LINES.ready });
   });
 
   it("row 3: a tick needs the switch on and a passed check or a ready server", () => {

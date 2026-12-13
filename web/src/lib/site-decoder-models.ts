@@ -2,9 +2,10 @@
  * web/src/lib/site-decoder-models.ts — the choices for the setup's second
  * question, "Which AI should it use?", built from the user's own AI services.
  *
- * Site Decoder's program is given one model name when it starts. The only
- * kind of name this app has ever shown for it is an AWS Bedrock one, so only
- * AWS Bedrock services are offered; any other name can still be typed under
+ * The question is optional. Site Decoder's program has its own default
+ * model, used when nothing is saved (the list's first choice). It also takes
+ * any AWS Bedrock model name when it starts, so the user's AWS Bedrock
+ * services are offered below that; any other name can still be typed under
  * "Type a model ID instead". "Same as my chat" is offered when the AI for
  * new chats is itself a Bedrock model.
  */

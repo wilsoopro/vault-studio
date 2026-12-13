@@ -1100,7 +1100,7 @@ export const DEFAULT_SLACKER: SlackerConfig = { enabled: false, envKeys: [], ext
 /** GET /api/slacker/status. `reason`/`fix` are set whenever a run would be refused. */
 export interface SlackerStatus {
   configured: boolean;
-  /** Setup checklist: a command is saved / a model is saved (`configured` = both). */
+  /** Setup checklist: a command is saved (`configured` is the same) / a model is saved (optional: none = the program's own). */
   hasCommand?: boolean;
   hasModel?: boolean;
   /** A Slacker install was found on this machine (offered as a "Use detected install" preset). */

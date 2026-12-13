@@ -14,10 +14,12 @@ const NEW: SlackerStatus = { configured: false, hasCommand: false, hasModel: fal
 const checklist = (s: SlackerStatus): string => renderToStaticMarkup(<SetupChecklist status={s} onSettings={() => {}} />);
 
 describe("SetupChecklist", () => {
-  it("a new user: the three questions, none done, and one button, Finish setup", () => {
+  it("a new user: the three questions, only the optional one done, and one button, Finish setup", () => {
     const html = checklist(NEW);
     for (const q of Object.values(SETUP_QUESTIONS)) expect(html).toContain(q);
-    expect(html).toContain("0 of 3 done");
+    // Which AI is already answered: the program chooses until the user picks one.
+    expect(html).toContain("1 of 3 done");
+    expect(html).toMatch(/data-testid="slacker-setup-ai" data-state="done"/);
     expect(html.match(/<button/g)).toHaveLength(1);
     expect(html).toMatch(/data-testid="slacker-setup-open"[^>]*>Finish setup</);
     // The words only (an icon's markup has a <path> of its own).
