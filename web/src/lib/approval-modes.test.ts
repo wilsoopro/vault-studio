@@ -37,7 +37,9 @@ describe("safety words", () => {
     expect(SAFETY_WORDS.ask.help).toBe("Studio asks before every action.");
     expect(SAFETY_WORDS["trust-reads"].help).toMatch(/^Reading is free\./);
     // trust: shell (step 3), a send (2b) and a memory save (2c) still ask.
-    expect(SAFETY_WORDS.trust.help).toBe("Studio asks only before shell commands, sends and memory saves.");
+    // "Runs commands" is the shell tool in plain words (the reader does not know "shell").
+    expect(SAFETY_WORDS.trust.help).toBe("Studio asks only before it runs commands, sends anything or saves memories.");
+    expect(SAFETY_WORDS.trust.help).not.toMatch(/shell/i);
     // yolo: a send still asks (2b), so "never asks" would be false.
     expect(SAFETY_WORDS.yolo.help).toBe("Studio asks only before it sends anything. Risky.");
     expect(SAFETY_WORDS.yolo.help).not.toMatch(/never asks/);

@@ -3,7 +3,7 @@
  * Assistant > Advanced > Voice commands. One switch turns it on (off for a
  * new user); the rest of the section shows only while it is on. The
  * Ctrl+Alt+J hotkey and voice are switched under it, all
- * per browser (localStorage, like the theme); "Import actions" copies an
+ * per browser (localStorage, like the theme); "Add these commands" copies an
  * actions.json (the desktop agent's own file works as is) into the data home.
  * The import path must sit inside one of your workspace roots (Settings >
  * Folders); hidden and credential folders are refused.
@@ -47,7 +47,7 @@ export function JarvisSettingsSection() {
     try {
       const r = await api.jarvisImport(importPath.trim());
       const desk = r.desktopOnly ? ` ${r.desktopOnly} of them run only on your Windows computer (desktop agent).` : "";
-      setMsg({ ok: true, text: `Imported ${r.imported} commands.${desk}` });
+      setMsg({ ok: true, text: `✓ Added ${r.imported} commands.${desk}` });
       setStatus(await api.jarvisStatus().catch(() => null));
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
@@ -65,7 +65,8 @@ export function JarvisSettingsSection() {
 
   return (
     <section ref={sectionRef} data-testid="jarvis-settings" style={{ marginBottom: 16 }}>
-      <h3 style={{ fontSize: 15, marginBottom: 8 }}>Voice commands</h3>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>Voice commands</h3>
+      <p style={{ margin: "0 0 8px", fontSize: 13, color: "var(--text-dim)" }}>Tell Studio what to do by speaking or typing a short command.</p>
       {row("orb", "Turn on Voice commands")}
       <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--text-dim)" }} data-testid="jarvis-pref-help">
         Adds a Voice commands button to the top bar.
@@ -80,7 +81,7 @@ export function JarvisSettingsSection() {
           : "Checking Voice commands…"}
         {status?.problem ? ` ${status.problem}` : ""}
       </p>
-      <label htmlFor={pathId} className="vs-field-label">Import a voice commands file (actions.json; full path, inside an allowed folder)</label>
+      <label htmlFor={pathId} className="vs-field-label">Add your own voice commands from a file (where your actions.json file is, inside one of your folders)</label>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input
           id={pathId}
@@ -92,7 +93,7 @@ export function JarvisSettingsSection() {
           onChange={(e) => setImportPath(e.target.value)}
         />
         <button type="button" className="vs-btn" data-testid="jarvis-import" disabled={busy || !importPath.trim()} onClick={() => void doImport()}>
-          {busy ? "Importing…" : "Import actions"}
+          {busy ? "Adding…" : "Add these commands"}
         </button>
         <button
           type="button"
@@ -103,7 +104,7 @@ export function JarvisSettingsSection() {
             setView("jarvis");
           }}
         >
-          Open Voice commands
+          Open the Voice commands page
         </button>
       </div>
       {msg && (

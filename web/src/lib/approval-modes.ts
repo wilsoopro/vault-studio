@@ -31,7 +31,8 @@ export const SAFETY_WORDS: Readonly<Record<ApprovalMode, { label: string; help: 
   ask: { label: "Ask me", help: "Studio asks before every action." },
   "trust-reads": { label: "Ask before changes", help: "Reading is free. Studio asks before it changes anything." },
   // Engine steps 2b, 2c and 3: a send and a memory save ask in this mode too.
-  trust: { label: "Don't ask", help: "Studio asks only before shell commands, sends and memory saves." },
+  // "Runs a command" is the shell tool, said without the word the reader does not know.
+  trust: { label: "Don't ask", help: "Studio asks only before it runs commands, sends anything or saves memories." },
   // Engine step 2b: a send asks in every mode, this one included.
   yolo: { label: "No limits (timed)", help: "Studio asks only before it sends anything. Risky." },
 };

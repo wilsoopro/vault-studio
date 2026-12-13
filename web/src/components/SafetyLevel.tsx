@@ -24,6 +24,8 @@ export const YOLO_MODE = TIMED_MODE;
 // A send still asks in this mode (engine step 2b), so this does not say "never asks".
 export const YOLO_ON_HELP = `${TIMED_MODE_SHORT} is on: asks only before sends. Switch off under Advanced.`;
 export const YOLO_HELP = SAFETY_WORDS[TIMED_MODE].help;
+// The tick's own words. Not "never ask": a send still asks (engine step 2b) and the denylist still blocks.
+export const YOLO_TICK_LABEL = `${TIMED_MODE_SHORT}: stop asking, except before a send`;
 
 /** The help line under the choice in force. */
 export function safetyHelp(value: string): string {
@@ -36,7 +38,7 @@ export function SafetyLevelView({ value, onChange }: { value: string; onChange: 
   const id = useId();
   return (
     <>
-      <label htmlFor={id} style={{ fontSize: 12, color: "var(--text-dim)" }}>How often Studio asks before an agent acts</label>
+      <label htmlFor={id} style={{ fontSize: 12, color: "var(--text-dim)" }}>How often should Studio ask before it acts?</label>
       <select id={id} className="vs-select" data-testid="approval-default" value={value} onChange={(e) => onChange(e.target.value)}>
         {SAFETY_CHOICES.map((c) => (
           <option key={c.mode} value={c.mode}>{c.label}</option>
@@ -63,7 +65,7 @@ export function AgentSafetyView({ value, onChange }: { value: ApprovalMode; onCh
   const id = useId();
   return (
     <>
-      <label htmlFor={id} style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Safety level (how often Studio asks before this agent acts)</label>
+      <label htmlFor={id} style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>How often should Studio ask before this agent acts?</label>
       <select id={id} className="vs-select" data-testid="agent-approval" value={value} aria-describedby={`${id}-help`} onChange={(e) => onChange(e.target.value as ApprovalMode)}>
         {/* Plain words only: the raw mode id is not shown. */}
         {APPROVAL_MODES.map((m) => (
@@ -83,7 +85,7 @@ export function SafetyYoloView({ value, onChange }: { value: string; onChange: (
     <div data-testid="safety-yolo" style={{ marginBottom: 14 }}>
       <label htmlFor={id} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>
         <input id={id} type="checkbox" data-testid="approval-yolo" checked={on} onChange={(e) => onChange(e.target.checked ? YOLO_MODE : SAFETY_CHOICES[0]!.mode)} />
-        {TIMED_MODE_SHORT}: never ask
+        {YOLO_TICK_LABEL}
       </label>
       <div style={{ marginTop: 2, fontSize: 12, color: on ? "var(--danger)" : "var(--text-dim)" }}>{YOLO_HELP}</div>
     </div>

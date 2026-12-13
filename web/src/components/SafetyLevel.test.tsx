@@ -57,7 +57,7 @@ describe("AgentSafetyView (agent editor)", () => {
     expect(html.match(/<option/g)).toHaveLength(4);
     expect(html).toContain('<option value="yolo">No limits: never asks (risky)</option>');
     expect(html).not.toMatch(/timed|\(yolo\)|YOLO/);
-    expect(html).toContain("Safety level (how often Studio asks before this agent acts)");
+    expect(html).toContain("How often should Studio ask before this agent acts?");
   });
 
   it.each([...APPROVAL_MODES])("shows the help line of %s as visible text, not an option title", (mode) => {
@@ -78,7 +78,9 @@ describe("SafetyYoloView (Advanced)", () => {
   it("is a tick that is off for the three choices and on for YOLO", () => {
     for (const c of SAFETY_CHOICES) expect(yolo(c.mode)).not.toContain('checked=""');
     expect(yolo("yolo")).toContain('checked=""');
-    expect(yolo("ask")).toContain("No limits: never ask");
+    // A send still asks in this mode (engine step 2b), so the tick does not say "never ask".
+    expect(yolo("ask")).toContain("No limits: stop asking, except before a send");
+    expect(yolo("ask")).not.toContain("never ask");
     expect(yolo("ask")).not.toContain("YOLO");
     expect(yolo("ask")).toContain(YOLO_HELP);
   });
