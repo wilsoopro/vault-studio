@@ -35,8 +35,10 @@ jobs:
       - name: Install Chromium for the browser tests
         run: npx playwright install --with-deps chromium
       # The suite starts its own server per worker on loopback (e2e/fixtures.ts).
+      # The github reporter turns each failed test into a note on the check
+      # (file, line, message), readable without downloading the report.
       - name: Browser tests
-        run: npx playwright test -c e2e/playwright.config.ts --reporter=list,html
+        run: npx playwright test -c e2e/playwright.config.ts --reporter=github,list,html
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
           PLAYWRIGHT_HTML_OPEN: never
