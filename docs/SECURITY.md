@@ -17,8 +17,10 @@ This page uses the config names of the safety levels: `ask` is **Ask me**, `trus
   and a throwaway `HOME`. Those rules cover the shell's working folder, not
   the files a command opens: with `bwrap` installed the credential folders and
   the data home are hidden from it; **without `bwrap`, a shell command can
-  read any file your account can, the login token included**, and the `trust`
-  / `yolo` approval modes run it without asking. With `bwrap` a command can
+  read any file your account can, the login token included**. A shell command
+  needs your approval in `ask`, `trust-reads` and `trust`; only `yolo` runs
+  it without asking, and so does approving the shell tool "for session" in
+  any mode. With `bwrap` a command can
   still read files outside the roots that are not hidden; it can write only
   inside them and its own throwaway folder. An **agent-CLI provider** (Claude
   Code, Codex CLI, Antigravity CLI) opens files under its own rules, not

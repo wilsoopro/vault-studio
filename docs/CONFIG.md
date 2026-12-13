@@ -2301,8 +2301,9 @@ The server's access token lives in `$VAULT_STUDIO_HOME/token` (mode 0600).
   namespace, so `/proc` shows only its own processes. Even with `bwrap`, the
   network stays on (so the instance metadata service still answers on a cloud
   machine) and any other file your account can read outside those is
-  readable. In the `trust` and `yolo` approval modes a shell command runs
-  without asking you first; keep `ask` if that matters.
+  readable. Only the `yolo` approval mode runs a shell command without asking
+  you first; `ask`, `trust-reads` and `trust` show an approval card for it,
+  unless you approved the shell tool "for session".
 
 ## Bring your own AWS account (Bedrock)
 

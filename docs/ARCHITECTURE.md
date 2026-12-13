@@ -91,8 +91,9 @@ in-memory pairing codes (`server/pairing.ts`). See docs/CONFIG.md → Signing in
   server's environment through `/proc`, and the instance metadata service;
   install bubblewrap to contain it** (`SHELL_UNCONFINED_NOTE`, shown by the
   Health "Shell isolation" row, the Settings approval help and the card's
-  `unconfined` badge). The token is readable; the `trust`/`yolo` modes run it
-  without asking. The network is on in both modes. The deny list confines the
+  `unconfined` badge). The token is readable. A shell command needs
+  approval in `ask`, `trust-reads` and `trust`; only `yolo`, or approving the
+  shell tool "for session", runs it without asking. The network is on in both modes. The deny list confines the
   shell's cwd only, never the files a command opens.
 - **Not covered.** One person per install: the master token (and each device
   token) is full control, including MCP "test", saved commands and the
@@ -154,11 +155,13 @@ Blocked:
   not injected until it is accepted from an Evolve proposal.
 
 Not blocked:
-- A shell command under `trust`/`yolo` that reaches the data home without
-  spelling its path (a relative path, a variable, a script) can still write
-  the skills and the manifest, just as it can write `config.json` today. The
-  denylist is a last resort, not a sandbox: keep the data home outside every
-  workspace root, and use `ask` for the shell tool where this matters.
+- A shell command that runs (one you approve, or any under `yolo`) and
+  reaches the data home without spelling its path (a relative path, a
+  variable, a script) can still write the skills and the manifest, just as it
+  can write `config.json` today. The denylist is a last resort, not a
+  sandbox: keep the data home outside every workspace root, read a shell
+  command before you approve it, and where this matters do not use `yolo` or
+  approve the shell tool "for session".
 - The shell data-home check is a substring match on the command text, so a
   different spelling of the same directory (a symlink to it, `..` segments,
   a differently-cased path on macOS/Windows) gets through.

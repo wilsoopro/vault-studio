@@ -21,7 +21,8 @@ ask):
 - **ask** — any tool that would need approval is **auto-denied** and logged.
 - **trust-reads** (default) — read-only tools auto-approve; anything else is
   auto-denied.
-- **trust** — everything auto-approves except the shell.
+- **trust** — everything auto-approves except the shell, a send and a memory
+  save, which are auto-denied.
 
 `yolo` is **not** allowed for automations (the API rejects it). In every mode the
 same denylist that protects interactive chat still blocks catastrophic commands.
