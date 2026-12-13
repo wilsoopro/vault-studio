@@ -34,8 +34,11 @@
  *    left). scope=roots walks the roots and the folders above them only. A
  *    symlinked folder is judged by its real path. 120 calls per minute;
  *  - files=1 opens no folder the folder listing would not: it adds the
- *    names of that folder's files (no size, no content, no dot names), and
- *    a link to a file is named only when the file sits in a walkable folder;
+ *    names of that folder's files (no size, no content, no dot names), but
+ *    only for a folder inside a root, or inside the home in scope=home. A
+ *    folder above a root still shows only the sub-folders that lead to a
+ *    root. A link to a file is named only when its target could be named
+ *    where it really is (same folder rule, not hidden, not a credential);
  *  - a sync repo must be absolute, inside a root, not refused as above, and
  *    the top level of a git checkout (git rev-parse --show-toplevel).
  * Logging: counts only, never paths.
@@ -321,6 +324,13 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
   /** Whether the picker may show / open `real` in this scope. */
   const walkable = (real: string, scope: "home" | "roots"): boolean =>
     guard.refusal(real) === null && (insideRoot(real) || aboveRoot(real) || (scope === "home" && guard.withinHome(real)));
+  /**
+   * Whether file names in `real` may be told. Narrower than walkable: a
+   * folder above a root is walked only to reach the root, so its own files
+   * (those of "/", or of a drive's top level) are never named.
+   */
+  const namesFiles = (real: string, scope: "home" | "roots"): boolean =>
+    guard.refusal(real) === null && (insideRoot(real) || (scope === "home" && guard.withinHome(real)));
 
   api.get("/fs/dirs", (req, res) => {
     if (!limiter.tryAcquire("dirs", DIRS_PER_MIN)) return bad(res, 429, "rate limit exceeded");
@@ -354,6 +364,7 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
     }
     const entries: FsDirEntry[] = [];
     const files: FsFileEntry[] = [];
+    const tellFiles = listFiles && namesFiles(real, scope);
     let hidden = 0;
     for (const d of dirents) {
       if (d.name.startsWith(".")) {
@@ -362,16 +373,20 @@ export function registerFolderRoutes(api: Router, deps: FolderDeps): { guard: Fo
       }
       const child = path.join(real, d.name);
       if (!d.isDirectory() && !d.isSymbolicLink()) {
-        if (listFiles && d.isFile()) files.push({ name: d.name });
+        if (tellFiles && d.isFile()) files.push({ name: d.name });
         continue;
       }
       const childReal = realOrUndefined(child);
       if (!childReal) continue;
       if (!isDir(childReal)) {
-        // A link to a file is named only when the file itself sits in a
-        // folder this scope may walk; otherwise it counts as left out.
-        if (listFiles && isFile(childReal)) {
-          if (walkable(path.dirname(childReal), scope)) files.push({ name: d.name });
+        // A link to a file is named only when the file itself could be named
+        // where it really is: in a folder whose files may be told, not a
+        // credential or hidden path, not a dot name. Otherwise it counts as
+        // left out.
+        if (tellFiles && isFile(childReal)) {
+          const targetOk =
+            namesFiles(path.dirname(childReal), scope) && guard.refusal(childReal) === null && !path.basename(childReal).startsWith(".");
+          if (targetOk) files.push({ name: d.name });
           else hidden++;
         }
         continue;

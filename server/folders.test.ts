@@ -289,6 +289,53 @@ describe("folders: GET /api/fs/dirs?files=1 (picking a program file)", () => {
     expect(r.body.hidden).toBe(3);
   });
 
+  it.skipIf(process.platform === "win32")("a link to a hidden file, or to a dot file in an allowed folder, is not named", async () => {
+    fs.writeFileSync(path.join(fakeHome, ".netrc"), "machine x\n");
+    fs.symlinkSync(path.join(fakeHome, ".netrc"), path.join(fakeHome, "x"));
+    fs.writeFileSync(path.join(other, "vault", ".env"), "KEY=1\n");
+    fs.symlinkSync(path.join(other, "vault", ".env"), path.join(other, "vault", "settings"));
+    const home = await h.api<FsDirsResponse>("GET", "/fs/dirs?files=1");
+    expect(home.body.files).toEqual([{ name: "notes.md" }]);
+    expect((await h.api("PUT", "/config/roots", { workspaceRoots: [path.join(other, "vault")] })).status).toBe(200);
+    const vault = await h.api<FsDirsResponse>("GET", `/fs/dirs?files=1&path=${encodeURIComponent(path.join(other, "vault"))}`);
+    expect(vault.status).toBe(200);
+    expect(vault.body.files).toEqual([]);
+  });
+
+  it("a folder above an allowed folder, outside the home, names no file; the allowed folder does", async () => {
+    const mid = path.join(other, "work");
+    const proj = path.join(mid, "proj");
+    fs.mkdirSync(proj, { recursive: true });
+    fs.writeFileSync(path.join(other, "top-secret.txt"), "x\n");
+    fs.writeFileSync(path.join(mid, "payroll.txt"), "x\n");
+    fs.writeFileSync(path.join(proj, "tool.bin"), "x\n");
+    expect((await h.api("PUT", "/config/roots", { workspaceRoots: [proj] })).status).toBe(200);
+    for (const scope of ["home", "roots"]) {
+      for (const above of [other, mid, path.dirname(other), path.parse(other).root]) {
+        const r = await h.api<FsDirsResponse>("GET", `/fs/dirs?files=1&scope=${scope}&path=${encodeURIComponent(above)}`);
+        expect(r.status).toBe(200);
+        expect(r.body.files).toEqual([]);
+        expect(r.body.insideRoot).toBe(false);
+      }
+      // The way down to the allowed folder is still shown, and nothing else.
+      const up = await h.api<FsDirsResponse>("GET", `/fs/dirs?files=1&scope=${scope}&path=${encodeURIComponent(other)}`);
+      expect(up.body.entries.map((e) => e.name)).toEqual(["work"]);
+      expect(JSON.stringify(up.body)).not.toContain("top-secret");
+      const inside = await h.api<FsDirsResponse>("GET", `/fs/dirs?files=1&scope=${scope}&path=${encodeURIComponent(proj)}`);
+      expect(inside.body.files).toEqual([{ name: "tool.bin" }]);
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("a link in a folder above an allowed folder is not named, even to an allowed file", async () => {
+    const proj = path.join(other, "proj");
+    fs.mkdirSync(proj);
+    fs.writeFileSync(path.join(proj, "tool.bin"), "x\n");
+    fs.symlinkSync(path.join(proj, "tool.bin"), path.join(other, "shortcut"));
+    expect((await h.api("PUT", "/config/roots", { workspaceRoots: [proj] })).status).toBe(200);
+    const r = await h.api<FsDirsResponse>("GET", `/fs/dirs?files=1&path=${encodeURIComponent(other)}`);
+    expect(r.body.files).toEqual([]);
+  });
+
   it("needs the token and shares the picker's rate limit", async () => {
     expect((await fetch(`${h.base}/api/fs/dirs?files=1`)).status).toBe(401);
     const statuses: number[] = [];
