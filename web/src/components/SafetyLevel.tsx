@@ -8,7 +8,7 @@
  */
 import { useId } from "react";
 import type { ApprovalMode } from "@shared/types";
-import { APPROVAL_MODES, PLAIN_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_SHORT, UNTIMED_MODE_LABEL, type PlainMode } from "../lib/approval-modes";
+import { APPROVAL_MODES, NO_LIMITS_WORDS, PLAIN_MODES, SAFETY_WORDS, TIMED_MODE, TIMED_MODE_SHORT, UNTIMED_MODE_LABEL, type PlainMode } from "../lib/approval-modes";
 
 export interface SafetyChoice {
   mode: PlainMode;
@@ -25,7 +25,8 @@ export const YOLO_MODE = TIMED_MODE;
 export const YOLO_ON_HELP = `${TIMED_MODE_SHORT} is on: asks only before sends. Switch off under Advanced.`;
 export const YOLO_HELP = SAFETY_WORDS[TIMED_MODE].help;
 // The tick's own words. Not "never ask": a send still asks (engine step 2b) and the denylist still blocks.
-export const YOLO_TICK_LABEL = `${TIMED_MODE_SHORT}: stop asking, except before a send`;
+// The agent editor's option reads the same (UNTIMED_MODE_LABEL), from the same constant.
+export const YOLO_TICK_LABEL = NO_LIMITS_WORDS;
 
 /** The help line under the choice in force. */
 export function safetyHelp(value: string): string {

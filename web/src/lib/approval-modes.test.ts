@@ -46,7 +46,8 @@ describe("safety words", () => {
   });
 
   it("the fourth mode with no timer is not called timed, and keeps its warning", () => {
-    expect(UNTIMED_MODE_LABEL).toBe("No limits: never asks (risky)");
+    expect(UNTIMED_MODE_LABEL).toBe("No limits: stop asking, except before a send (risky)");
+    expect(UNTIMED_MODE_LABEL).not.toMatch(/never asks/);
     expect(UNTIMED_MODE_LABEL).not.toMatch(/timed/i);
     expect(UNTIMED_MODE_NOTE).toBe("Studio asks only before it sends anything. Risky. No timer runs: pick another level to end it for this chat.");
   });

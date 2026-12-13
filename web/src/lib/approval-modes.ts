@@ -40,9 +40,12 @@ export const SAFETY_WORDS: Readonly<Record<ApprovalMode, { label: string; help: 
 /**
  * The fourth mode's name where no timer runs: an agent's own setting, or the
  * Settings default. The engine treats a saved "yolo" the same as the timed
- * grant, with no end time, so the word "timed" would be false there.
+ * grant, with no end time, so the word "timed" would be false there. It
+ * uses the tick's own words: a send still asks (engine step 2b), so "never
+ * asks" would be false.
  */
-export const UNTIMED_MODE_LABEL = `${TIMED_MODE_SHORT}: never asks (risky)`;
+export const NO_LIMITS_WORDS = `${TIMED_MODE_SHORT}: stop asking, except before a send`;
+export const UNTIMED_MODE_LABEL = `${NO_LIMITS_WORDS} (risky)`;
 
 /** The fourth mode's row in the chat menu when it is on with no timer. */
 export const UNTIMED_MODE_NOTE = `${SAFETY_WORDS[TIMED_MODE].help} No timer runs: pick another level to end it for this chat.`;

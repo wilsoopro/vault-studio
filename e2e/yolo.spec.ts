@@ -76,7 +76,7 @@ test.describe("YOLO mode", () => {
     await openSettingsSection(page, "agents");
     await page.getByTestId("agent-load-coder").click();
     const level = page.getByTestId("agent-approval");
-    await expect(level.locator("option")).toHaveText(["Ask me", "Ask before changes", "Don't ask", "No limits: never asks (risky)"]);
+    await expect(level.locator("option")).toHaveText(["Ask me", "Ask before changes", "Don't ask", "No limits: stop asking, except before a send (risky)"]);
     const help = page.getByTestId("agent-approval-help");
     await level.selectOption("trust");
     await expect(help).toHaveText("Studio asks only before it runs commands, sends anything or saves memories.");

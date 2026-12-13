@@ -52,10 +52,10 @@ describe("AgentSafetyView (agent editor)", () => {
   const agent = (value: ApprovalMode) => renderToStaticMarkup(<AgentSafetyView value={value} onChange={() => {}} />);
 
   it("pins the four option words: the never-ask option keeps its warning and is not called timed", () => {
-    expect(APPROVAL_MODES.map(agentSafetyLabel)).toEqual(["Ask me", "Ask before changes", "Don't ask", "No limits: never asks (risky)"]);
+    expect(APPROVAL_MODES.map(agentSafetyLabel)).toEqual(["Ask me", "Ask before changes", "Don't ask", "No limits: stop asking, except before a send (risky)"]);
     const html = agent("ask");
     expect(html.match(/<option/g)).toHaveLength(4);
-    expect(html).toContain('<option value="yolo">No limits: never asks (risky)</option>');
+    expect(html).toContain('<option value="yolo">No limits: stop asking, except before a send (risky)</option>');
     expect(html).not.toMatch(/timed|\(yolo\)|YOLO/);
     expect(html).toContain("How often should Studio ask before this agent acts?");
   });
