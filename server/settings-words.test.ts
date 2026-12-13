@@ -66,6 +66,13 @@ const BASICS_FILES: readonly BasicsFile[] = [
   { file: "components/SiteDecoderSetup.tsx", advanced: ["TypeItIn", "AdvancedFold"] },
   { file: "components/FilePicker.tsx" },
   { file: "pages/Slacker.tsx" },
+  { file: "components/SectionIntro.tsx" },
+  // The setup's rows, lines and causes, shared with the server.
+  { file: "../../shared/slacker-setup.ts" },
+  { file: "../../shared/slacker-names.ts" },
+  { file: "../../shared/settings-paths.ts" },
+  { file: "../../shared/bedrock.ts" },
+  { file: "../../shared/mcp-known.ts" },
   // The safety levels' names and help lines (drawn in Basics by SafetyLevel.tsx).
   // What an agent CLI is told per level is shown in chat, not in Settings.
   { file: "lib/approval-modes.ts", advanced: ["cliChatPermissions", "CLI_CHAT_PERMISSIONS"] },
@@ -73,8 +80,9 @@ const BASICS_FILES: readonly BasicsFile[] = [
 
 /**
  * Settings sources that are NOT scanned, each with the reason. Every
- * component pages/Settings.tsx imports must be in BASICS_FILES or here, so a
- * new section cannot be left out by accident.
+ * component pages/Settings.tsx imports, and every component, page or shared/
+ * file a scanned file imports values from, must be in BASICS_FILES or here,
+ * so a new section or word file cannot be left out by accident.
  */
 const UNSCANNED_FILES: readonly { file: string; reason: string }[] = [
   { file: "components/SkillsSection.tsx", reason: "drawn only under Tools & connections > Advanced (imported skills, for people who write them)" },
@@ -88,6 +96,8 @@ const UNSCANNED_FILES: readonly { file: string; reason: string }[] = [
   { file: "components/useSettingsSave.ts", reason: "a hook: nothing is drawn" },
   { file: "components/useSettingsFocus.ts", reason: "a hook: nothing is drawn" },
   { file: "components/useSetupFacts.ts", reason: "a hook: nothing is drawn" },
+  { file: "../../shared/cli-engines.ts", reason: "Settings reads one setting's name from it, in a provider card under Tools & connections > Advanced" },
+  { file: "../../shared/types.ts", reason: "types, schemas and ids: the scanned files read the default agent's name and the run's stage ids only" },
 ];
 
 /** Attributes whose value is never read by a person. */
@@ -191,6 +201,28 @@ function readSource(entry: Pick<BasicsFile, "advanced">, full: string, text: str
   return { words, help };
 }
 
+const stemOf = (file: string): string => path.posix.normalize(file).replace(/\.tsx?$/, "");
+
+/**
+ * The local modules a source file imports values from, as paths relative to
+ * web/src with no extension. A type-only import brings no words.
+ */
+function valueImports(file: string): string[] {
+  const full = path.join(web, file);
+  const src = ts.createSourceFile(full, fs.readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  return src.statements
+    .filter(ts.isImportDeclaration)
+    .filter((d) => !d.importClause?.isTypeOnly)
+    .map((d) => (d.moduleSpecifier as ts.StringLiteral).text)
+    .flatMap((spec) => {
+      if (spec.startsWith("@shared/")) return [`../../shared/${spec.slice("@shared/".length)}`];
+      return spec.startsWith(".") ? [path.posix.normalize(path.posix.join(path.posix.dirname(file), spec))] : [];
+    });
+}
+
+/** A module whose strings can reach the screen: a component, a page, or a file under shared/. */
+const drawsWords = (stem: string): boolean => /^(components|pages|\.\.\/\.\.\/shared)\//.test(stem);
+
 describe("jargonIn", () => {
   it.each([
     ["Type the full path to the program", ["path"]],
@@ -251,6 +283,17 @@ describe("Settings Basics words", () => {
       expect(f.reason.length, f.file).toBeGreaterThan(20);
       expect(BASICS_FILES.some((b) => b.file === f.file), f.file).toBe(false);
     }
+  });
+
+  it("every component and shared file a scanned file draws from is scanned too, or listed as not scanned with a reason", () => {
+    const known = new Set([...BASICS_FILES, ...UNSCANNED_FILES].map((f) => stemOf(f.file)));
+    const drawn = BASICS_FILES.flatMap((f) => valueImports(f.file).filter(drawsWords).map((stem) => ({ from: f.file, stem })));
+    const missing = drawn.filter((d) => !known.has(d.stem)).map((d) => `${d.from} imports ${d.stem}`);
+
+    // The walk really finds nested components and shared files (a changed import style would pass an empty list).
+    expect(drawn.some((d) => d.from === "components/SlackerSettingsSection.tsx" && d.stem === "components/SiteDecoderSetup")).toBe(true);
+    expect(drawn.some((d) => d.stem === "../../shared/slacker-setup")).toBe(true);
+    expect(missing).toEqual([]);
   });
 
   it("a fold's summary and a one-word label are read; the fold's body is not", () => {
