@@ -807,7 +807,7 @@ function AdvancedFold({ adding, onAdd, onDone, onCancel }: { adding: boolean; on
           <li><strong>Test it.</strong> Open Details on its row and press Test this app to check it starts and see its tools. Connect does this for you.</li>
           <li>
             <strong>Switch it on.</strong> Turn its switch <em>On</em>. Under Details, leave <em>Let the default agent use it</em> ticked so the
-            default agent ({DEFAULT_AGENT_NAME}) can use it, or add its ID to another agent under <em>Which connected apps may it use?</em> ({SP.agents}).
+            default agent ({DEFAULT_AGENT_NAME}) can use it, or tick it for another agent under <em>Which connected apps may it use?</em> ({SP.agents}).
           </li>
         </ol>
       </div>

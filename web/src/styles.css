@@ -6739,3 +6739,15 @@ div.vs-approval-item {
 .vs-cie-install-link p { margin: 0; }
 .vs-cie-install-row { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; }
 .vs-cie-install-row .vs-input { flex: 1 1 260px; min-width: 0; }
+/* Agent form: what it may use, picked from choices (components/AgentAccess.tsx). */
+.vs-access { margin: 10px 0 0; padding: 0; border: none; min-width: 0; }
+.vs-access > legend { padding: 0; font-size: 12px; color: var(--text-dim); }
+.vs-access-help { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+.vs-access-modes { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; }
+.vs-access-modes label, .vs-access-list label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.vs-access-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; }
+.vs-access-item-help { margin: 0 0 0 24px; }
+.vs-access-fold { margin-top: 6px; font-size: 13px; }
+.vs-access-fold > summary { cursor: pointer; color: var(--text-dim); width: fit-content; }
+.vs-access-fold[open] > summary { margin-bottom: 6px; }
+.vs-access-fold label { display: block; }

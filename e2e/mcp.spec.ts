@@ -130,10 +130,24 @@ test.describe("mcp manager", () => {
     await openSettings(page);
     await openSettingsSection(page, "agents");
     await page.getByTestId("agent-load-general").click();
-    await page.getByTestId("agent-mcp").fill("echo");
+    // Picked, not typed: Choose... lists the user's apps, and the typed box under the fold follows.
+    // The default agent has its own tool list, shown as ticks with plain names.
+    await expect(page.getByTestId("agent-tools-mode-choose")).toBeChecked();
+    await expect(page.getByTestId("agent-tool-read")).toBeChecked();
+    await expect(page.getByTestId("agent-tool-run")).not.toBeChecked();
+    await expect(page.getByTestId("agent-tools")).toBeHidden();
+    await expect(page.getByTestId("agent-apps-mode-none")).toBeChecked();
+    await page.getByTestId("agent-apps-mode-choose").check();
+    await page.getByTestId("agent-app-echo").check();
+    await expect(page.getByTestId("agent-mcp")).toHaveValue("echo");
     // The agent editor is saved by the one sticky Save.
     await page.getByTestId("settings-save").click();
     await expect(page.getByTestId("settings-save-result")).toHaveText("✓ Saved");
+    // The stored lists keep their format: the app's id, and the tool ids exactly as they were.
+    const stored = (await (await fetch(`${server.baseURL}/api/agents`, { headers: { "x-vault-token": server.token } })).json()) as { agents: { name: string; tools?: string[]; mcpServers?: string[] }[] };
+    const general = stored.agents.find((a) => a.name === "general");
+    expect(general?.mcpServers).toEqual(["echo"]);
+    expect(general?.tools).toEqual(["read_file", "list_dir", "glob", "grep", "web_fetch", "todo", "memory"]);
     await closeSettings(page);
     await page.getByTestId("composer-input").fill('CALL:mcp__echo__echo:{"text":"from chat"}');
     await page.getByTestId("send-button").click();

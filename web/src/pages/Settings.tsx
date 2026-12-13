@@ -76,12 +76,20 @@ import { useSetupFacts } from "../components/useSetupFacts";
 import { useToolFacts } from "../lib/tool-facts";
 import { DEMO_AI_HELP, DEMO_AI_NAME, demoAiName, demoModelFieldLabel, isDemoAi, providerTypeWord } from "../lib/demo-ai";
 import { SETTINGS_PATHS as SP } from "@shared/settings-paths";
+import { AppsChoiceView, ToolsChoiceView, type AppChoice } from "../components/AgentAccess";
+import { ALL_APPS, appsModeOf, appsTextFor, idsText, parseIds, storedApps, storedTools, toolsModeOf, toolsTextFor, type AppsMode, type ToolsMode } from "../lib/agent-access";
 
 /** The one help line under a field (12 words at most; settings-words.test.ts checks every `data-help` line). */
 const helpLine = { fontSize: 12, color: "var(--text-faint)", marginTop: 2 } as const;
 
 function emptyAgent(): AgentSpec {
-  return { name: "", description: "", systemPrompt: "", tools: [], mcpServers: [], approvalMode: "ask" };
+  // No `tools` list: a new agent starts on "All tools" (an empty list would mean none).
+  return { name: "", description: "", systemPrompt: "", mcpServers: [], approvalMode: "ask" };
+}
+
+/** The tools part of the form key: "All tools" and an empty list both show no text, and are not the same. */
+function toolsKey(mode: ToolsMode, text: string): string {
+  return mode === "all" ? "(all tools)" : text;
 }
 
 /** The agent form's values as one comparable string (the editable fields only). */
@@ -94,9 +102,22 @@ export function AgentEditor() {
   const saveAgent = useStore((s) => s.saveAgent);
   const deleteAgent = useStore((s) => s.deleteAgent);
   const [draft, setDraft] = useState<AgentSpec>(emptyAgent());
+  // Each list is a choice plus the ids as typed (lib/agent-access.ts); the
+  // text is what the "Type the names instead" box shows.
+  const [toolsMode, setToolsMode] = useState<ToolsMode>("all");
   const [toolsText, setToolsText] = useState("");
   // Item 8: the agent's MCP allow list (server ids), enforced by the server.
+  const [mcpMode, setMcpMode] = useState<AppsMode>("none");
   const [mcpText, setMcpText] = useState("");
+  // The user's connected apps, by name, for the tick list (undefined until read).
+  const [apps, setApps] = useState<AppChoice[] | undefined>();
+  useEffect(() => {
+    api.listMcpServers().then(
+      (servers) => setApps(servers.map((s) => ({ id: s.id, name: s.name }))),
+      // The list is a convenience: the typed box still works without it.
+      () => setApps([]),
+    );
+  }, []);
   const [err, setErr] = useState<string | undefined>();
   // The line after "Save a copy" or a delete, so neither ends in silence.
   const [done, setDone] = useState<string | undefined>();
@@ -107,17 +128,38 @@ export function AgentEditor() {
   useSettingsFocus("agents", sectionRef);
 
   // What the form showed when it was last loaded or saved: "unsaved" is measured from here.
-  const [stored, setStored] = useState(() => agentFormKey(emptyAgent(), "", ""));
+  const [stored, setStored] = useState(() => agentFormKey(emptyAgent(), toolsKey("all", ""), ""));
 
   function load(a: AgentSpec) {
-    const tools = (a.tools ?? []).join(", ");
-    const mcp = (a.mcpServers ?? []).join(", ");
+    const mode = toolsModeOf(a.tools);
+    const tools = idsText(a.tools ?? []);
+    const mcp = idsText(a.mcpServers ?? []);
     setDraft({ ...a });
+    setToolsMode(mode);
     setToolsText(tools);
+    setMcpMode(appsModeOf(a.mcpServers));
     setMcpText(mcp);
     setErr(undefined);
     setDone(undefined);
-    setStored(agentFormKey(a, tools, mcp));
+    setStored(agentFormKey(a, toolsKey(mode, tools), mcp));
+  }
+
+  function pickToolsMode(mode: ToolsMode): void {
+    setToolsMode(mode);
+    setToolsText(toolsTextFor(mode, toolsText));
+  }
+  /** A tick or a typed name: the list is now the user's own choice. */
+  function changeToolsText(text: string): void {
+    setToolsText(text);
+    setToolsMode("choose");
+  }
+  function pickMcpMode(mode: AppsMode): void {
+    setMcpMode(mode);
+    setMcpText(appsTextFor(mode, mcpText));
+  }
+  function changeMcpText(text: string): void {
+    setMcpText(text);
+    setMcpMode(parseIds(text).includes(ALL_APPS) ? "all" : "choose");
   }
 
   /** Delete the agent in the form (after the confirm), then show an empty form. */
@@ -136,9 +178,11 @@ export function AgentEditor() {
   /** Save the form. Answers undefined when saved, else the reason (also shown under the form). */
   async function save(duplicate = false): Promise<string | undefined> {
     try {
-      const tools = toolsText.split(",").map((t) => t.trim()).filter(Boolean);
-      const mcpServers = mcpText.split(",").map((t) => t.trim()).filter(Boolean);
-      const spec: AgentSpec = { ...draft, name: duplicate ? `${draft.name}-copy` : draft.name, tools, mcpServers };
+      // "All tools" is stored as no `tools` list at all; an empty list would mean no tools.
+      const tools = storedTools(toolsMode, toolsText);
+      const mcpServers = storedApps(mcpMode, mcpText);
+      const { tools: _was, ...rest } = draft;
+      const spec: AgentSpec = { ...rest, name: duplicate ? `${draft.name}-copy` : draft.name, ...(tools ? { tools } : {}), mcpServers };
       if (!spec.name) {
         setErr("Give the agent a name first.");
         return "Agents: give the agent a name first.";
@@ -148,7 +192,7 @@ export function AgentEditor() {
       setDone(duplicate ? `Saved a copy named ${spec.name}.` : undefined);
       if (duplicate) setDraft(spec);
       // The form now matches what is stored.
-      setStored(agentFormKey(duplicate ? spec : draft, toolsText, mcpText));
+      setStored(agentFormKey(duplicate ? spec : draft, toolsKey(toolsMode, toolsText), mcpText));
       return undefined;
     } catch (e) {
       setErr((e as Error).message);
@@ -158,7 +202,7 @@ export function AgentEditor() {
 
   // Inside Settings the sticky Save sends this form too (and the leave guard
   // sees its edits); on the Connections page it keeps its own Save button.
-  const dirty = agentFormKey(draft, toolsText, mcpText) !== stored;
+  const dirty = agentFormKey(draft, toolsKey(toolsMode, toolsText), mcpText) !== stored;
   // Only an agent that exists can be deleted (a new, unsaved name has nothing to delete).
   const saved = draft.name !== "" && agents.some((a) => a.name === draft.name);
   const hosted = useSettingsSave("agents", dirty, async () => {
@@ -193,12 +237,9 @@ export function AgentEditor() {
           <label htmlFor="agent-prompt-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Instructions for the AI</label>
           <textarea id="agent-prompt-input" className="vs-textarea" rows={4} data-testid="agent-prompt" placeholder="e.g. You are a careful helper. Keep answers short." value={draft.systemPrompt} onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })} />
           <div data-help style={helpLine}>Say how it should behave. It reads this in every chat.</div>
-          <label htmlFor="agent-tools-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Which built-in tools may it use?</label>
-          <input id="agent-tools-input" className="vs-input" data-testid="agent-tools" placeholder="e.g. read_file, write_file" value={toolsText} onChange={(e) => setToolsText(e.target.value)} />
-          <div data-help style={helpLine}>Leave blank for all, or list tool names with commas.</div>
-          <label htmlFor="agent-mcp-input" style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8, display: "block" }}>Which connected apps may it use?</label>
-          <input id="agent-mcp-input" className="vs-input mono" data-testid="agent-mcp" placeholder="e.g. ms365-outlook" value={mcpText} onChange={(e) => setMcpText(e.target.value)} />
-          <div data-help style={helpLine}>Blank for none, * for all, or app IDs with commas.</div>
+          {/* Picked, not typed: the raw lists are under "Type the names instead" (components/AgentAccess.tsx). */}
+          <ToolsChoiceView mode={toolsMode} text={toolsText} onMode={pickToolsMode} onText={changeToolsText} />
+          <AppsChoiceView mode={mcpMode} text={mcpText} apps={apps} onMode={pickMcpMode} onText={changeMcpText} />
           {/* The select, and the chosen level's help line as visible text (components/SafetyLevel.tsx). */}
           <AgentSafetyView value={draft.approvalMode} onChange={(approvalMode) => setDraft({ ...draft, approvalMode })} />
           {err && <div role="alert" data-testid="agent-error" style={{ color: "var(--danger)", marginTop: 8 }}>{err}</div>}
