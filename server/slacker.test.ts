@@ -466,6 +466,17 @@ describe("Check it works (POST /api/slacker/check)", () => {
     expect(fs.existsSync(path.join(h!.fx.root, "state", "recipes"))).toBe(false);
   });
 
+  it("runs while Site Decoder is switched off, and leaves it off", async () => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { enabled: false, command: slackerBin(h!.fx.root) });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: true, version: "1.2.3" });
+    expect((await h!.api<SlackerSettingsView>("GET", "/slacker/settings")).body.enabled).toBe(false);
+    expect(readAudit(studioPaths(h!.home).auditLog).filter((r) => r.tool === "slacker-check")).toHaveLength(1);
+  });
+
   it("names the cause: nothing saved, a missing file, a file that is not a program", async () => {
     await boot();
     expect((await check()).body).toEqual({ ok: false, cause: "not-found" });

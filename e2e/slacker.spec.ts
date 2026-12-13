@@ -316,6 +316,30 @@ test("a wrong file shows one red line and one fix", async ({ page, server }) => 
   await expect(page.getByTestId("slacker-row-check")).toHaveAttribute("data-state", "problem");
   await expect(section.getByRole("alert")).toHaveText(["That file is not the program. Press Choose the file and pick the program."]);
   await expect(page.getByTestId("slacker-open-page")).toHaveCount(0);
+  // A failed check does not switch Site Decoder on.
+  await expect(page.getByTestId("slacker-turn-off")).toHaveCount(0);
+  const saved = await fetch(`${server.baseURL}/api/slacker/settings`, { headers: { "x-vault-token": server.token } });
+  expect(((await saved.json()) as { enabled: boolean }).enabled).toBe(false);
+});
+
+test("a check that passes but cannot be switched on says it did not save", async ({ page, server }) => {
+  installProgram(server, "bin/slacker", { copyOf: FAKE });
+  await asNewUser(page, server);
+  // The switch-on save fails; every other save goes through.
+  await page.route("**/api/slacker/settings", (route) => {
+    const req = route.request();
+    const body = req.method() === "PUT" ? (req.postDataJSON() as { enabled?: boolean } | null) : null;
+    return body?.enabled === true ? route.fulfill({ status: 500, json: { error: "could not save config.json" } }) : route.fallback();
+  });
+  const section = await openSetup(page, server);
+
+  await chooseFile(page, ["bin"], "slacker");
+  await page.getByTestId("slacker-check").click();
+
+  // Its own line: not a cause about the program, which did start.
+  await expect(section.getByRole("alert")).toHaveText(["That did not save. Press it again."]);
+  await expect(page.getByTestId("slacker-row-check")).toHaveAttribute("data-state", "problem");
+  await expect(page.getByTestId("slacker-open-page")).toHaveCount(0);
 });
 
 test("at phone width the setup and the page have no sideways scroll", async ({ page, server }) => {

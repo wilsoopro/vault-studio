@@ -727,6 +727,9 @@ export function createSlacker(deps: CreateSlackerDeps) {
    * bytes are read. The answer is a cause from the shared table, or the
    * version number (digits and dots only): nothing else the program printed
    * leaves the server.
+   *
+   * It runs whether Site Decoder is switched on or off, on purpose: the setup
+   * checks first and switches on only after a pass. It never changes the switch.
    */
   async function check(): Promise<SlackerCheckResult> {
     const c = cfg();
@@ -816,7 +819,12 @@ export function createSlacker(deps: CreateSlackerDeps) {
 
   /* -------------------------------- settings -------------------------------- */
 
-  /** Plugin presets, dropped when malformed (a preset only fills the form). */
+  /**
+   * Plugin presets, dropped when malformed. The server only lists them: the
+   * Settings page saves a pressed preset at once through PUT
+   * /slacker/settings, with only the keys that preset names, so each value
+   * passes the same checks as one typed in (saveSettings below).
+   */
   function presets(): SlackerPreset[] {
     let raw: SlackerPreset[] = [];
     try {

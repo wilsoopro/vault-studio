@@ -15,9 +15,10 @@
  * value shows as "saved"; leaving its box empty keeps it, typing replaces
  * it, and Remove drops the name and its stored value.
  *
- * A plugin may offer presets ("Quick setup"): choosing one saves what it
- * names; a setting it leaves empty must be filled in under Advanced before
- * Site Decoder will run. The views are in SiteDecoderSetup.tsx; the row rule
+ * A plugin may offer presets ("Quick setup"): choosing one saves, at once,
+ * only what it names (never an unsaved value typed under Advanced); a
+ * setting it leaves empty must be filled in under Advanced before Site
+ * Decoder will run. The views are in SiteDecoderSetup.tsx; the row rule
  * and the words are in shared/slacker-setup.ts.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import { SETUP_LINES, setupRows, type SetupRow, type SetupRowId, type SlackerChe
 import { api } from "../api/client";
 import { useStore } from "../store";
 import { aiChoices, usableServices } from "../lib/site-decoder-models";
+import { presetBody, presetSavedLine } from "../lib/site-decoder-preset";
 import { refreshToolFacts } from "../lib/tool-facts";
 import { FilePicker } from "./FilePicker";
 import { AdvancedFold, AiRowControl, SETUP_HOW, SETUP_INTRO, SetupRowView, TypeItIn, type EnvRow } from "./SiteDecoderSetup";
@@ -146,46 +148,56 @@ export function SlackerSettingsSection() {
     setBusy(null);
   }
 
-  /** "Check it works": switch it on, then let the server start the program once. */
+  /**
+   * "Check it works": let the server start the program once, and switch Site
+   * Decoder on only after that passes. A failed check leaves the switch as it
+   * was; a switch that does not save shows its own line, not a check cause.
+   */
   async function runCheck(): Promise<void> {
+    if (!view) return;
     setBusy("check");
     setRowError((e) => ({ ...e, check: undefined }));
     let result: SlackerCheckResult;
     try {
-      if (!view?.enabled) applyRows(await api.patchSlackerSettings({ enabled: true }));
       result = await api.slackerCheck();
     } catch {
       result = { ok: false, cause: "will-not-start" };
+    }
+    if (result.ok && !view.enabled) {
+      try {
+        applyRows(await api.patchSlackerSettings({ enabled: true }));
+      } catch {
+        setRowError((e) => ({ ...e, check: ROW_ERRORS.check }));
+      }
     }
     setCheck(result);
     await readStatus().catch(() => undefined);
     setBusy(null);
   }
 
-  /** A preset saves what it names; values it leaves empty wait under Advanced. */
+  /**
+   * A preset saves, at once, only the keys it names (lib/site-decoder-preset.ts).
+   * What is typed under Advanced and not saved is neither sent nor cleared;
+   * values the preset leaves empty wait under Advanced.
+   */
   async function applyPreset(p: SlackerPreset): Promise<void> {
+    if (!view) return;
     setBusy("preset");
     setPresetMsg("");
-    const rows = [...env];
-    for (const [key, value] of Object.entries(p.env ?? {})) {
-      const at = rows.findIndex((r) => r.key === key);
-      if (at >= 0) rows[at] = { ...rows[at]!, value: value || rows[at]!.value };
-      else rows.push({ key, value, stored: false });
-    }
     try {
-      const saved = await api.patchSlackerSettings({
-        ...(p.command !== undefined ? { command: p.command } : {}),
-        ...(p.home !== undefined ? { home: p.home } : {}),
-        ...(p.model !== undefined ? { model: p.model } : {}),
-        ...(p.extraArgs !== undefined ? { extraArgs: p.extraArgs } : {}),
-        ...(p.env ? { env: Object.fromEntries(rows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])) } : {}),
-      });
+      const saved = await api.patchSlackerSettings(presetBody(p, view.env, MASK));
       applyRows(saved);
-      applyAdvanced(saved);
+      // Only the fields the preset named follow the save; other drafts stay as typed.
+      if (p.home !== undefined) setHome(saved.home);
+      if (p.extraArgs !== undefined) setArgs(saved.extraArgs.join("\n"));
+      if (p.env) {
+        const named = new Set(Object.keys(p.env).map((k) => k.trim()));
+        const fresh = saved.env.filter((e) => named.has(e.key)).map((e) => ({ key: e.key, value: e.set ? MASK : "", stored: e.set }));
+        setEnv((rows) => [...rows.filter((r) => !named.has(r.key.trim())), ...fresh]);
+      }
       setCheck(undefined);
       await readStatus();
-      const empty = saved.env.filter((e) => !e.set).map((e) => e.key);
-      setPresetMsg(empty.length ? `Filled in from "${p.label}". Open Advanced and give ${empty.join(", ")} a value.` : `Filled in from "${p.label}".`);
+      setPresetMsg(presetSavedLine(p.label, saved.env));
     } catch {
       setPresetMsg(`"${p.label}" could not be used.`);
     } finally {
