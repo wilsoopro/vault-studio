@@ -52,6 +52,22 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   // The tool check is GET /api/cli. Every one is counted: the page itself must never start one.
   const isToolCheck = (url: string): boolean => new URL(url).pathname === "/api/cli";
   page.on("request", (r) => { if (r.method() === "GET" && isToolCheck(r.url())) probes.push(r.url()); });
+  // Settings runs one shared tool check each time it opens (lib/cli-status.ts);
+  // an open that finds a check still in flight joins it and starts none. Those
+  // are counted apart, so the totals below do not depend on how long a check
+  // takes: with no AI tool installed it ends at once and every open starts one.
+  let settingsChecks = 0;
+  let beforeSettings = 0;
+  const openSettingsFrom = async (rowTestId: string): Promise<void> => {
+    beforeSettings = probes.length;
+    await page.getByTestId(rowTestId).click();
+  };
+  const closeSettingsCounted = async (): Promise<void> => {
+    await page.getByTestId("settings-close").click();
+    const started = probes.length - beforeSettings;
+    expect(started, "one Settings open starts at most one tool check").toBeLessThanOrEqual(1);
+    settingsChecks += started;
+  };
   // The setup wizard runs ONE tool check when it opens, and its result is
   // shared with this page. It used to race the assertions below ("Not
   // checked" turned into a real result mid-test). The real answer is held
@@ -152,16 +168,16 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(guides).toHaveCount(0);
   await expect(board).toBeVisible();
   // With no guides on the page, a row's button opens its place in Settings.
-  await page.getByTestId("tool-open-mcp").click();
+  await openSettingsFrom("tool-open-mcp");
   await expect(page.getByTestId("settings-section-panel-apps")).toBeVisible();
   await expect(page.getByTestId("mcp-import-panel")).toHaveCount(0);
-  await page.getByTestId("settings-close").click();
+  await closeSettingsCounted();
   await expect(page.getByTestId("settings-section-panel-apps")).toHaveCount(0);
   // The Skills row lands on Skills (under Advanced) and leaves Site Decoder's settings hidden.
-  await page.getByTestId("tool-open-skills").click();
+  await openSettingsFrom("tool-open-skills");
   await expect(page.getByTestId("skills-settings")).toBeInViewport();
   await expect(page.getByTestId("slacker-settings")).toHaveCount(0);
-  await page.getByTestId("settings-close").click();
+  await closeSettingsCounted();
   await expect(page.getByTestId("skills-settings")).toHaveCount(0);
   const width = () => page.evaluate(() => ({ viewport: innerWidth, body: document.documentElement.scrollWidth, content: document.querySelector('[data-testid="connections-view"]')!.scrollWidth, client: document.querySelector('[data-testid="connections-view"]')!.clientWidth }));
   expect((await width()).body).toBeLessThanOrEqual(1366);
@@ -189,9 +205,10 @@ test("fresh connections, official guides, safe AWS commands and responsive navig
   await expect(page.getByTestId("connections-head")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(errors).toEqual([]);
-  // The only tool checks in the whole visit are the wizard's own: one when it
-  // first opened and at most one more if it opened again after the reload.
-  expect(probes.length).toBeLessThanOrEqual(2);
+  // Outside the two Settings opens, the only tool checks in the whole visit
+  // are the wizard's own: one when it first opened and at most one more if it
+  // opened again after the reload. Connections and Home started none.
+  expect(probes.length - settingsChecks).toBeLessThanOrEqual(2);
   const plugins = await (await page.request.get(`${base}/api/plugins`)).json();
   expect(plugins.plugins).toEqual([]);
   const config = await (await page.request.get(`${base}/api/config`)).json();
