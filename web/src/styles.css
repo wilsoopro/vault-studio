@@ -6619,6 +6619,17 @@ div.vs-approval-item {
   color: var(--danger);
   font-size: 13px;
 }
+.vs-sd-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.vs-sd-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
 .vs-sd-fold {
   margin: 6px 0;
   font-size: 13px;

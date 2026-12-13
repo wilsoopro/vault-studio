@@ -31,9 +31,9 @@ async function readStdin() {
 }
 
 async function main() {
-  // The setup's "Check it works" asks for the help page and nothing else.
-  if (argv.includes("--help")) {
-    say("usage: fake-slacker [-h] [-m MODEL] [--no-browser]");
+  // The setup's "Check it works" asks for the version line and nothing else.
+  if (argv.includes("--version") || argv.includes("-v")) {
+    say("slacker 1.2.3 (build 6a247218)");
     return 0;
   }
   const save = argv.indexOf("--save-python-mcp");

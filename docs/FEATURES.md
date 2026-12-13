@@ -246,9 +246,10 @@ folders alone does not isolate a program that is already running.
      in your home folder or an allowed folder.
   2. **Which AI should it use?** A list of the models from your own AWS
      Bedrock service, with **Same as my chat** first when your chat uses one.
-  3. **Turn it on.** **Check it works** starts the program once. You get a
-     tick and an **Open Site Decoder** button, or one red line that says what
-     is wrong and what to press.
+  3. **Turn it on.** **Check it works** starts the program once and makes
+     sure it is the right one. You get a tick, the program's version and an
+     **Open Site Decoder** button, or one red line that says what is wrong
+     and what to press.
 
   The typed-in boxes and the less common settings (where it keeps its files,
   extra options, extra settings it reads) are under closed folds. On the

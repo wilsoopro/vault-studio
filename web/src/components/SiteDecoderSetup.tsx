@@ -37,9 +37,12 @@ export function SetupRowView(props: { n: number; id: SetupRowId; row: SetupRow; 
         <p className="vs-sd-help">{SETUP_HELP[props.id]}</p>
         {props.children}
         {row.line && (
-          <p className={row.state === "problem" ? "vs-sd-line vs-sd-line-problem" : "vs-sd-line"} role={row.state === "problem" ? "alert" : "status"} data-testid={`slacker-row-${props.id}-line`}>
-            {row.line}
-          </p>
+          <div className="vs-sd-outcome">
+            <p className={row.state === "problem" ? "vs-sd-line vs-sd-line-problem" : "vs-sd-line"} role={row.state === "problem" ? "alert" : "status"} data-testid={`slacker-row-${props.id}-line`}>
+              {row.line}
+            </p>
+            {row.note && <span className="vs-sd-note" data-testid={`slacker-row-${props.id}-note`}>{row.note}</span>}
+          </div>
         )}
       </div>
     </li>

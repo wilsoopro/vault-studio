@@ -55,6 +55,8 @@ describe("setupRows", () => {
   it("row 3: a tick needs the switch on and a passed check or a ready server", () => {
     expect(setupRows(ALL).check).toEqual({ state: "done", line: SETUP_LINES.ready });
     expect(setupRows({ ...ALL, ready: false, check: { ok: true } }).check.state).toBe("done");
+    // A passed check brings the version the program reported.
+    expect(setupRows({ ...ALL, check: { ok: true, version: "1.2.3" } }).check).toEqual({ state: "done", line: SETUP_LINES.ready, note: "Version 1.2.3" });
     expect(setupRows({ ...ALL, enabled: false }).check.state).toBe("todo");
     expect(setupRows({ ...ALL, ready: false }).check.state).toBe("todo");
     expect(rowsDone(setupRows(ALL))).toBe(3);

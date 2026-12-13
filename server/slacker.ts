@@ -8,7 +8,7 @@
  *   GET  /api/slacker/settings            Settings > Slacker form (env values never sent)
  *   PUT  /api/slacker/settings            save it (env values -> secrets.json); a body may hold
  *                                         only the fields that changed (the setup saves row by row)
- *   POST /api/slacker/check               "Check it works": run `<command> --help` once -> {ok, cause?}
+ *   POST /api/slacker/check               "Check it works": run `<command> --version` once -> {ok, version?, cause?}
  *   GET  /api/slacker/recipes             every <home>/recipes/*.json, summarised
  *   GET  /api/slacker/recipes/:name       one recipe's JSON (redacted)
  *   POST /api/slacker/run                 NDJSON stream of SlackerRunEvent
@@ -86,9 +86,23 @@ const LOG_CAP_BYTES = 512 * 1024;
 const LINE_HOLD_BYTES = 8 * 1024;
 const MAX_RUNS_KEPT = 100;
 const RUNS_LISTED = 50;
-/** "Check it works": the help page must come back within this, and only this much of it is read. */
+/** "Check it works": the version line must come back within this, and only this much output is read. */
 const CHECK_TIMEOUT_MS = 10_000;
 const CHECK_OUTPUT_CAP = 16 * 1024;
+/**
+ * The program's own lower-case name: what it is called on PATH and the first
+ * word of its `--version` line. Kept here only; never shown on screen.
+ */
+const PROGRAM_NAME = "slacker";
+/** `--version` prints one line: `<name> 1.2.3 (build 6a247218)`. */
+const VERSION_LINE_RE = new RegExp(`^${PROGRAM_NAME} ([0-9]+(?:\\.[0-9]+){1,3}) \\(build [0-9A-Za-z._-]{1,40}\\)$`);
+
+/** The version a `--version` answer names, or undefined when its first line is not this program's. */
+export function versionOf(stdout: string): string | undefined {
+  const first = stdout.split("\n", 1)[0]?.replace(/\r$/, "") ?? "";
+  return VERSION_LINE_RE.exec(first)?.[1];
+}
+
 /** Words a program prints when it stops for want of a sign-in. */
 const SIGN_IN_RE = /\b(sign[- ]?in|log[- ]?in|credential|unauthori[sz]ed|expired|token)\b/i;
 const RUN_ID_RE = /^[0-9]{13}-[0-9a-f]{8}$/;
@@ -192,7 +206,7 @@ function onPath(name: string, env: NodeJS.ProcessEnv): string | null {
  * download, so it is found on PATH or through the command saved in Settings.
  */
 export function detectSlackerInstall(env: NodeJS.ProcessEnv = process.env): string | null {
-  return onPath("slacker", env);
+  return onPath(PROGRAM_NAME, env);
 }
 
 /** Something exists at `file` (never a throw). */
@@ -700,12 +714,15 @@ export function createSlacker(deps: CreateSlackerDeps) {
   /* ---------------------------------- check ---------------------------------- */
 
   /**
-   * "Check it works": start the saved program once with `--help` and nothing
-   * else, then say whether a run could start. No shell, no user text in argv,
-   * no stdin, the scrubbed env WITHOUT the user's extra settings (a help page
+   * "Check it works": start the saved program once with `--version` and
+   * nothing else, then say whether a run could start. It passes only when the
+   * first line printed is this program's own version line, so another program
+   * that merely runs is "wrong-file". No shell, no user text in argv, no
+   * stdin, the scrubbed env WITHOUT the user's extra settings (a version line
    * needs no secret), a short time cap, and only the first CHECK_OUTPUT_CAP
-   * bytes are read. The answer is a cause from the shared table: what the
-   * program printed never leaves the server.
+   * bytes are read. The answer is a cause from the shared table, or the
+   * version number (digits and dots only): nothing else the program printed
+   * leaves the server.
    */
   async function check(): Promise<SlackerCheckResult> {
     const c = cfg();
@@ -730,30 +747,33 @@ export function createSlacker(deps: CreateSlackerDeps) {
     if (checking) throw new SlackerError(429, "a check is already running", "Wait a moment, then press Check it works again.");
     // Fail-closed audit of the human's click, as for a run: no audit line, no spawn.
     try {
-      deps.audit({ ts: Date.now(), tool: "slacker-check", args: { argv: [r.exe, "--help"].map(redact) }, mode: "human", reason: "human: Check it works clicked in Site Decoder setup" });
+      deps.audit({ ts: Date.now(), tool: "slacker-check", args: { argv: [r.exe, "--version"].map(redact) }, mode: "human", reason: "human: Check it works clicked in Site Decoder setup" });
     } catch (err) {
       throw new SlackerError(500, `the audit log could not be written, so nothing was run (${(err as Error).message})`);
     }
     checking = true;
-    let ran: { code: number | null; out: string; spawnError?: string; timedOut: boolean };
+    let ran: { code: number | null; out: string; stdout: string; spawnError?: string; timedOut: boolean };
     try {
-      ran = await runHelp(launch);
+      ran = await runVersion(launch);
     } finally {
       checking = false;
     }
     if (ran.spawnError !== undefined) return failed(ran.spawnError === "ENOENT" ? "not-found" : "will-not-start");
     if (ran.timedOut) return failed("will-not-start");
     if (ran.code !== 0) return failed(SIGN_IN_RE.test(ran.out) ? "no-sign-in" : "wrong-file");
+    // A file that runs but does not answer with this program's version line is not the program.
+    const version = versionOf(ran.stdout);
+    if (version === undefined) return failed("wrong-file");
     if (!c.model) return failed("no-ai");
     if (Object.values(envValues()).some((v) => !v)) return failed("no-sign-in");
-    log("[slacker] check: ok");
-    return { ok: true };
+    log(`[slacker] check: ok (version ${version})`);
+    return { ok: true, version };
   }
 
-  /** Spawn `<program> --help` and wait for it (bounded in time and in bytes read). */
-  function runHelp(launch: { command: string; prefix: string[] }): Promise<{ code: number | null; out: string; spawnError?: string; timedOut: boolean }> {
+  /** Spawn `<program> --version` and wait for it (bounded in time and in bytes read). `out` is everything printed, `stdout` only that stream. */
+  function runVersion(launch: { command: string; prefix: string[] }): Promise<{ code: number | null; out: string; stdout: string; spawnError?: string; timedOut: boolean }> {
     return new Promise((resolve) => {
-      const child = spawn(launch.command, [...launch.prefix, "--help"], {
+      const child = spawn(launch.command, [...launch.prefix, "--version"], {
         cwd: deps.dataHome,
         env: { ...scrubEnv(baseEnv), PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
         shell: false,
@@ -763,10 +783,14 @@ export function createSlacker(deps: CreateSlackerDeps) {
       });
       const untrack = trackChild(child.pid);
       let out = "";
+      let stdout = "";
       const add = (b: Buffer) => {
         if (out.length < CHECK_OUTPUT_CAP) out = (out + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
       };
-      child.stdout?.on("data", add);
+      child.stdout?.on("data", (b: Buffer) => {
+        if (stdout.length < CHECK_OUTPUT_CAP) stdout = (stdout + b.toString("utf8")).slice(0, CHECK_OUTPUT_CAP);
+        add(b);
+      });
       child.stderr?.on("data", add);
       let timedOut = false;
       const timer = setTimeout(() => {
@@ -780,7 +804,7 @@ export function createSlacker(deps: CreateSlackerDeps) {
         done = true;
         clearTimeout(timer);
         untrack();
-        resolve({ code, out, timedOut, ...(spawnError !== undefined ? { spawnError } : {}) });
+        resolve({ code, out, stdout, timedOut, ...(spawnError !== undefined ? { spawnError } : {}) });
       };
       child.on("error", (err) => end(null, (err as NodeJS.ErrnoException).code ?? "error"));
       child.on("close", (code) => end(code));

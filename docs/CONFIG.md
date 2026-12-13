@@ -315,7 +315,7 @@ change is saved to config.json and applies **without a restart**.
 | `PUT /config/sync {repos}` | replace `sync.repos` (0–20); answers the same shape |
 | `GET /fs/dirs?path=&scope=home\|roots` | the picker: one level of **sub-folders only** (name + whether it holds `.git`), never files; 120 calls a minute |
 | `GET /fs/dirs?...&files=1` | the same level plus the **names** of its files, for the Site Decoder setup's **Choose the file**. It opens no folder the folder picker refuses, hides dot names, and sends no size or content; same 120 calls a minute |
-| `POST /slacker/check` | Site Decoder setup's **Check it works**: starts the saved program's help page once (no shell, a 10 second cap, none of your extra settings) and answers `{ok}` or `{ok:false, cause}`. What the program printed is never sent back |
+| `POST /slacker/check` | Site Decoder setup's **Check it works**: asks the saved program for its version once (no shell, a 10 second cap, none of your extra settings) and passes only when the answer is that program's own version line. It answers `{ok, version}` or `{ok:false, cause}`. Nothing else the program printed is sent back |
 
 Rules for a **new** root (a root already in config.json is kept as written):
 

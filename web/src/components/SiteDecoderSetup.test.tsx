@@ -40,6 +40,13 @@ describe("SetupRowView", () => {
     expect(html).toContain("<svg");
     expect(html).toContain("(done)");
     expect(html).toMatch(/role="status"[^>]*>Ready\. Open Site Decoder\./);
+    expect(html).not.toContain("slacker-row-check-note");
+  });
+
+  it("done after a passed check: the version found sits beside the tick's words", () => {
+    const html = rowHtml("check", { state: "done", line: SETUP_LINES.ready, note: "Version 1.2.3" });
+
+    expect(html).toMatch(/data-testid="slacker-row-check-note"[^>]*>Version 1\.2\.3</);
   });
 
   it("problem: one red line, announced, that ends with the fix", () => {

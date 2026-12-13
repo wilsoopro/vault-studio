@@ -1252,7 +1252,7 @@ export const api = {
   /** Save only the fields given (the guided setup saves each answer as it is made). */
   patchSlackerSettings: (body: Partial<{ enabled: boolean; command: string; home: string; model: string; extraArgs: string[]; env: Record<string, string> }>) =>
     req<SlackerSettingsView>("/api/slacker/settings", { method: "PUT", body: JSON.stringify(body) }),
-  /** "Check it works": the server starts the program's help page once and names the cause if it fails. */
+  /** "Check it works": the server asks the program for its version once and names the cause if it fails. */
   slackerCheck: () => req<SlackerCheckResult>("/api/slacker/check", { method: "POST", body: "{}" }),
   slackerRecipes: () => req<{ recipes: SlackerRecipeSummary[]; dir: string }>("/api/slacker/recipes"),
   slackerRuns: () => req<{ runs: SlackerRunSummary[] }>("/api/slacker/runs"),

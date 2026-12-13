@@ -265,6 +265,7 @@ test("a new user answers the three rows by clicking and sees the tick", async ({
   // 3. Turn it on.
   await page.getByTestId("slacker-check").click();
   await expect(page.getByTestId("slacker-row-check-line")).toHaveText("Ready. Open Site Decoder.");
+  await expect(page.getByTestId("slacker-row-check-note")).toHaveText("Version 1.2.3");
   await expect(section.locator('.vs-sd-row[data-state="done"]')).toHaveCount(3);
   await expect(section.getByRole("alert")).toHaveCount(0);
 
@@ -275,7 +276,8 @@ test("a new user answers the three rows by clicking and sees the tick", async ({
 
 test("a wrong file shows one red line and one fix", async ({ page, server }) => {
   fs.writeFileSync(path.join(server.root, "notes.txt"), "not a program\n");
-  installProgram(server, "bin/other-tool", "#!/usr/bin/env node\nprocess.exit(3);\n");
+  // It starts and ends cleanly, but its version line names another program.
+  installProgram(server, "bin/other-tool", '#!/usr/bin/env node\nconsole.log("other-tool 2.0.0 (build 12345678)");\n');
   await asNewUser(page, server);
   const section = await openSetup(page, server);
 

@@ -21,7 +21,7 @@ import { npmShim } from "./providers/cli/testing.js";
 import { startHarness, waitFor, type Harness } from "./wave4-testing.js";
 import { readAudit } from "./approval/audit.js";
 import { studioPaths } from "./config.js";
-import { detectSlackerInstall, slackerEnvRef } from "./slacker.js";
+import { detectSlackerInstall, slackerEnvRef, versionOf } from "./slacker.js";
 import { checkSlacker } from "../scripts/doctor.mjs";
 import type { SlackerCheckResult } from "../shared/slacker-setup.js";
 import type { SlackerAnalysis, SlackerRecipeSummary, SlackerRunEvent, SlackerRunRecord, SlackerRunSummary, SlackerSettingsView, SlackerStatus } from "../shared/types.js";
@@ -409,6 +409,31 @@ function installScript(root: string, dir: string, body: string): string {
 }
 
 const check = () => h!.api<SlackerCheckResult & { error?: string }>("POST", "/slacker/check", {});
+/** What the real program prints for `--version`. */
+const VERSION_LINE = "slacker 1.2.3 (build 6a247218)";
+
+describe("versionOf", () => {
+  it.each([
+    ["slacker 1.2.3 (build 6a247218)", "1.2.3"],
+    ["slacker 10.0 (build abc1)\nmore text", "10.0"],
+    ["slacker 1.2.3 (build 6a247218)\r\n", "1.2.3"],
+  ])("reads the version from %j", (out, version) => {
+    expect(versionOf(out)).toBe(version);
+  });
+
+  it.each([
+    [""],
+    ["usage: slacker [-h]"],
+    ["Slacker 1.2.3 (build 6a247218)"],
+    ["other 1.2.3 (build 6a247218)"],
+    ["slacker 1.2.3"],
+    ["slacker one (build 6a247218)"],
+    [" slacker 1.2.3 (build 6a247218)"],
+    ["note\nslacker 1.2.3 (build 6a247218)"],
+  ])("refuses %j", (out) => {
+    expect(versionOf(out)).toBeUndefined();
+  });
+});
 
 describe("Check it works (POST /api/slacker/check)", () => {
   it("refuses without the token", async () => {
@@ -420,9 +445,9 @@ describe("Check it works (POST /api/slacker/check)", () => {
   it("passes with the program, an AI and every value set, and writes an audit row", async () => {
     await boot();
     await configure({});
-    expect((await check()).body).toEqual({ ok: true });
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
     const row = readAudit(studioPaths(h!.home).auditLog).find((r) => r.tool === "slacker-check");
-    expect(row?.args).toMatchObject({ argv: [slackerBin(h!.fx.root), "--help"] });
+    expect(row?.args).toMatchObject({ argv: [slackerBin(h!.fx.root), "--version"] });
     // A check is not a run: nothing is kept and no recipe is written.
     expect((await h!.api<{ runs: SlackerRunSummary[] }>("GET", "/slacker/runs")).body.runs).toEqual([]);
     expect(fs.existsSync(path.join(h!.fx.root, "state", "recipes"))).toBe(false);
@@ -457,6 +482,21 @@ describe("Check it works (POST /api/slacker/check)", () => {
     expect((await check()).body).toEqual({ ok: false, cause: "no-sign-in" });
   });
 
+  it.skipIf(IS_WIN).each([
+    ["prints a help page", 'console.log("usage: tool [-h]");'],
+    ["is another program with a version", 'console.log("other-tool 1.2.3 (build 6a247218)");'],
+    ["prints the line second", `console.log("hello\\n${VERSION_LINE}");`],
+    ["prints the line on the error stream", `console.error("${VERSION_LINE}");`],
+    ["prints nothing", ""],
+  ])("a file that runs but %s is not the program", async (_what, body) => {
+    await boot();
+    await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "other", body), model: "m", enabled: true });
+
+    const res = await check();
+
+    expect(res.body).toEqual({ ok: false, cause: "wrong-file" });
+  });
+
   it.skipIf(IS_WIN)("stops a program that does not answer in time, and a second check waits its turn", async () => {
     await boot({ slackerTimeoutMs: 300 });
     await h!.api("PUT", "/slacker/settings", { command: installScript(h!.fx.root, "slow", "setTimeout(() => {}, 60000);"), model: "m" });
@@ -471,9 +511,9 @@ describe("Check it works (POST /api/slacker/check)", () => {
   it.skipIf(IS_WIN)("never uses a shell: a location full of shell words is one program, not a command line", async () => {
     await boot();
     const marker = path.join(h!.fx.root, "pwned");
-    const exe = installScript(h!.fx.root, `a b; touch ${path.basename(marker)}; $(touch ${path.basename(marker)})`, 'console.log("usage: x");');
+    const exe = installScript(h!.fx.root, `a b; touch ${path.basename(marker)}; $(touch ${path.basename(marker)})`, `console.log("${VERSION_LINE}");`);
     expect((await h!.api("PUT", "/slacker/settings", { command: exe, model: "m", enabled: true })).status).toBe(200);
-    expect((await check()).body).toEqual({ ok: true });
+    expect((await check()).body).toEqual({ ok: true, version: "1.2.3" });
     expect(fs.existsSync(marker)).toBe(false);
     // The check runs in the data home, so a shell would have made the file there.
     expect(fs.existsSync(path.join(h!.home, path.basename(marker)))).toBe(false);
@@ -483,11 +523,11 @@ describe("Check it works (POST /api/slacker/check)", () => {
     await boot();
     await configure({ FAKE_SLACKER_ECHO: "s3cr3t-value-123" });
     // Prints about 3 MB, then fails only if it was handed the user's extra setting.
-    const exe = installScript(h!.fx.root, "loud", 'process.stdout.write("PRINTED-MARKER\\n".repeat(200000), () => process.exit(process.env.FAKE_SLACKER_ECHO ? 7 : 0));');
+    const exe = installScript(h!.fx.root, "loud", `process.stdout.write("${VERSION_LINE}\\n" + "PRINTED-MARKER\\n".repeat(200000), () => process.exit(process.env.FAKE_SLACKER_ECHO ? 7 : 0));`);
     await h!.api("PUT", "/slacker/settings", { command: exe });
     const res = await check();
-    // ok: the help run got none of the user's extra settings.
-    expect(res.body).toEqual({ ok: true });
+    // ok: the version run got none of the user's extra settings.
+    expect(res.body).toEqual({ ok: true, version: "1.2.3" });
     expect(JSON.stringify(res.body)).not.toContain("PRINTED-MARKER");
     expect(h!.logs.join("\n")).not.toContain("PRINTED-MARKER");
   });

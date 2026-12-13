@@ -6,8 +6,8 @@
  *
  * Each row is not done, done (a tick) or a problem (one red line with one
  * fix). The server's check (POST /api/slacker/check) answers with a cause
- * from SETUP_CAUSES, never with the program's own output, so the page can
- * only ever show these lines.
+ * from SETUP_CAUSES or, on a pass, the program's version number; never with
+ * the program's other output, so the page can only ever show these lines.
  */
 
 /** Why the check failed. */
@@ -17,6 +17,13 @@ export type SetupCause = "not-found" | "wrong-file" | "will-not-start" | "no-ai"
 export interface SlackerCheckResult {
   ok: boolean;
   cause?: SetupCause;
+  /** On a pass: the version the program reported (digits and dots only). */
+  version?: string;
+}
+
+/** The words beside the tick once a check has passed: "Version 1.2.3". */
+export function versionText(version: string): string {
+  return `Version ${version}`;
 }
 
 /** Each known cause: what went wrong, and the one thing to do about it. */
@@ -55,6 +62,8 @@ export interface SetupRow {
   state: RowState;
   /** The line under the question: the tick's words or the red line. */
   line?: string;
+  /** A small grey fact beside the tick's words, e.g. "Version 1.2.3". */
+  note?: string;
 }
 
 /** What the rows are judged from: the server's status plus what happened on this page. */
@@ -91,7 +100,7 @@ export function setupRows(f: SetupFacts): Record<SetupRowId, SetupRow> {
   const ai: SetupRow = f.hasModel ? { state: "done", line: SETUP_LINES.aiChosen } : { state: "todo" };
   let check: SetupRow = { state: "todo" };
   if (f.check && !f.check.ok) check = { state: "problem", line: causeText(f.check.cause ?? "will-not-start") };
-  else if (f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready };
+  else if (f.enabled && (f.check?.ok || f.ready)) check = { state: "done", line: SETUP_LINES.ready, ...(f.check?.ok && f.check.version ? { note: versionText(f.check.version) } : {}) };
   return { program, ai, check };
 }
 
