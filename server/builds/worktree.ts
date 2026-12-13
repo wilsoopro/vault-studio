@@ -293,10 +293,25 @@ const COMMIT_CONFIG = [
   "-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`,
 ];
 
+/**
+ * True when two already-resolved folder paths name the same folder. On
+ * Windows the same folder can be written with either slash, either case and
+ * a trailing separator (git prints `C:/Users/me/repo`, Node `C:\Users\me\repo`),
+ * so those are compared after normalising; elsewhere the text must match.
+ */
+export function sameFolderPath(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== "win32") return a === b;
+  const norm = (p: string): string => path.win32.normalize(p).replace(/\\+$/, "").toLowerCase();
+  return norm(a) === norm(b);
+}
+
 export async function isGitToplevel(dir: string): Promise<boolean> {
   try {
     const { stdout } = await git(["rev-parse", "--show-toplevel"], dir);
-    return fs.realpathSync(stdout.trim()) === fs.realpathSync(dir);
+    // The native realpath also expands a Windows short name (C:\Users\RUNNER~1
+    // -> C:\Users\runneradmin). git prints the long name, so without this a
+    // folder reached through its short name was never its own top level.
+    return sameFolderPath(fs.realpathSync.native(stdout.trim()), fs.realpathSync.native(dir));
   } catch {
     return false;
   }

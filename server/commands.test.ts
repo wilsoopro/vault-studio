@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, afterEach } from "vitest";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { startHarness, type Harness } from "./wave4-testing.js";
 import { studioPaths } from "./config.js";
@@ -154,7 +155,7 @@ describe("saved commands", () => {
 
   it("guards commands.json and presets.json: build tamper guard + agent file tools", () => {
     expect(DATA_HOME_FILES).toEqual(expect.arrayContaining(["commands.json", "presets.json"]));
-    const home = fs.mkdtempSync(path.join(fs.realpathSync(process.env["TMPDIR"] ?? "/tmp"), "vs-cmd-guard-"));
+    const home = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "vs-cmd-guard-"));
     try {
       const sandbox = new Sandbox([home], { protectedPaths: DATA_HOME_FILES.map((f) => path.join(home, f)) });
       expect(() => sandbox.confineWrite(path.join(home, "commands.json"))).toThrow(/protected/);

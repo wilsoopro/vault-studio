@@ -21,6 +21,8 @@ import {
   removeWorktree,
   branchExists,
   diffRange,
+  isGitToplevel,
+  sameFolderPath,
 } from "./worktree.js";
 
 /** Directory link: a junction on Windows (no privilege needed), a dir symlink elsewhere. Same confinement semantics via realpath. File symlinks stay fs.symlinkSync. */
@@ -134,6 +136,48 @@ describe("git wrapper", () => {
   it("runs an allowed command via argv", async () => {
     const { stdout } = await git(["rev-parse", "--abbrev-ref", "HEAD"], fx.repo);
     expect(stdout.trim()).toBe("main");
+  });
+});
+
+describe("sameFolderPath", () => {
+  it.each([
+    ["git's forward slashes", "C:/Users/me/AppData/Local/Temp/vs-x/repo", "C:\\Users\\me\\AppData\\Local\\Temp\\vs-x\\repo"],
+    ["drive letter case", "c:\\Users\\me\\repo", "C:\\Users\\me\\repo"],
+    ["folder name case", "D:\\a\\Vault-Studio", "D:\\a\\vault-studio"],
+    ["a trailing separator", "D:\\a\\repo\\", "D:\\a\\repo"],
+    ["a drive root", "D:/", "D:\\"],
+  ])("win32: the same folder despite %s", (_what, a, b) => {
+    expect(sameFolderPath(a, b, "win32")).toBe(true);
+  });
+
+  it.each([
+    ["a sub-folder", "C:\\Users\\me\\repo\\sub", "C:\\Users\\me\\repo"],
+    ["a sibling with the same prefix", "C:\\Users\\me\\repo2", "C:\\Users\\me\\repo"],
+    ["another drive", "D:\\Users\\me\\repo", "C:\\Users\\me\\repo"],
+    ["an unexpanded short name", "C:\\Users\\RUNNER~1\\repo", "C:\\Users\\runneradmin\\repo"],
+  ])("win32: different folders stay different (%s)", (_what, a, b) => {
+    expect(sameFolderPath(a, b, "win32")).toBe(false);
+  });
+
+  it("elsewhere the text must match exactly (case and slashes matter)", () => {
+    expect(sameFolderPath("/home/me/repo", "/home/me/repo", "linux")).toBe(true);
+    expect(sameFolderPath("/home/me/Repo", "/home/me/repo", "linux")).toBe(false);
+    expect(sameFolderPath("/home/me/repo/", "/home/me/repo", "linux")).toBe(false);
+  });
+});
+
+describe("isGitToplevel", () => {
+  it("is true for the repository folder and false for a folder inside or above it", async () => {
+    fs.mkdirSync(path.join(fx.repo, "sub"));
+    expect(await isGitToplevel(fx.repo)).toBe(true);
+    expect(await isGitToplevel(path.join(fx.repo, "sub"))).toBe(false);
+    expect(await isGitToplevel(fx.root)).toBe(false);
+  });
+
+  it("follows a folder link to the repository", async () => {
+    const link = path.join(fx.root, "link-to-repo");
+    dirLink(fx.repo, link);
+    expect(await isGitToplevel(link)).toBe(true);
   });
 });
 
